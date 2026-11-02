@@ -14,7 +14,7 @@ Decisions made after review. Where they conflict with later sections, this block
 | GraphQL client | Apollo Client (v4) with `@apollo/client-integration-nextjs`. Server components use plain `fetch` with typed documents. |
 | Hosting | Lab machine with Docker Compose: nginx, web (Next.js standalone), api, Postgres, nightly backup. Sections 3 and 12 (Vercel and AWS) are an optional later path. |
 | Reach | Plain HTTP on the university host name. No TLS, no custom DNS, one host name with path routing (`/graphql` to the API, everything else to web). |
-| Auth | One editor account from environment variables (`EDITOR_EMAIL`, `EDITOR_PASSWORD`), signed session cookie, no user table. Replaces section 10. |
+| Auth | One editor account from environment variables (`EDITOR_EMAIL`, `EDITOR_PASSWORD_HASH`), signed session cookie, no user table. Replaces section 10. |
 | Terraform | Not used until a move to AWS. |
 | Data | `roadmap`, `roadmap_version`, `roadmap_published` and `registry_entry` exist. Blocks, usage, sources, reports and health tables are not built yet. |
 | Editor | Built: React Flow canvas using the shared SVG node renderer, palette, inspector, autosave with revision conflict check, held-back flagging, publish with confirmation, New roadmap dialog. Not built: blocks and linking, undo and redo, history, reports, Close gaps and Tidy up, node type registry editor. |
@@ -54,7 +54,7 @@ The first RFC's v1 table is larger than "authoring plus reading". For the MVP I 
 | --- | --- | --- |
 | Monorepo | pnpm workspaces | One shared `graph-core` package used by API and web. |
 | Database | PostgreSQL 18 (latest stable) | JSONB for documents, relational integrity for the rest. |
-| ORM | Prisma 7 | Most mature Pothos integration, with batching of related loads. Drizzle is the alternative. |
+| ORM | Drizzle | TypeScript-first schema and queries, plain SQL migrations. |
 | API server | Fastify with GraphQL Yoga | Yoga plugs into Fastify and is lighter than Apollo Server. |
 | Schema | Pothos, code-first | Types flow from code. The SDL is printed to a committed file. |
 | Codegen | GraphQL Code Generator, `client-preset` | Typed documents for the web app, run offline from the printed SDL. |
@@ -104,7 +104,7 @@ Key points:
 ```
 apps/
   web/            Next.js app (public pages, /admin)
-  api/            Fastify, Yoga, Pothos, Prisma
+  api/            Fastify, Yoga, Pothos, Drizzle
 packages/
   graph-core/     Zod schemas, compile(), validate(), layout ops, SVG renderer
   ui/             Shared Chakra theme and registry-aware node components (optional split)
@@ -637,7 +637,7 @@ services:
 
   migrate:
     build: { context: ., target: dev, dockerfile: apps/api/Dockerfile }
-    command: pnpm --filter api prisma migrate deploy
+    command: pnpm --filter api drizzle-kit migrate
     environment: &apienv
       DATABASE_URL: postgresql://ecm:ecm@db:5432/ecm
       SESSION_SECRET: dev-only-secret
@@ -724,7 +724,7 @@ Compose on the instance runs `caddy`, `api`, `db` and a `backup` sidecar:
 
 - **Caddy** terminates TLS with automatic Let's Encrypt certificates and reverse proxies to `api:4000`. Only Caddy publishes ports.
 - **db** is `postgres:18` with the EBS volume mounted, bound to the internal Docker network only (no public 5432).
-- **migrate** runs `prisma migrate deploy` as a one-shot step before the new API starts.
+- **migrate** runs `drizzle-kit migrate` as a one-shot step before the new API starts.
 - **backup** runs `pg_dump` nightly to S3. EBS snapshots through Data Lifecycle Manager are an optional extra. Durability is demo-grade: one box, one disk. Do not store anything you cannot recreate from the seed and the backups.
 
 ### 12.4 Domain and TLS
@@ -745,7 +745,7 @@ Amplify Hosting does support Next.js SSR, billed by build minutes, served GB and
 
 ## 13. Build order
 
-1. **Repo and Docker.** Monorepo, compose with `db`, Prisma migrations, seed, CI that runs lint, typecheck and tests.
+1. **Repo and Docker.** Monorepo, compose with `db`, Drizzle migrations, seed, CI that runs lint, typecheck and tests.
 2. **`graph-core` first.** Zod schemas, `compileRoadmap`, publish check, `renderRoadmapSvg`, with the fixture roadmap and snapshot tests. This is the spike the first RFC's next steps call for.
 3. **API.** Auth, registry, roadmap and version CRUD, publish with compile, printed schema, codegen.
 4. **Public site.** Home, program browse, roadmap page with SSR SVG, drawer, legend, ISR and revalidation.
@@ -771,7 +771,6 @@ Steps 3 and 4 can run in parallel with 5 once step 2 exists.
 1. Is the MVP cut in section 1.1 right, in particular cutting public sign-up and report a problem?
 2. Do synced blocks follow the latest published block version (proposed, matches the first RFC), or should roadmaps pin a block version and opt in to upgrades? Pinning is safer and costs an upgrade screen.
 3. In v2, is progress on a shared block's node shared across roadmaps (done once, done everywhere), or per roadmap? Compiled ids are currently namespaced per use (`ref/inner`). Sharing would key progress on the inner id instead.
-4. Prisma or Drizzle? I picked Prisma for the Pothos plugin. Say so if you prefer Drizzle's SQL-first style.
 5. Postgres on the same EC2 box (proposed, cheapest) or RDS (about $13 a month more, with managed backups and patching)?
 6. Which subdomain, and do you want Terraform to manage DNS (Route 53) or just output the IP?
 7. Do we need a source of truth for `checkedOn` on both nodes and sources, or only on sources?

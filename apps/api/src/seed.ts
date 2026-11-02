@@ -1,4 +1,4 @@
-import { prisma } from './db.js'
+import { db, registryEntry } from './db.js'
 import { seedSampleRoadmap } from './seed-roadmap.js'
 
 const NODE_TYPES = [
@@ -12,7 +12,7 @@ const NODE_TYPES = [
   { key: 'deadline', name: 'Deadline', shape: 'chip', fill: '#000000', border: '#000000', borderWidth: 1, radius: 6, text: '#FFFFFF', weight: 600, icon: 'diamond', meaning: 'Deadline' },
   { key: 'callout', name: 'Callout', shape: 'rounded_box', fill: '#E0F2FE', border: '#0369A1', borderWidth: 1, radius: 8, text: '#0C4A6E', weight: 400, icon: 'info', meaning: 'Note on a step' },
   { key: 'milestone', name: 'Milestone', shape: 'rounded_box', fill: '#000000', border: '#000000', borderWidth: 1, radius: 16, text: '#FFFFFF', weight: 600, icon: 'flag', meaning: 'Goal at the end of the route' },
-  { key: 'group_box', name: 'Group', shape: 'group', fill: '#FFFFFF', border: 'none', borderWidth: 0, radius: 10, text: '#000000', weight: 400, icon: null, meaning: 'Group of sub steps' },
+  { key: 'group_box', name: 'Group', shape: 'group', fill: '#FFFFFF', border: '#A1A1AA', borderWidth: 1.5, radius: 10, text: '#000000', weight: 400, icon: null, meaning: 'Group of sub steps' },
   { key: 'subroadmap_group', name: 'Sub-roadmap group', shape: 'container', fill: 'transparent', border: '#0F766E', borderWidth: 2, radius: 12, text: '#0F766E', weight: 500, icon: null, meaning: 'Shared steps from another roadmap' },
 ]
 
@@ -38,14 +38,13 @@ async function seedRegistry(): Promise<void> {
     ...STATUSES.map((spec) => ({ kind: 'status', key: spec.key, spec })),
   ]
   for (const row of rows) {
-    await prisma.registryEntry.upsert({
-      where: { kind_key: { kind: row.kind, key: row.key } },
-      update: { spec: row.spec },
-      create: row,
-    })
+    await db
+      .insert(registryEntry)
+      .values(row)
+      .onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec: row.spec } })
   }
 }
 
 await seedRegistry()
 await seedSampleRoadmap()
-await prisma.$disconnect()
+await db.$client.end()

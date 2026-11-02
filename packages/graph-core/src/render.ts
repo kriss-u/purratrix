@@ -38,24 +38,55 @@ function esc(value: string): string {
 }
 
 /**
- * Wraps text into lines that fit a pixel width using an average glyph width estimate.
+ * Width of one character as a fraction of the font size, for IBM Plex Sans. Rough, but far closer than one flat average.
  */
-export function wrapText(text: string, maxWidth: number, fontSize: number): string[] {
-  const perChar = fontSize * 0.5
-  const maxChars = Math.max(4, Math.floor(maxWidth / perChar))
+function charWidth(ch: string): number {
+  if (ch === ' ') return 0.27
+  if (/[ilj.,;:'|!]/.test(ch)) return 0.28
+  if (/[ftr()[\]\-/]/.test(ch)) return 0.36
+  if (/[mwMW@%]/.test(ch)) return 0.85
+  if (/[A-Z0-9]/.test(ch)) return 0.64
+  return 0.54
+}
+
+/**
+ * Estimates the pixel width of a line of text.
+ */
+export function measureText(text: string, fontSize: number, weight = 500): number {
+  let total = 0
+  for (const ch of text) total += charWidth(ch)
+  return total * fontSize * (weight >= 600 ? 1.04 : 1)
+}
+
+/**
+ * Wraps text into lines that fit a pixel width. Words longer than a line are split so nothing overflows.
+ */
+export function wrapText(text: string, maxWidth: number, fontSize: number, weight = 500): string[] {
+  const limit = Math.max(maxWidth, fontSize * 2)
   const lines: string[] = []
   let line = ''
-  for (const word of text.split(/\s+/)) {
+  const push = () => {
+    if (line) lines.push(line)
+    line = ''
+  }
+  for (const word of text.split(/\s+/).filter(Boolean)) {
     const next = line ? `${line} ${word}` : word
-    if (next.length > maxChars && line) {
-      lines.push(line)
-      line = word
-    } else {
+    if (measureText(next, fontSize, weight) <= limit) {
       line = next
+      continue
+    }
+    push()
+    if (measureText(word, fontSize, weight) <= limit) {
+      line = word
+      continue
+    }
+    for (const ch of word) {
+      if (measureText(line + ch, fontSize, weight) > limit) push()
+      line += ch
     }
   }
-  if (line) lines.push(line)
-  return lines
+  push()
+  return lines.length ? lines : ['']
 }
 
 /**
@@ -181,10 +212,76 @@ export function edgePath(edge: CompiledEdge, a: CompiledNode, b: CompiledNode): 
   return path
 }
 
+const NODE_FONT = 14
+const NODE_LINE = 20
+const PAD_X = 14
+const PAD_Y = 8
+const ICON_SPACE = 28
+
+/**
+ * Whether a node type has an icon that is actually drawn. Some registry icons have no drawing.
+ */
+function hasDrawnIcon(spec: NodeSpec): boolean {
+  return !!spec.icon && iconSvg(spec.icon, 0, 0) !== ''
+}
+
+/**
+ * Pills and chips draw their icon and text as one block centered in the shape. Boxes keep text on the left.
+ */
+function isCentered(spec: NodeSpec): boolean {
+  return spec.shape === 'chip' || spec.key === 'condition'
+}
+
+/**
+ * The smallest height that fits a node's wrapped title at the given width. The editor uses it to grow a shape
+ * whose text no longer fits, instead of letting the text spill out.
+ */
+export function minNodeHeight(title: string, w: number, spec: NodeSpec | undefined): number {
+  if (!spec || spec.shape === 'group' || spec.shape === 'container') return 0
+  const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
+  const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, spec.weight)
+  // Lines are NODE_LINE apart, but only the first and last add glyph height (about 12px) to the block.
+  return Math.max(32, Math.ceil((lines.length - 1) * NODE_LINE + 12 + PAD_Y * 2))
+}
+
+/**
+ * The small "If ..." pill drawn above a step, with its text wrapped and centered. Drawn from its top left corner.
+ * The bottom edge stays fixed, so a longer label grows upward.
+ */
+export function conditionPill(label: string, maxWidth: number): { markup: string; w: number; h: number } {
+  const fontSize = 11
+  const lines = wrapText(label, Math.max(maxWidth, 60) - 20, fontSize, 600)
+  const tw = Math.max(...lines.map((l) => measureText(l, fontSize, 600)))
+  const w = Math.ceil(tw + 20)
+  const h = Math.max(20, lines.length * 14 + 6)
+  const rx = Math.min(10, h / 2)
+  const text = lines
+    .map((l, i) => `<text x="${w / 2}" y="${h / 2 - ((lines.length - 1) * 14) / 2 + i * 14 + 4}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="600" fill="#000">${esc(l)}</text>`)
+    .join('')
+  return { markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" fill="#fff" stroke="#000" stroke-width="1.4"/>${text}`, w, h }
+}
+
+/**
+ * The black deadline chip drawn on a step's top edge: a diamond and the date, centered in a pill of the right width.
+ */
+export function deadlineChip(label: string): { markup: string; w: number; h: number } {
+  const fontSize = 11
+  const tw = measureText(label, fontSize, 600)
+  const iconW = 8
+  const gap = 4
+  const w = Math.ceil(10 + iconW + gap + tw + 10)
+  const h = 20
+  return {
+    markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="10" fill="#000"/>${iconSvg('diamond', 10 + iconW / 2, h / 2, '#fff')}<text x="${10 + iconW + gap}" y="${h / 2 + 4}" font-family="${FONT}" font-size="${fontSize}" font-weight="600" fill="#fff">${esc(label)}</text>`,
+    w,
+    h,
+  }
+}
+
 /**
  * Renders one node as an SVG group, including its label, icon, deadline chip and condition pill.
  */
-export function renderNode(node: CompiledNode, spec: NodeSpec | undefined): string {
+export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number }): string {
   const s: NodeSpec = spec ?? {
     key: node.typeKey, name: node.typeKey, shape: 'rounded_box', fill: '#fff', border: '#999',
     borderWidth: 1, radius: 8, text: '#000', weight: 500, icon: null, meaning: '',
@@ -198,36 +295,46 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined): stri
   const parts: string[] = [`<g data-node-id="${esc(node.id)}" class="rm-node" tabindex="0" role="button" aria-label="${esc(node.title)}">`]
   parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${fill}"${border}${dash}/>`)
 
-  const fontSize = 14
-  const iconSpace = s.icon ? 28 : 0
+  const iconSpace = hasDrawnIcon(s) ? ICON_SPACE : 0
+  // The size can be overridden for small previews; the shape and spacing stay the same.
+  const fontSize = options?.fontSize ?? NODE_FONT
+  const lineHeight = (NODE_LINE * fontSize) / NODE_FONT
   if (isContainer) {
     if (node.title) {
-      parts.push(`<text x="${x + 14}" y="${y + 22}" font-family="${FONT}" font-size="9" font-weight="600" fill="${s.text}">${esc(node.title.toUpperCase())}</text>`)
+      // The label sits in the container's top padding, so it wraps to the container width instead of running past it.
+      const labelSize = 9
+      wrapText(node.title.toUpperCase(), w - PAD_X * 2, labelSize, 600).forEach((line, i) => {
+        parts.push(`<text x="${x + 14}" y="${y + 22 + i * 11}" font-family="${FONT}" font-size="${labelSize}" font-weight="600" fill="${s.text}">${esc(line)}</text>`)
+      })
     }
   } else if (s.shape === 'group') {
   } else {
-    const lines = wrapText(node.title, w - 24 - iconSpace, fontSize)
-    const lineHeight = 20
-    const startY = y + h / 2 - ((lines.length - 1) * lineHeight) / 2 + 5
-    const textX = x + 14 + iconSpace
-    if (s.icon) parts.push(iconSvg(s.icon, x + 24, y + h / 2, s.text))
-    lines.forEach((line, i) => {
-      parts.push(`<text x="${textX}" y="${startY + i * lineHeight}" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
-    })
+    const lines = wrapText(node.title, w - PAD_X * 2 - iconSpace, fontSize, s.weight)
+    const startY = y + h / 2 - ((lines.length - 1) * lineHeight) / 2 + (5 * fontSize) / NODE_FONT
+    const widest = Math.max(...lines.map((l) => measureText(l, fontSize, s.weight)))
+    if (isCentered(s)) {
+      // Icon and text are one block, centered in the shape.
+      const blockW = iconSpace + widest
+      const left = x + (w - blockW) / 2
+      if (iconSpace) parts.push(iconSvg(s.icon, left + 10, y + h / 2, s.text))
+      lines.forEach((line, i) => {
+        parts.push(`<text x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
+      })
+    } else {
+      if (iconSpace) parts.push(iconSvg(s.icon, x + 24, y + h / 2, s.text))
+      lines.forEach((line, i) => {
+        parts.push(`<text x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
+      })
+    }
   }
 
   if (node.deadline) {
-    const label = node.deadline.label
-    const cw = label.length * 7 + 32
-    parts.push(`<rect x="${x + w - cw + 8}" y="${y - 10}" width="${cw}" height="20" rx="10" fill="#000"/>`)
-    parts.push(iconSvg('diamond', x + w - cw + 22, y, '#fff'))
-    parts.push(`<text x="${x + w - cw + 32}" y="${y + 4}" font-family="${FONT}" font-size="11" font-weight="600" fill="#fff">${esc(label)}</text>`)
+    const chip = deadlineChip(node.deadline.label)
+    parts.push(`<g transform="translate(${x + w - chip.w + 8} ${y - 10})">${chip.markup}</g>`)
   }
   if (node.conditionText) {
-    const label = node.conditionText
-    const cw = label.length * 7 + 22
-    parts.push(`<rect x="${x + 8}" y="${y - 11}" width="${cw}" height="20" rx="10" fill="#fff" stroke="#000" stroke-width="1.4"/>`)
-    parts.push(`<text x="${x + 18}" y="${y + 3}" font-family="${FONT}" font-size="11" font-weight="600" fill="#000">${esc(label)}</text>`)
+    const pill = conditionPill(node.conditionText, w - 8)
+    parts.push(`<g transform="translate(${x + 8} ${y + 9 - pill.h})">${pill.markup}</g>`)
   }
   parts.push('</g>')
   return parts.join('')

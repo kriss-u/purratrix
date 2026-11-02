@@ -1,0 +1,15 @@
+# Auto-rebuild the production images when source changes.
+# Usage: docker compose -f docker-compose.prod.yml -f docker-compose.watch.yml watch
+services:
+  web:
+    develop:
+      watch:
+        - { action: rebuild, path: apps/web/src }
+        - { action: rebuild, path: packages/graph-core/src }
+        - { action: rebuild, path: apps/web/package.json }
+  api:
+    develop:
+      watch:
+        - { action: rebuild, path: apps/api/src }
+        - { action: rebuild, path: apps/api/drizzle }
+        - { action: rebuild, path: packages/graph-core/src }

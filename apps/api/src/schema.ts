@@ -1,7 +1,8 @@
 import { lexicographicSortSchema } from 'graphql'
 import { SESSION_COOKIE, verifyEditor } from './auth.js'
 import { builder } from './builder.js'
-import { prisma } from './db.js'
+import { asc, eq, sql } from 'drizzle-orm'
+import { db, registryEntry, roadmap, roadmapPublished } from './db.js'
 import { createRoadmap, getOrCreateDraft, publishDraft, saveDraft, checkDoc } from './drafts.js'
 import { env } from './env.js'
 
@@ -121,7 +122,8 @@ builder.queryFields((t) => ({
     args: { roadmapId: t.arg.id({ required: true }) },
     resolve: async (_root, { roadmapId }) => {
       const id = String(roadmapId)
-      const roadmap = await prisma.roadmap.findUniqueOrThrow({ where: { id } })
+      const [found] = await db.select().from(roadmap).where(eq(roadmap.id, id)).limit(1)
+      if (!found) throw new Error('Roadmap not found')
       const draft = await getOrCreateDraft(id)
       const { issues } = await checkDoc(draft.doc)
       return {
@@ -130,16 +132,16 @@ builder.queryFields((t) => ({
         rev: draft.rev,
         doc: draft.doc,
         issues,
-        title: roadmap.title,
-        program: roadmap.program,
-        degree: roadmap.degree,
-        isPublished: roadmap.publishedVersionId !== null,
+        title: found.title,
+        program: found.program,
+        degree: found.degree,
+        isPublished: found.publishedVersionId !== null,
       }
     },
   }),
   health: t.boolean({
     resolve: async () => {
-      await prisma.$queryRaw`SELECT 1`
+      await db.execute(sql`SELECT 1`)
       return true
     },
   }),
@@ -150,33 +152,37 @@ builder.queryFields((t) => ({
   }),
   registry: t.field({
     type: [RegistryEntryRef],
-    resolve: () => prisma.registryEntry.findMany({ orderBy: [{ kind: 'asc' }, { key: 'asc' }] }),
+    resolve: () => db.select().from(registryEntry).orderBy(asc(registryEntry.kind), asc(registryEntry.key)),
   }),
   roadmaps: t.field({
     type: [RoadmapSummaryRef],
-    resolve: () =>
-      prisma.roadmap.findMany({
-        where: { published: { isNot: null } },
-        orderBy: { title: 'asc' },
-      }),
+    resolve: async () => {
+      const rows = await db
+        .select({ roadmap })
+        .from(roadmap)
+        .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
+        .orderBy(asc(roadmap.title))
+      return rows.map((r) => r.roadmap)
+    },
   }),
   roadmap: t.field({
     type: PublishedRoadmapRef,
     nullable: true,
     args: { slug: t.arg.string({ required: true }) },
     resolve: async (_root, { slug }) => {
-      const found = await prisma.roadmap.findUnique({
-        where: { slug },
-        include: { published: true },
-      })
-      if (!found?.published) return null
-      return { ...found, graph: found.published.graph }
+      const [found] = await db
+        .select({ roadmap, graph: roadmapPublished.graph })
+        .from(roadmap)
+        .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
+        .where(eq(roadmap.slug, slug))
+        .limit(1)
+      return found ? { ...found.roadmap, graph: found.graph } : null
     },
   }),
   adminRoadmaps: t.field({
     type: [RoadmapSummaryRef],
     authScopes: { editor: true },
-    resolve: () => prisma.roadmap.findMany({ orderBy: { title: 'asc' } }),
+    resolve: () => db.select().from(roadmap).orderBy(asc(roadmap.title)),
   }),
 }))
 

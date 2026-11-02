@@ -1,7 +1,7 @@
 import { compileRoadmap, parseRoadmapDoc, RoadmapDoc, type CompileIssue, type RoadmapDocT } from '@ecm/graph-core'
 import { GraphQLError } from 'graphql'
-import { prisma } from './db.js'
-import type { Prisma } from './generated/prisma/client.js'
+import { and, desc, eq, sql } from 'drizzle-orm'
+import { db, registryEntry, roadmap, roadmapPublished, roadmapVersion } from './db.js'
 
 const BLOCKING_KINDS = new Set(['unknown_type', 'block_unsupported'])
 
@@ -44,7 +44,10 @@ export function slugify(value: string): string {
  * Lists the node type keys that are currently active in the registry.
  */
 async function activeNodeTypes(): Promise<Set<string>> {
-  const rows = await prisma.registryEntry.findMany({ where: { kind: 'node', state: 'active' } })
+  const rows = await db
+    .select({ key: registryEntry.key })
+    .from(registryEntry)
+    .where(and(eq(registryEntry.kind, 'node'), eq(registryEntry.state, 'active')))
   return new Set(rows.map((r) => r.key))
 }
 
@@ -52,21 +55,24 @@ async function activeNodeTypes(): Promise<Set<string>> {
  * Returns the roadmap's draft, creating it from the latest published version or from an empty document.
  */
 export async function getOrCreateDraft(roadmapId: string) {
-  const existing = await prisma.roadmapVersion.findFirst({ where: { roadmapId, state: 'draft' } })
+  const [existing] = await db
+    .select()
+    .from(roadmapVersion)
+    .where(and(eq(roadmapVersion.roadmapId, roadmapId), eq(roadmapVersion.state, 'draft')))
+    .limit(1)
   if (existing) return existing
-  const latest = await prisma.roadmapVersion.findFirst({
-    where: { roadmapId },
-    orderBy: { number: 'desc' },
-  })
+  const [latest] = await db
+    .select()
+    .from(roadmapVersion)
+    .where(eq(roadmapVersion.roadmapId, roadmapId))
+    .orderBy(desc(roadmapVersion.number))
+    .limit(1)
   const doc = latest ? parseRoadmapDoc(latest.doc) : emptyDoc()
-  return prisma.roadmapVersion.create({
-    data: {
-      roadmapId,
-      number: (latest?.number ?? 0) + 1,
-      state: 'draft',
-      doc: doc as unknown as Prisma.InputJsonValue,
-    },
-  })
+  const [created] = await db
+    .insert(roadmapVersion)
+    .values({ roadmapId, number: (latest?.number ?? 0) + 1, state: 'draft', doc })
+    .returning()
+  return created!
 }
 
 /**
@@ -89,11 +95,12 @@ export async function saveDraft(roadmapId: string, input: unknown, baseRev: numb
   }
   const doc = parsed.data
   const draft = await getOrCreateDraft(roadmapId)
-  const updated = await prisma.roadmapVersion.updateMany({
-    where: { id: draft.id, rev: baseRev },
-    data: { doc: doc as unknown as Prisma.InputJsonValue, rev: { increment: 1 } },
-  })
-  if (updated.count === 0) {
+  const updated = await db
+    .update(roadmapVersion)
+    .set({ doc, rev: sql`${roadmapVersion.rev} + 1` })
+    .where(and(eq(roadmapVersion.id, draft.id), eq(roadmapVersion.rev, baseRev)))
+    .returning({ id: roadmapVersion.id })
+  if (updated.length === 0) {
     throw new GraphQLError('The draft changed since you loaded it', { extensions: { code: 'CONFLICT' } })
   }
   const { issues } = await checkDoc(doc)
@@ -111,18 +118,20 @@ export async function publishDraft(roadmapId: string, confirmHeldBack: boolean) 
   if (graph.heldBack.length && !confirmHeldBack) {
     return { ok: false, needsConfirm: true, issues, heldBack: graph.heldBack }
   }
-  await prisma.$transaction(async (tx) => {
-    await tx.roadmapVersion.updateMany({
-      where: { roadmapId, state: 'published' },
-      data: { state: 'archived' },
-    })
-    await tx.roadmapVersion.update({ where: { id: draft.id }, data: { state: 'published' } })
-    await tx.roadmap.update({ where: { id: roadmapId }, data: { publishedVersionId: draft.id } })
-    await tx.roadmapPublished.upsert({
-      where: { roadmapId },
-      update: { versionId: draft.id, graph: graph as unknown as Prisma.InputJsonValue, compileRev: { increment: 1 }, compiledAt: new Date() },
-      create: { roadmapId, versionId: draft.id, compileRev: 1, graph: graph as unknown as Prisma.InputJsonValue },
-    })
+  await db.transaction(async (tx) => {
+    await tx
+      .update(roadmapVersion)
+      .set({ state: 'archived' })
+      .where(and(eq(roadmapVersion.roadmapId, roadmapId), eq(roadmapVersion.state, 'published')))
+    await tx.update(roadmapVersion).set({ state: 'published' }).where(eq(roadmapVersion.id, draft.id))
+    await tx.update(roadmap).set({ publishedVersionId: draft.id }).where(eq(roadmap.id, roadmapId))
+    await tx
+      .insert(roadmapPublished)
+      .values({ roadmapId, versionId: draft.id, compileRev: 1, graph })
+      .onConflictDoUpdate({
+        target: roadmapPublished.roadmapId,
+        set: { versionId: draft.id, graph, compileRev: sql`${roadmapPublished.compileRev} + 1`, compiledAt: new Date() },
+      })
   })
   return { ok: true, needsConfirm: false, issues, heldBack: graph.heldBack }
 }
@@ -133,8 +142,8 @@ export async function publishDraft(roadmapId: string, confirmHeldBack: boolean) 
 export async function createRoadmap(input: { title: string; program: string; degree: string }) {
   const base = slugify(`${input.program} ${input.degree}`) || 'roadmap'
   let slug = base
-  for (let i = 2; await prisma.roadmap.findUnique({ where: { slug } }); i++) slug = `${base}-${i}`
-  const roadmap = await prisma.roadmap.create({ data: { ...input, slug } })
-  await getOrCreateDraft(roadmap.id)
-  return roadmap
+  for (let i = 2; (await db.select({ id: roadmap.id }).from(roadmap).where(eq(roadmap.slug, slug)).limit(1)).length; i++) slug = `${base}-${i}`
+  const [created] = await db.insert(roadmap).values({ ...input, slug }).returning()
+  await getOrCreateDraft(created!.id)
+  return created!
 }

@@ -1,8 +1,8 @@
 'use client'
 
-import { Box, Button, Checkbox, Field, Flex, Heading, Input, NativeSelect, Stack, Text, Textarea } from '@chakra-ui/react'
+import { Badge, Box, Button, Checkbox, Field, Flex, Heading, IconButton, Input, NativeSelect, RadioGroup, Stack, Text, Textarea } from '@chakra-ui/react'
 import type { CompileIssue, Registry } from '@ecm/graph-core'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
+import { CONTAINER_TYPES, OVERLAY_TYPES, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 type Props = {
   node: FlowNode | undefined
@@ -19,14 +19,119 @@ type Props = {
 }
 
 /**
- * A labelled text input used by the inspector fields.
+ * A labelled text input with optional helper text under it.
  */
-function TextField({ label, value, onChange, type = 'text', placeholder }: { label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string }) {
+function TextField({ label, value, onChange, placeholder, hint }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; hint?: string }) {
   return (
     <Field.Root>
       <Field.Label fontSize="sm" fontWeight="medium">{label}</Field.Label>
-      <Input size="sm" type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} borderColor="gray.400" />
+      <Input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {hint && <Field.HelperText fontSize="xs">{hint}</Field.HelperText>}
     </Field.Root>
+  )
+}
+
+/** Formats a date as YYYY-MM-DD in local time. */
+function isoDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Today plus a number of days, as YYYY-MM-DD. */
+function daysFromToday(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return isoDate(d)
+}
+
+/** The last day of the current month, as YYYY-MM-DD. */
+function endOfMonth(): string {
+  const d = new Date()
+  return isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0))
+}
+
+/** Formats a YYYY-MM-DD value as e.g. "Fri, 6 Nov 2026" for the summary line. */
+function longDate(value: string): string {
+  const d = new Date(`${value}T00:00:00`)
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/**
+ * A date field: the browser's calendar picker plus one-click shortcuts and a clear button.
+ */
+function DateField({ label, value, onChange, shortcuts, hint }: { label: string; value: string; onChange: (v: string) => void; shortcuts: [string, () => string][]; hint?: string }) {
+  return (
+    <Field.Root>
+      <Field.Label fontSize="sm" fontWeight="medium">{label}</Field.Label>
+      <Input type="date" value={value} onChange={(e) => onChange(e.target.value)} />
+      <Flex gap="1.5" wrap="wrap">
+        {shortcuts.map(([text, get]) => (
+          <Button key={text} size="2xs" variant={value === get() ? 'solid' : 'outline'} onClick={() => onChange(get())}>
+            {text}
+          </Button>
+        ))}
+        {value && (
+          <Button size="2xs" variant="ghost" color="fg.muted" onClick={() => onChange('')}>
+            Clear
+          </Button>
+        )}
+      </Flex>
+      {value ? <Field.HelperText fontSize="xs">{longDate(value)}</Field.HelperText> : hint && <Field.HelperText fontSize="xs">{hint}</Field.HelperText>}
+    </Field.Root>
+  )
+}
+
+/**
+ * One official link: the link text on top, the address underneath in a quieter style, in a single bordered card.
+ */
+function LinkRow({ link, onChange, onRemove }: { link: { label: string; url: string }; onChange: (patch: Partial<{ label: string; url: string }>) => void; onRemove: () => void }) {
+  return (
+    <Flex
+      align="flex-start"
+      gap="1"
+      borderWidth="1px"
+      borderColor="border"
+      borderRadius="md"
+      pl="3"
+      pr="1"
+      py="1"
+      bg="white"
+      _focusWithin={{ borderColor: 'border.inverted', boxShadow: '0 0 0 1px var(--chakra-colors-border-inverted)' }}
+    >
+      <Stack gap="0" flex="1" minW="0">
+        <Input
+          variant="subtle"
+          bg="transparent"
+          size="sm"
+          px="0"
+          h="7"
+          fontWeight="medium"
+          placeholder="Link text, e.g. Admissions page"
+          aria-label="Link text"
+          value={link.label}
+          _focus={{ boxShadow: 'none', outline: 'none' }}
+          onChange={(e) => onChange({ label: e.target.value })}
+        />
+        <Input
+          variant="subtle"
+          bg="transparent"
+          size="xs"
+          px="0"
+          h="6"
+          color="fg.muted"
+          fontFamily="mono"
+          placeholder="https://"
+          aria-label="Link address"
+          value={link.url}
+          _focus={{ boxShadow: 'none', outline: 'none' }}
+          onChange={(e) => onChange({ url: e.target.value })}
+        />
+      </Stack>
+      <IconButton aria-label="Remove link" size="2xs" variant="ghost" color="fg.muted" onClick={onRemove}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </IconButton>
+    </Flex>
   )
 }
 
@@ -37,8 +142,8 @@ function SelectField({ label, value, onChange, options }: { label: string; value
   return (
     <Field.Root>
       <Field.Label fontSize="sm" fontWeight="medium">{label}</Field.Label>
-      <NativeSelect.Root size="sm">
-        <NativeSelect.Field value={value} onChange={(e) => onChange(e.target.value)} borderColor="gray.400">
+      <NativeSelect.Root>
+        <NativeSelect.Field value={value} onChange={(e) => onChange(e.target.value)}>
           {options.map(([v, text]) => (
             <option key={v} value={v}>{text}</option>
           ))}
@@ -54,12 +159,12 @@ function SelectField({ label, value, onChange, options }: { label: string; value
  */
 function IssueList({ issues }: { issues: CompileIssue[] }) {
   if (issues.length === 0) {
-    return <Text fontSize="sm" color="gray.700">No problems found. This draft is ready to publish.</Text>
+    return <Text fontSize="sm" color="fg.muted">No problems found. This draft is ready to publish.</Text>
   }
   return (
     <Stack gap="2">
       {issues.map((i, n) => (
-        <Flex key={n} gap="2" fontSize="sm" borderWidth="1px" borderColor="red.600" bg="red.50" color="red.900" borderRadius="md" p="2">
+        <Flex key={n} gap="2" fontSize="sm" borderWidth="1px" borderColor="border.error" bg="bg.error" color="fg.error" borderRadius="md" p="3">
           <Box as="span" aria-hidden fontWeight="bold">!</Box>
           <Text>{i.message}{i.nodeId ? ` (${i.nodeId})` : ''}</Text>
         </Flex>
@@ -74,15 +179,15 @@ function IssueList({ issues }: { issues: CompileIssue[] }) {
 export function Inspector({ node, edge, nodes, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete }: Props) {
   if (edge) {
     return (
-      <Stack gap="4" p="4">
-        <Heading as="h2" fontSize="md">Connector</Heading>
+      <Stack gap="3.5" p="6">
+        <Heading as="h2" fontSize="lg" fontWeight="semibold">Connector</Heading>
         <SelectField
           label="Style"
           value={edge.data?.connectorKey ?? 'route'}
           onChange={(v) => onConnector(edge.id, v)}
           options={Object.values(registry.connectors).filter((c) => c.key !== 'stage_divider').map((c) => [c.key, c.name])}
         />
-        <Button size="sm" variant="outline" onClick={onDelete}>Delete connector</Button>
+        <Button variant="outline" onClick={onDelete}>Delete connector</Button>
       </Stack>
     )
   }
@@ -90,10 +195,10 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
   if (node?.data.kind === 'stage') {
     const d = node.data as StageData
     return (
-      <Stack gap="4" p="4">
-        <Heading as="h2" fontSize="md">Stage divider</Heading>
+      <Stack gap="3.5" p="6">
+        <Heading as="h2" fontSize="lg" fontWeight="semibold">Stage divider</Heading>
         <TextField label="Label" value={d.label} onChange={(v) => onStage(node.id, v)} />
-        <Button size="sm" variant="outline" onClick={onDelete}>Delete stage</Button>
+        <Button variant="outline" onClick={onDelete}>Delete stage</Button>
       </Stack>
     )
   }
@@ -104,46 +209,74 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
     const containers = nodes.filter((n) => n.data.kind === 'step' && CONTAINER_TYPES.includes((n.data as StepData).typeKey) && n.id !== node.id)
     const isContainer = CONTAINER_TYPES.includes(d.typeKey)
     return (
-      <Stack gap="4" p="4" overflowY="auto">
-        <Heading as="h2" fontSize="md">Step</Heading>
+      <Stack gap="3.5" p="6">
+        <Flex align="center" justify="space-between">
+          <Heading as="h2" fontSize="lg" fontWeight="semibold">Step</Heading>
+          {!isContainer && <Badge variant="outline" colorPalette="gray">{c.requirement === 'required' ? 'Required' : 'Optional'}</Badge>}
+        </Flex>
         <SelectField
           label="Type"
           value={d.typeKey}
           onChange={(v) => onStep(node.id, { typeKey: v })}
-          options={Object.values(registry.nodes).map((s) => [s.key, s.name])}
+          options={Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) || s.key === d.typeKey).map((s) => [s.key, s.name])}
         />
-        <TextField label="Title" value={c.title} onChange={(v) => onContent(node.id, { title: v })} />
+        <TextField label="Title" placeholder="Short name for this step" value={c.title} onChange={(v) => onContent(node.id, { title: v })} />
         {!isContainer && (
           <>
             <Field.Root>
-              <Field.Label fontSize="sm" fontWeight="medium">Why it matters</Field.Label>
-              <Textarea size="sm" rows={4} value={c.why} onChange={(e) => onContent(node.id, { why: e.target.value })} borderColor="gray.400" />
+              <Field.Label fontSize="sm" fontWeight="medium">What this step is</Field.Label>
+              <Textarea rows={4} value={c.why} onChange={(e) => onContent(node.id, { why: e.target.value })} />
             </Field.Root>
-            <SelectField
-              label="Who needs it"
-              value={c.requirement}
-              onChange={(v) => onContent(node.id, { requirement: v as 'required' | 'some' })}
-              options={[['required', 'Everyone'], ['some', 'Some applicants only']]}
-            />
-            <TextField label="Condition text" value={c.conditionText ?? ''} placeholder="If GPA under 3.5" onChange={(v) => onContent(node.id, { conditionText: v || undefined })} />
-            <TextField
+            <RadioGroup.Root value={c.requirement} onValueChange={(e) => onContent(node.id, e.value === 'required' ? { requirement: 'required', conditionText: undefined } : { requirement: 'some' })}>
+              <Text fontSize="sm" fontWeight="semibold" mb="2">Who needs this step?</Text>
+              <Stack gap="2">
+                {([['required', 'Everyone'], ['some', 'Some applicants']] as const).map(([v, text]) => (
+                  <RadioGroup.Item key={v} value={v}>
+                    <RadioGroup.ItemHiddenInput />
+                    <RadioGroup.ItemIndicator />
+                    <RadioGroup.ItemText>{text}</RadioGroup.ItemText>
+                  </RadioGroup.Item>
+                ))}
+              </Stack>
+            </RadioGroup.Root>
+            {(c.requirement === 'some' || c.conditionText) && (
+              <TextField
+                label="Condition text (typed by you)"
+                value={c.conditionText ?? ''}
+                placeholder="Who is this for?"
+                hint="Shown as a pill on the step, so readers see who needs it."
+                onChange={(v) => onContent(node.id, { conditionText: v || undefined })}
+              />
+            )}
+            <DateField
               label="Deadline"
-              type="date"
               value={c.deadline?.date ?? ''}
+              hint="Pick a date, or leave empty if there is no deadline."
+              shortcuts={[['Tomorrow', () => daysFromToday(1)], ['In 1 week', () => daysFromToday(7)], ['End of month', endOfMonth]]}
               onChange={(v) => onContent(node.id, { deadline: v ? { date: v, type: c.deadline?.type ?? 'priority' } : undefined })}
             />
-            <TextField label="Date last checked" type="date" value={c.checkedOn ?? ''} onChange={(v) => onContent(node.id, { checkedOn: v || undefined })} />
+            <Flex gap="2" align="flex-end">
+              <Field.Root flex="1">
+                <Field.Label fontSize="sm" fontWeight="medium">Last checked</Field.Label>
+                <Input type="date" value={c.checkedOn ?? ''} onChange={(e) => onContent(node.id, { checkedOn: e.target.value || undefined })} />
+              </Field.Root>
+              <Button variant="outline" onClick={() => onContent(node.id, { checkedOn: daysFromToday(0) })}>Checked today</Button>
+            </Flex>
             <Box>
-              <Text fontSize="sm" fontWeight="medium" mb="2">Official links</Text>
-              <Stack gap="3">
+              <Text fontSize="sm" fontWeight="medium">Official links</Text>
+              <Text fontSize="xs" color="fg.muted" mb="2">Pages students should visit for this step.</Text>
+              <Stack gap="2">
                 {c.links.map((l, i) => (
-                  <Stack key={i} gap="1" borderWidth="1px" borderColor="gray.200" borderRadius="md" p="2">
-                    <Input size="sm" placeholder="Label" value={l.label} borderColor="gray.400" onChange={(e) => onContent(node.id, { links: c.links.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
-                    <Input size="sm" placeholder="https://" value={l.url} borderColor="gray.400" onChange={(e) => onContent(node.id, { links: c.links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)) })} />
-                    <Button size="xs" variant="ghost" alignSelf="flex-start" onClick={() => onContent(node.id, { links: c.links.filter((_, j) => j !== i) })}>Remove link</Button>
-                  </Stack>
+                  <LinkRow
+                    key={i}
+                    link={l}
+                    onChange={(patch) => onContent(node.id, { links: c.links.map((x, j) => (j === i ? { ...x, ...patch } : x)) })}
+                    onRemove={() => onContent(node.id, { links: c.links.filter((_, j) => j !== i) })}
+                  />
                 ))}
-                <Button size="xs" variant="outline" alignSelf="flex-start" onClick={() => onContent(node.id, { links: [...c.links, { label: '', url: '' }] })}>Add link</Button>
+                <Button size="xs" variant="outline" alignSelf="flex-start" onClick={() => onContent(node.id, { links: [...c.links, { label: '', url: '' }] })}>
+                  + Add link
+                </Button>
               </Stack>
             </Box>
             <Checkbox.Root checked={d.anytime} onCheckedChange={(e) => onStep(node.id, { anytime: !!e.checked })}>
@@ -162,23 +295,23 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
         <Flex gap="3">
           <Field.Root>
             <Field.Label fontSize="sm" fontWeight="medium">Width</Field.Label>
-            <Input size="sm" type="number" value={d.w} borderColor="gray.400" onChange={(e) => onStep(node.id, { w: Math.max(40, Number(e.target.value) || 40) })} />
+            <Input type="number" value={d.w} onChange={(e) => onStep(node.id, { w: Math.max(40, Number(e.target.value) || 40) })} />
           </Field.Root>
           <Field.Root>
             <Field.Label fontSize="sm" fontWeight="medium">Height</Field.Label>
-            <Input size="sm" type="number" value={d.h} borderColor="gray.400" onChange={(e) => onStep(node.id, { h: Math.max(24, Number(e.target.value) || 24) })} />
+            <Input type="number" value={d.h} onChange={(e) => onStep(node.id, { h: Math.max(24, Number(e.target.value) || 24) })} />
           </Field.Root>
         </Flex>
-        <Button size="sm" variant="outline" onClick={onDelete}>Delete step</Button>
+        <Button variant="outline" onClick={onDelete}>Delete step</Button>
       </Stack>
     )
   }
 
   return (
-    <Stack gap="4" p="4">
-      <Heading as="h2" fontSize="md">Publish check</Heading>
+    <Stack gap="3.5" p="6">
+      <Heading as="h2" fontSize="lg" fontWeight="semibold">Publish check</Heading>
       <IssueList issues={issues} />
-      <Text fontSize="sm" color="gray.600">
+      <Text fontSize="sm" color="fg.muted">
         Select a step, a stage or a connector to edit it. Drag from a dot on a step to another step to connect them.
       </Text>
     </Stack>

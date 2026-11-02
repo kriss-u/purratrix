@@ -16,6 +16,7 @@ import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-
 type Documents = {
     "\n  query AdminRoadmaps {\n    viewer {\n      email\n    }\n    adminRoadmaps {\n      id\n      slug\n      title\n      program\n      degree\n      isPublished\n    }\n  }\n": typeof types.AdminRoadmapsDocument,
     "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      rev\n      doc\n      title\n      program\n      degree\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.EditorDraftDocument,
+    "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      doc\n      title\n      program\n      degree\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PreviewDraftDocument,
     "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n": typeof types.HomeRoadmapsDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
     "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": typeof types.SignInDocument,
@@ -27,6 +28,7 @@ type Documents = {
 const documents: Documents = {
     "\n  query AdminRoadmaps {\n    viewer {\n      email\n    }\n    adminRoadmaps {\n      id\n      slug\n      title\n      program\n      degree\n      isPublished\n    }\n  }\n": types.AdminRoadmapsDocument,
     "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      rev\n      doc\n      title\n      program\n      degree\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.EditorDraftDocument,
+    "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      doc\n      title\n      program\n      degree\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PreviewDraftDocument,
     "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n": types.HomeRoadmapsDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
     "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": types.SignInDocument,
@@ -58,6 +60,10 @@ export function graphql(source: "\n  query AdminRoadmaps {\n    viewer {\n      
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      rev\n      doc\n      title\n      program\n      degree\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      rev\n      doc\n      title\n      program\n      degree\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      doc\n      title\n      program\n      degree\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      doc\n      title\n      program\n      degree\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

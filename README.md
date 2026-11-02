@@ -4,7 +4,7 @@ Roadmap authoring and public viewing. See `RFC_Implementation_V1_MVP.md` for the
 
 ## Layout
 
-- `apps/api` Fastify, GraphQL Yoga, Pothos, Prisma
+- `apps/api` Fastify, GraphQL Yoga, Pothos, Drizzle
 - `apps/web` Next.js, Chakra UI v3, Apollo Client
 - `packages/graph-core` Zod schemas, compiler, SVG renderer
 - `deploy/nginx` reverse proxy config
@@ -18,7 +18,7 @@ pnpm install
 pnpm run dev
 ```
 
-`pnpm run dev` starts Postgres in Docker (and waits until it is healthy), generates the Prisma client, applies migrations, then runs four watchers together:
+`pnpm run dev` starts Postgres in Docker (and waits until it is healthy), applies migrations, then runs four watchers together:
 
 - `api` the GraphQL API on http://localhost:4000/graphql
 - `schema` re-prints `apps/api/schema.graphql` when the API schema changes
@@ -33,7 +33,7 @@ On the first run, load the node types and the sample roadmap:
 pnpm --filter @ecm/api db:seed
 ```
 
-Sign in at `/admin/login` with `EDITOR_EMAIL` and `EDITOR_PASSWORD` (defaults `editor@example.com` and `change-me`). To override, start with `EDITOR_EMAIL=you@example.com EDITOR_PASSWORD=secret pnpm run dev`.
+Sign in at `/admin/login` with `EDITOR_EMAIL` and the password behind `EDITOR_PASSWORD_HASH` in `.env`. Create the hash with `pnpm --filter @ecm/api hash-password` and paste the printed line into `.env`. Only a salted PBKDF2 hash is stored, never the password.
 
 Single pieces are available as `pnpm dev:db`, `pnpm dev:api`, `pnpm dev:web`, `pnpm dev:schema` and `pnpm dev:codegen`. `pnpm codegen` runs one generation pass. Generated files in `apps/web/src/gql` are committed.
 
@@ -51,6 +51,6 @@ docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml run --rm migrate pnpm --filter @ecm/api db:seed
 ```
 
-nginx listens on `PUBLIC_PORT` (default 80) and routes `/graphql` to the API and everything else to the web app. The editor account comes from `EDITOR_EMAIL` and `EDITOR_PASSWORD` in `.env`. Set strong values and a long `SESSION_SECRET`. Nightly database dumps go to `./backups`. Leave `COOKIE_SECURE=false` while serving plain HTTP.
+nginx listens on `PUBLIC_PORT` (default 80) and routes `/graphql` to the API and everything else to the web app. The editor account comes from `EDITOR_EMAIL` and `EDITOR_PASSWORD_HASH` in `.env`. Set strong values and a long `SESSION_SECRET`. Nightly database dumps go to `./backups`. Leave `COOKIE_SECURE=false` while serving plain HTTP.
 
 The seed command resets the registry to defaults and replaces the sample roadmap. Run it once on first deploy, not on every deploy.

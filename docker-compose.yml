@@ -3,7 +3,7 @@ services:
     image: postgres:18
     environment:
       POSTGRES_USER: ecm
-      POSTGRES_PASSWORD: ecm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ecm}
       POSTGRES_DB: ecm
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql]

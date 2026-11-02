@@ -9,5 +9,5 @@
     "esModuleInterop": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "prisma.config.ts"]
+  "include": ["src", "drizzle.config.ts"]
 }

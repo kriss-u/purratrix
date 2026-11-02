@@ -26,7 +26,7 @@ export function NewRoadmapDialog() {
 
   return (
     <>
-      <Button bg="black" color="white" _hover={{ bg: 'gray.800' }} onClick={() => setOpen(true)}>
+      <Button onClick={() => setOpen(true)}>
         New roadmap
       </Button>
       <Dialog.Root open={open} onOpenChange={(e) => setOpen(e.open)}>
@@ -60,7 +60,7 @@ export function NewRoadmapDialog() {
               </Dialog.Body>
               <Dialog.Footer>
                 <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-                <Button type="submit" bg="black" color="white" loading={loading}>Create and open editor</Button>
+                <Button type="submit" loading={loading}>Create and open editor</Button>
               </Dialog.Footer>
             </Dialog.Content>
           </Dialog.Positioner>

@@ -19,7 +19,7 @@ export function AdminHeader({ email }: { email: string }) {
           <Flex gap="2" ml="2" as="nav" aria-label="Admin">
             {NAV.map((item) =>
               item === 'Roadmaps' ? (
-                <Button key={item} asChild size="sm" bg="black" color="white" _hover={{ bg: 'gray.800' }}>
+                <Button key={item} asChild size="sm">
                   <NextLink href="/admin">{item}</NextLink>
                 </Button>
               ) : (
@@ -30,7 +30,7 @@ export function AdminHeader({ email }: { email: string }) {
         </Flex>
         <Flex align="center" gap="4">
           <Text fontWeight="medium">{email}, editor</Text>
-          <Flex w="40px" h="40px" borderRadius="full" bg="black" color="white" align="center" justify="center" fontWeight="semibold" aria-hidden>{initials}</Flex>
+          <Flex w="40px" h="40px" borderRadius="full" align="center" justify="center" fontWeight="semibold" aria-hidden>{initials}</Flex>
           <SignOutButton />
         </Flex>
       </Flex>

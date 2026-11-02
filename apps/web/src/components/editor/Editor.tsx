@@ -4,26 +4,29 @@ import {
   addEdge,
   Background,
   ConnectionMode,
-  Controls,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useEdgesState,
   useNodesState,
   useReactFlow,
+  useViewport,
   type Connection,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './editor.css'
-import { Badge, Box, Button, Checkbox, Dialog, Flex, Portal, Stack, Text } from '@chakra-ui/react'
+import { Badge, Box, Button, Dialog, Flex, Portal, Separator, Stack, Switch, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { compileRoadmap, parseRoadmapDoc, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, minNodeHeight, parseRoadmapDoc, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
 import NextLink from 'next/link'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { graphql } from '@/gql'
+import { Swatch } from '../Legend'
 import { Logo } from '../Logo'
-import { CONTAINER_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, type FlowEdge, type FlowNode, type StepData } from './convert'
+import { CONTAINER_TYPES, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, type FlowEdge, type FlowNode, type StepData } from './convert'
+import { BackIcon, RedoIcon, RevertIcon, UndoIcon } from './icons'
 import { Inspector } from './Inspector'
+import { PaletteSwatch } from './PaletteSwatch'
 import { StageNode, StepNode } from './nodes'
 import { RegistryProvider } from './RegistryContext'
 
@@ -49,6 +52,9 @@ const PublishMutation = graphql(`
 
 const nodeTypes = { step: StepNode, stage: StageNode }
 
+const DRAG_TYPE = 'application/x-ecm-palette'
+const STAGE_KEY = '__stage__'
+
 export type EditorProps = {
   roadmapId: string
   rev: number
@@ -60,6 +66,11 @@ export type EditorProps = {
   isPublished: boolean
   registry: Registry
 }
+
+type Snapshot = { nodes: FlowNode[]; edges: FlowEdge[] }
+
+const HISTORY_LIMIT = 100
+const HISTORY_MERGE_MS = 500
 
 type SaveStatus = 'saved' | 'dirty' | 'saving' | 'invalid' | 'conflict' | 'error'
 
@@ -80,11 +91,62 @@ function newId(prefix: string): string {
 }
 
 /**
+ * A text button for the floating toolbar, with an optional leading icon.
+ */
+function ToolButton({ label, onClick, disabled, title, icon }: { label: string; onClick: () => void; disabled?: boolean; title?: string; icon?: React.ReactNode }) {
+  return (
+    <Button size="sm" variant="ghost" onClick={onClick} disabled={disabled} title={title ?? label}>
+      {icon}
+      {label}
+    </Button>
+  )
+}
+
+/**
+ * A palette card. Drag it onto the canvas, or click it to add at the centre of the view.
+ */
+function PaletteItem({ dragKey, label, armed, onClick, onDragStart, children }: { dragKey: string; label: string; armed: boolean; onClick: () => void; onDragStart: () => void; children: React.ReactNode }) {
+  return (
+    <Flex
+      as="button"
+      draggable
+      onDragStart={(e: DragEvent) => {
+        e.dataTransfer.setData(DRAG_TYPE, dragKey)
+        e.dataTransfer.effectAllowed = 'copy'
+        onDragStart()
+      }}
+      onClick={onClick}
+      aria-pressed={armed}
+      aria-label={`Place ${label}`}
+      title={label}
+      align="center"
+      w="full"
+      h="34px"
+      px="2"
+      borderRadius="md"
+      cursor="grab"
+      bg={armed ? 'bg.muted' : undefined}
+      boxShadow={armed ? 'inset 0 0 0 1.5px var(--chakra-colors-border-inverted)' : undefined}
+      _hover={{ bg: 'bg.muted' }}
+      _active={{ cursor: 'grabbing' }}
+    >
+      <Box pointerEvents="none">{children}</Box>
+    </Flex>
+  )
+}
+
+/**
  * The editor canvas with palette, inspector, autosave and publish. Must sit inside a ReactFlowProvider.
  */
 function EditorInner(props: EditorProps) {
   const { registry, roadmapId } = props
   const rf = useReactFlow<FlowNode, FlowEdge>()
+  const router = useRouter()
+  const canvasRef = useRef<HTMLDivElement>(null)
+  // The palette item picked by clicking it. While set, a preview follows the cursor and the next canvas click places it.
+  const [armed, setArmed] = useState<string | null>(null)
+  const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
+  const { zoom } = useViewport()
   const startDoc = useMemo(() => parseRoadmapDoc(props.doc), [props.doc])
   const base = useRef<RoadmapDocT>(startDoc)
   const initial = useMemo(() => docToFlow(startDoc, registry), [startDoc, registry])
@@ -161,6 +223,104 @@ function EditorInner(props: EditorProps) {
     return () => clearTimeout(timer)
   }, [docJson, valid, save])
 
+  /**
+   * Discards everything changed since the last successful save and reloads the canvas from that saved version.
+   */
+  const revertToSaved = useCallback(() => {
+    if (!window.confirm('Discard changes since the last save? This cannot be undone.')) return
+    const saved = docToFlow(base.current, registry)
+    setNodes(saved.nodes)
+    setEdges(saved.edges)
+    setBanner(null)
+    setConfirm(null)
+    setStatus('saved')
+  }, [registry, setNodes, setEdges])
+
+  const canRevert = docJson !== lastSaved.current && status !== 'saving' && status !== 'conflict'
+
+  const hist = useRef<{ past: Snapshot[]; future: Snapshot[]; cur: Snapshot; json: string; last: number; restoring: boolean }>({
+    past: [],
+    future: [],
+    cur: { nodes: initial.nodes, edges: initial.edges },
+    json: docJson,
+    last: 0,
+    restoring: false,
+  })
+  const [histSize, setHistSize] = useState({ undo: 0, redo: 0 })
+  const syncHist = () => setHistSize({ undo: hist.current.past.length, redo: hist.current.future.length })
+
+  /**
+   * Records history. Changes to the document push the previous state; rapid changes (drags, typing) merge into one step.
+   */
+  useEffect(() => {
+    const h = hist.current
+    if (docJson === h.json) {
+      h.cur = { nodes, edges }
+      return
+    }
+    if (h.restoring) {
+      h.restoring = false
+    } else {
+      const now = Date.now()
+      if (now - h.last > HISTORY_MERGE_MS) {
+        h.past.push(h.cur)
+        if (h.past.length > HISTORY_LIMIT) h.past.shift()
+      }
+      h.future = []
+      h.last = now
+    }
+    h.json = docJson
+    h.cur = { nodes, edges }
+    syncHist()
+  }, [docJson, nodes, edges])
+
+  /**
+   * Moves one step through history. Steps that would not change the document are skipped.
+   */
+  const travel = useCallback(
+    (from: 'past' | 'future', to: 'past' | 'future') => {
+      const h = hist.current
+      let target: Snapshot | undefined
+      while ((target = h[from].pop())) {
+        h[to].push(h.cur)
+        if (JSON.stringify(flowToDoc(target.nodes, target.edges, base.current)) !== h.json) break
+        h.cur = target
+        target = undefined
+      }
+      if (!target) return syncHist()
+      h.restoring = true
+      h.last = 0
+      setNodes(target.nodes)
+      setEdges(target.edges)
+    },
+    [setNodes, setEdges],
+  )
+  const undo = useCallback(() => travel('past', 'future'), [travel])
+  const redo = useCallback(() => travel('future', 'past'), [travel])
+
+  /**
+   * Cmd+Z / Cmd+Shift+Z on Mac, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y elsewhere. Left alone inside text fields so they keep their own undo.
+   */
+  useEffect(() => {
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+    const onKey = (e: KeyboardEvent) => {
+      if (!(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || e.altKey) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
+      const key = e.key.toLowerCase()
+      if (key === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) redo()
+        else undo()
+      } else if (key === 'y' && !mac && !e.shiftKey) {
+        e.preventDefault()
+        redo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo])
+
   const selectedNode = nodes.find((n) => n.selected)
   const selectedEdge = edges.find((e) => e.selected)
 
@@ -172,19 +332,27 @@ function EditorInner(props: EditorProps) {
       setNodes((ns) =>
         ns.map((n) => {
           if (n.id !== id || n.data.kind !== 'step') return n
-          const data = { ...n.data, ...patch }
+          const merged = { ...n.data, ...patch }
+          // Never leave a shape smaller than its text needs.
+          const data = { ...merged, h: Math.max(merged.h, minNodeHeight(merged.content.title, merged.w, registry.nodes[merged.typeKey])) }
           return { ...n, data, width: data.w, height: data.h, zIndex: CONTAINER_TYPES.includes(data.typeKey) ? 0 : 1 }
         }),
       ),
-    [setNodes],
+    [setNodes, registry],
   )
 
   const patchContent = useCallback(
     (id: string, patch: Partial<StepData['content']>) =>
       setNodes((ns) =>
-        ns.map((n) => (n.id === id && n.data.kind === 'step' ? { ...n, data: { ...n.data, content: { ...n.data.content, ...patch } } } : n)),
+        ns.map((n) => {
+          if (n.id !== id || n.data.kind !== 'step') return n
+          const content = { ...n.data.content, ...patch }
+          // A longer title wraps onto more lines, so the shape grows to keep the text inside it.
+          const h = Math.max(n.data.h, minNodeHeight(content.title, n.data.w, registry.nodes[n.data.typeKey]))
+          return { ...n, height: h, data: { ...n.data, h, content } }
+        }),
       ),
-    [setNodes],
+    [setNodes, registry],
   )
 
   const patchStage = useCallback(
@@ -222,10 +390,10 @@ function EditorInner(props: EditorProps) {
    * Adds a node of the given registry type at the middle of the visible canvas and selects it.
    */
   const addStep = useCallback(
-    (typeKey: string) => {
+    (typeKey: string, at?: { x: number; y: number }) => {
       const spec = registry.nodes[typeKey]
       const [w, h] = defaultSize(typeKey)
-      const center = rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })
+      const center = at ? { x: at.x - w / 2, y: at.y - h / 2 } : rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })
       const container = CONTAINER_TYPES.includes(typeKey)
       const node: FlowNode = {
         id: newId('n'),
@@ -256,8 +424,8 @@ function EditorInner(props: EditorProps) {
     [rf, registry, setNodes, setEdges],
   )
 
-  const addStage = useCallback(() => {
-    const center = rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })
+  const addStage = useCallback((at?: { x: number; y: number }) => {
+    const center = at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })
     const node: FlowNode = {
       id: `stage:${newId('st')}`,
       type: 'stage',
@@ -268,6 +436,54 @@ function EditorInner(props: EditorProps) {
     }
     setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), node])
   }, [rf, setNodes])
+
+  /**
+   * Places the armed palette item where the canvas was clicked, then puts the item down.
+   */
+  const placeArmed = useCallback(
+    (clientX: number, clientY: number) => {
+      if (!armed) return
+      const at = rf.screenToFlowPosition({ x: clientX, y: clientY })
+      if (armed === STAGE_KEY) addStage(at)
+      else addStep(armed, at)
+      setArmed(null)
+      setGhost(null)
+    },
+    [armed, rf, addStep, addStage],
+  )
+
+  useEffect(() => {
+    if (!armed) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setArmed(null)
+        setGhost(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [armed])
+
+  const onDragOver = useCallback((e: DragEvent) => {
+    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+  }, [])
+
+  /**
+   * Drops a palette item onto the canvas, centred on the cursor.
+   */
+  const onDrop = useCallback(
+    (e: DragEvent) => {
+      const key = e.dataTransfer.getData(DRAG_TYPE)
+      if (!key) return
+      e.preventDefault()
+      const at = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+      if (key === STAGE_KEY) addStage(at)
+      else addStep(key, at)
+    },
+    [rf, addStep, addStage],
+  )
 
   const onConnect = useCallback(
     (c: Connection) =>
@@ -330,63 +546,93 @@ function EditorInner(props: EditorProps) {
     [save, publishRoadmap, roadmapId],
   )
 
+  /**
+   * Saves pending changes so the preview shows the latest draft, then opens the draft preview.
+   */
+  const openPreview = useCallback(async () => {
+    await save()
+    router.push(`/admin/roadmaps/${roadmapId}/preview`)
+  }, [save, router, roadmapId])
+
   const issues = serverIssues && status === 'saved' ? serverIssues : local.issues
-  const specs = Object.values(registry.nodes)
+  const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key))
 
   return (
     <RegistryProvider value={registry}>
-      <Flex direction="column" h="100vh">
-        <Flex h="56px" px="4" align="center" justify="space-between" borderBottomWidth="1px" borderColor="gray.200" flexShrink={0}>
-          <Flex align="center" gap="4">
-            <Logo href="/admin" />
-            <Button asChild size="sm" variant="ghost">
-              <NextLink href="/admin">Back to roadmaps</NextLink>
-            </Button>
-            <Text fontWeight="semibold">{props.program}, {props.degree}</Text>
-            <Badge variant="outline" borderColor="black" color="black">{published ? 'Published, editing draft' : 'Draft'}</Badge>
-          </Flex>
-          <Flex align="center" gap="4">
-            <Text fontSize="sm" color={status === 'conflict' || status === 'error' || status === 'invalid' ? 'red.700' : 'gray.700'} aria-live="polite">
-              {STATUS_TEXT[status]}
-            </Text>
-            <Checkbox.Root checked={snap} onCheckedChange={(e) => setSnap(!!e.checked)}>
-              <Checkbox.HiddenInput />
-              <Checkbox.Control />
-              <Checkbox.Label fontSize="sm">Snap to grid</Checkbox.Label>
-            </Checkbox.Root>
-            {published && (
-              <Button asChild size="sm" variant="outline">
-                <NextLink href={`/programs/${props.slug}`} target="_blank">View live</NextLink>
-              </Button>
-            )}
-            <Button size="sm" bg="black" color="white" _hover={{ bg: 'gray.800' }} loading={publishState.loading} onClick={() => void publish(false)} disabled={status === 'conflict'}>
-              Publish
-            </Button>
-          </Flex>
+      <Flex direction="column" h="100vh" bg="bg">
+        <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
+          <Logo href="/admin" compact />
+          <Button asChild size="sm" variant="ghost">
+            <NextLink href="/admin">
+              <BackIcon />
+              Roadmaps
+            </NextLink>
+          </Button>
+          <Box flex="1" />
+          <Text fontSize="sm" color={status === 'conflict' || status === 'error' || status === 'invalid' ? 'fg.error' : 'fg.muted'} aria-live="polite">
+            {STATUS_TEXT[status]}
+          </Text>
+          <Button size="sm" variant="outline" onClick={() => void openPreview()} disabled={status === 'conflict'}>
+            Preview
+          </Button>
+          <Button size="sm" loading={publishState.loading} onClick={() => void publish(false)} disabled={status === 'conflict'}>
+            Publish
+          </Button>
         </Flex>
         {banner && (
-          <Flex role="status" px="4" py="2" gap="2" fontSize="sm" borderBottomWidth="1px" borderColor={banner.tone === 'ok' ? 'gray.300' : 'red.600'} bg={banner.tone === 'ok' ? 'gray.50' : 'red.50'} color={banner.tone === 'ok' ? 'black' : 'red.900'}>
+          <Flex role="status" px="4" py="2" gap="2" fontSize="sm" borderBottomWidth="1px" borderColor={banner.tone === 'ok' ? 'border.muted' : 'border.error'} bg={banner.tone === 'ok' ? 'bg.muted' : 'bg.error'} color={banner.tone === 'ok' ? 'fg' : 'fg.error'}>
             <Box as="span" aria-hidden fontWeight="bold">{banner.tone === 'ok' ? '✓' : '!'}</Box>
             {banner.text}
           </Flex>
         )}
         <Flex flex="1" minH="0">
-          <Box w="220px" borderRightWidth="1px" borderColor="gray.200" overflowY="auto" p="3" flexShrink={0}>
-            <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.06em" color="gray.700" mb="2">ADD TO CANVAS</Text>
-            <Stack gap="2">
+          <Flex direction="column" w="260px" borderRightWidth="1px" borderColor="border.muted" flexShrink={0}>
+            <Box px="5" pt="5" pb="4" borderBottomWidth="1px" borderColor="border.muted">
+              <Text fontSize="lg" fontWeight="semibold" lineHeight="1.3">{props.program}, {props.degree}</Text>
+              <Badge mt="2" variant="outline" colorPalette="gray">{published ? 'Editing draft' : 'Draft'}</Badge>
+            </Box>
+            <Stack gap="1" p="3" overflowY="auto" flex="1">
+              <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mb="1">ADD TO MAP</Text>
+              <PaletteItem dragKey={STAGE_KEY} label="Stage divider" armed={armed === STAGE_KEY} onClick={() => setArmed((a) => (a === STAGE_KEY ? null : STAGE_KEY))} onDragStart={() => setArmed(null)}>
+                <Flex align="center" gap="3">
+                  <Flex w="48px" justify="center" flexShrink={0}><Box w="3px" h="20px" bg="black" /></Flex>
+                  <Text fontSize="13px">Stage divider</Text>
+                </Flex>
+              </PaletteItem>
               {specs.map((s) => (
-                <Button key={s.key} size="sm" variant="outline" justifyContent="flex-start" onClick={() => addStep(s.key)}>
-                  <Box as="span" w="14px" h="14px" borderRadius="sm" borderWidth="2px" borderColor={s.border === 'none' ? 'gray.300' : s.border} bg={s.fill === 'transparent' ? 'white' : s.fill} flexShrink={0} />
-                  {s.name}
-                </Button>
+                <PaletteItem key={s.key} dragKey={s.key} label={s.name} armed={armed === s.key} onClick={() => setArmed((a) => (a === s.key ? null : s.key))} onDragStart={() => setArmed(null)}>
+                  <Flex align="center" gap="3">
+                    <PaletteSwatch spec={s} />
+                    <Text fontSize="13px" truncate>{s.name}</Text>
+                  </Flex>
+                </PaletteItem>
               ))}
-              <Button size="sm" variant="outline" justifyContent="flex-start" onClick={addStage}>
-                <Box as="span" w="4px" h="14px" bg="black" flexShrink={0} mx="5px" />
-                Stage divider
-              </Button>
+              <Text fontSize="sm" color="fg.muted">Drag an item onto the canvas, or click it and then click where it should go. Esc cancels.</Text>
             </Stack>
-          </Box>
-          <Box flex="1" minW="0" bg="#F8FAFC">
+          </Flex>
+          <Box
+            ref={canvasRef}
+            flex="1"
+            minW="0"
+            position="relative"
+            bg="bg"
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+            onClickCapture={(e) => {
+              if (!armed) return
+              // Clicks on the floating toolbar still work; everything else on the canvas places the item.
+              if ((e.target as HTMLElement).closest('[role="toolbar"]')) return
+              e.stopPropagation()
+              placeArmed(e.clientX, e.clientY)
+            }}
+            onMouseMove={(e) => {
+              if (!armed) return
+              const r = canvasRef.current?.getBoundingClientRect()
+              if (r) setGhost({ x: e.clientX - r.left, y: e.clientY - r.top })
+            }}
+            onMouseLeave={() => setGhost(null)}
+            css={armed ? { '& .react-flow__pane, & .react-flow__node, & .react-flow__edge': { cursor: 'crosshair !important' } } : undefined}
+          >
             <ReactFlow
               nodes={displayNodes}
               edges={edges}
@@ -403,12 +649,63 @@ function EditorInner(props: EditorProps) {
               minZoom={0.2}
               fitView
             >
-              <Background gap={10} color="#E2E8F0" />
-              <Controls />
-              <MiniMap pannable zoomable />
+              <Background gap={10} color="#e4e4e7" />
             </ReactFlow>
+            {armed && ghost && (
+              <Box
+                position="absolute"
+                left={`${ghost.x}px`}
+                top={`${ghost.y}px`}
+                transform={armed === STAGE_KEY ? `translate(-50%, 0) scale(${zoom})` : `translate(-50%, -50%) scale(${zoom})`}
+                transformOrigin={armed === STAGE_KEY ? 'top center' : 'center'}
+                opacity={0.75}
+                pointerEvents="none"
+                zIndex={6}
+              >
+                {armed === STAGE_KEY ? (
+                  <Flex direction="column" align="center" gap="1">
+                    <Box w="4px" h="48px" bg="black" />
+                    <Text fontSize="sm" fontWeight="semibold">New stage</Text>
+                  </Flex>
+                ) : registry.nodes[armed] ? (
+                  <Swatch spec={registry.nodes[armed]} label={registry.nodes[armed].name} size={{ w: defaultSize(armed)[0], h: defaultSize(armed)[1] }} />
+                ) : null}
+              </Box>
+            )}
+            <Flex
+              position="absolute"
+              bottom="4"
+              left="50%"
+              transform="translateX(-50%)"
+              zIndex={5}
+              align="center"
+              gap="1"
+              p="1"
+              bg="bg.panel"
+              borderWidth="1px"
+              borderColor="border.muted"
+              borderRadius="10px"
+              boxShadow="md"
+              role="toolbar"
+              aria-label="Canvas tools"
+            >
+              <ToolButton label="Undo" title="Undo (Ctrl/Cmd+Z)" icon={<UndoIcon />} onClick={undo} disabled={histSize.undo === 0} />
+              <ToolButton label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" icon={<RedoIcon />} onClick={redo} disabled={histSize.redo === 0} />
+              <ToolButton label="Revert" title="Discard changes since the last save" icon={<RevertIcon />} onClick={revertToSaved} disabled={!canRevert} />
+              <Separator orientation="vertical" h="5" mx="1" />
+              <Switch.Root size="sm" checked={snap} onCheckedChange={(e) => setSnap(!!e.checked)} px="2">
+                <Switch.HiddenInput />
+                <Switch.Control />
+                <Switch.Label>Snap to grid</Switch.Label>
+              </Switch.Root>
+              <Separator orientation="vertical" h="5" mx="1" />
+              <Button size="sm" variant="ghost" aria-label="Zoom out" onClick={() => void rf.zoomOut({ duration: 150 })}>-</Button>
+              <Text fontSize="sm" fontWeight="medium" minW="12" textAlign="center">{Math.round(zoom * 100)}%</Text>
+              <Button size="sm" variant="ghost" aria-label="Zoom in" onClick={() => void rf.zoomIn({ duration: 150 })}>+</Button>
+              <Button size="sm" variant="ghost" onClick={() => void rf.fitView({ duration: 200, padding: 0.2 })}>Fit</Button>
+            </Flex>
           </Box>
-          <Box w="320px" borderLeftWidth="1px" borderColor="gray.200" overflowY="auto" flexShrink={0}>
+          <Box w="360px" borderLeftWidth="1px" borderColor="border.muted" overflowY="auto" flexShrink={0}>
             <Inspector
               node={selectedNode}
               edge={selectedEdge}
@@ -444,7 +741,7 @@ function EditorInner(props: EditorProps) {
               </Dialog.Body>
               <Dialog.Footer>
                 <Button variant="outline" onClick={() => setConfirm(null)}>Keep editing</Button>
-                <Button bg="black" color="white" onClick={() => void publish(true)}>Publish anyway</Button>
+                <Button onClick={() => void publish(true)}>Publish anyway</Button>
               </Dialog.Footer>
             </Dialog.Content>
           </Dialog.Positioner>

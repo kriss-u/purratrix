@@ -1,5 +1,6 @@
 import { compileRoadmap, type RoadmapDocT } from '@ecm/graph-core'
-import { prisma } from './db.js'
+import { eq, sql } from 'drizzle-orm'
+import { db, roadmap as roadmapTable, roadmapPublished, roadmapVersion } from './db.js'
 
 type Extra = {
   why?: string
@@ -124,24 +125,27 @@ export async function seedSampleRoadmap(): Promise<void> {
   const { graph, issues } = compileRoadmap(doc)
   if (issues.length) throw new Error(`Sample roadmap has issues: ${JSON.stringify(issues)}`)
 
-  const roadmap = await prisma.roadmap.upsert({
-    where: { slug: 'computer-science-bachelors' },
-    update: { title: 'Computer Science roadmap' },
-    create: {
+  const [roadmap] = await db
+    .insert(roadmapTable)
+    .values({
       slug: 'computer-science-bachelors',
       title: 'Computer Science roadmap',
       program: 'Computer Science',
       degree: "Bachelor's (freshman)",
-    },
-  })
-  await prisma.roadmapVersion.deleteMany({ where: { roadmapId: roadmap.id } })
-  const version = await prisma.roadmapVersion.create({
-    data: { roadmapId: roadmap.id, number: 1, state: 'published', doc, label: 'Initial seed' },
-  })
-  await prisma.roadmap.update({ where: { id: roadmap.id }, data: { publishedVersionId: version.id } })
-  await prisma.roadmapPublished.upsert({
-    where: { roadmapId: roadmap.id },
-    update: { versionId: version.id, graph, compileRev: { increment: 1 } },
-    create: { roadmapId: roadmap.id, versionId: version.id, compileRev: 1, graph },
-  })
+    })
+    .onConflictDoUpdate({ target: roadmapTable.slug, set: { title: 'Computer Science roadmap' } })
+    .returning()
+  await db.delete(roadmapVersion).where(eq(roadmapVersion.roadmapId, roadmap!.id))
+  const [version] = await db
+    .insert(roadmapVersion)
+    .values({ roadmapId: roadmap!.id, number: 1, state: 'published', doc, label: 'Initial seed' })
+    .returning()
+  await db.update(roadmapTable).set({ publishedVersionId: version!.id }).where(eq(roadmapTable.id, roadmap!.id))
+  await db
+    .insert(roadmapPublished)
+    .values({ roadmapId: roadmap!.id, versionId: version!.id, compileRev: 1, graph })
+    .onConflictDoUpdate({
+      target: roadmapPublished.roadmapId,
+      set: { versionId: version!.id, graph, compileRev: sql`${roadmapPublished.compileRev} + 1` },
+    })
 }

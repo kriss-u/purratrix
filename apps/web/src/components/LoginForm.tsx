@@ -58,7 +58,7 @@ export function LoginForm() {
             Wrong email or password. Try again.
           </Box>
         )}
-        <Button type="submit" bg="black" color="white" _hover={{ bg: 'gray.800' }} loading={loading} size="lg">
+        <Button type="submit" loading={loading} size="lg">
           Sign in
         </Button>
       </Stack>

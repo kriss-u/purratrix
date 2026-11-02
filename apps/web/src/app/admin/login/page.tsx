@@ -34,7 +34,7 @@ export default function LoginPage() {
             <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.06em" color="gray.700" mb="3">YOUR PATH, AT A GLANCE</Text>
             {GLANCE.map(([label, note], i) => (
               <Flex key={label} align="center" py="2" gap="3">
-                <Flex w="28px" h="28px" borderRadius="full" bg="black" color="white" align="center" justify="center" fontSize="sm" fontWeight="semibold">{i + 1}</Flex>
+                <Flex w="28px" h="28px" borderRadius="full" align="center" justify="center" fontSize="sm" fontWeight="semibold">{i + 1}</Flex>
                 <Text flex="1">{label}</Text>
                 <Text fontSize="sm" color="gray.600">{note}</Text>
               </Flex>

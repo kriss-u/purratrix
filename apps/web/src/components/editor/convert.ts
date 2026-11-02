@@ -23,6 +23,12 @@ export type FlowEdge = Edge<EdgeData>
 export const CONTAINER_TYPES = ['group_box', 'subroadmap_group']
 
 /**
+ * Registry types that are drawn on a step from one of its fields, not placed as nodes of their own.
+ * Condition is the pill from a step's "Condition text". It stays in the registry so the legend and renderer can style it.
+ */
+export const OVERLAY_TYPES = ['condition']
+
+/**
  * Converts a connector registry spec into the stroke style React Flow draws for an edge.
  */
 export function edgeStyle(spec: ConnectorSpec | undefined): React.CSSProperties {

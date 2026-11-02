@@ -14,8 +14,6 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 
-# Generated, rebuilt by `pnpm --filter @ecm/api db:generate`
-apps/api/src/generated/
 
 # Environment and secrets
 .env

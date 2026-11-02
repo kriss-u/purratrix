@@ -12,6 +12,7 @@ const yoga = createYoga<{ req: import('fastify').FastifyRequest; reply: import('
   schema,
   graphqlEndpoint: '/graphql',
   logging: false,
+  maskedErrors: process.env.NODE_ENV === 'production',
   context: ({ req, reply }) => buildContext(req, reply),
 })
 

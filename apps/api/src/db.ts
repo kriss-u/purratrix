@@ -1,7 +1,6 @@
-import { PrismaPg } from '@prisma/adapter-pg'
-import { PrismaClient } from './generated/prisma/client.js'
+import { drizzle } from 'drizzle-orm/node-postgres'
 import { env } from './env.js'
+import * as tables from './tables.js'
 
-export const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
-})
+export const db = drizzle(env.DATABASE_URL, { schema: tables })
+export * from './tables.js'

@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { env } from './env.js'
+import { verifyPassword } from './password.js'
 
 export const SESSION_COOKIE = 'ecm_session'
 
@@ -13,10 +14,10 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Checks the supplied credentials against the single editor account defined by environment variables.
+ * Checks the supplied credentials against the single editor account defined by environment variables. The password is checked against a stored salted hash, never a plain text value.
  */
 export function verifyEditor(email: string, password: string): boolean {
   const emailOk = safeEqual(email.trim().toLowerCase(), env.EDITOR_EMAIL.toLowerCase())
-  const passwordOk = safeEqual(password, env.EDITOR_PASSWORD)
+  const passwordOk = verifyPassword(password, env.EDITOR_PASSWORD_HASH, env.SESSION_SECRET)
   return emailOk && passwordOk
 }

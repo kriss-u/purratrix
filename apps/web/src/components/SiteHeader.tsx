@@ -17,7 +17,7 @@ export function SiteHeader() {
               <NextLink href="/#how-it-works">How it works</NextLink>
             </Flex>
           </Flex>
-          <Button asChild size="sm" bg="black" color="white" _hover={{ bg: 'gray.800' }} borderRadius="md">
+          <Button asChild size="sm" borderRadius="md">
             <NextLink href="/admin/login">Editor sign in</NextLink>
           </Button>
         </Flex>

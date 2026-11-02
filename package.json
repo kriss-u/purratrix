@@ -4,7 +4,7 @@
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "pnpm dev:prepare && concurrently -k -n api,schema,codegen,web -c blue,magenta,yellow,green \"pnpm dev:api\" \"pnpm dev:schema\" \"pnpm dev:codegen\" \"pnpm dev:web\"",
-    "dev:prepare": "pnpm dev:db && pnpm --filter @ecm/api db:generate && pnpm --filter @ecm/api db:deploy",
+    "dev:prepare": "pnpm dev:db && pnpm --filter @ecm/api db:deploy",
     "dev:db": "docker compose up -d --wait db",
     "dev:down": "docker compose down",
     "dev:api": "pnpm --filter @ecm/api dev",
