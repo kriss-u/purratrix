@@ -106,6 +106,10 @@ export function iconSvg(name: string | null, cx: number, cy: number, color = '#0
       return `<circle cx="${cx}" cy="${cy}" r="7" fill="none" stroke="#0369A1" stroke-width="1.5"/><path d="M${cx} ${cy - 1}v4M${cx} ${cy - 4}v.01" stroke="#0369A1" stroke-width="1.6" stroke-linecap="round"/>`
     case 'flag':
       return `<path d="M${cx - 6} ${cy + 8}V${cy - 8}h12l-2 4 2 4h-12" stroke="${color}" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+    case 'play':
+      return `<path d="M${cx - 3} ${cy - 5}l8 5-8 5z" fill="${color}"/>`
+    case 'stop':
+      return `<rect x="${cx - 4.5}" y="${cy - 4.5}" width="9" height="9" rx="1.5" fill="${color}"/>`
     case 'diamond':
       return `<path d="M${cx} ${cy - 4}l4 4-4 4-4-4z" fill="${color}"/>`
     default:
@@ -212,6 +216,19 @@ export function edgePath(edge: CompiledEdge, a: CompiledNode, b: CompiledNode): 
   return path
 }
 
+/**
+ * Start and End are drawn by the renderer on every roadmap, so no author has to add them. They are built in
+ * rather than registry entries so they also appear on roadmaps saved before they existed.
+ */
+export const MARKER_SPECS: Record<'start' | 'end', NodeSpec> = {
+  start: { key: 'start', name: 'Start', shape: 'pill', fill: '#16A34A', border: '#14532D', borderWidth: 2, radius: 999, text: '#FFFFFF', weight: 600, icon: 'play', meaning: 'Start here' },
+  end: { key: 'end', name: 'End', shape: 'pill', fill: '#000000', border: '#000000', borderWidth: 2, radius: 999, text: '#FFFFFF', weight: 600, icon: 'stop', meaning: 'End of the roadmap' },
+}
+
+/** The dashed line that leads into the first step and out of the last one. */
+export const LEAD_CONNECTOR: ConnectorSpec = { key: 'lead', name: 'Lead-in', color: '#2563EB', width: 3, dash: '8 7' }
+
+
 const NODE_FONT = 14
 const NODE_LINE = 20
 const PAD_X = 14
@@ -238,6 +255,7 @@ function isCentered(spec: NodeSpec): boolean {
  */
 export function minNodeHeight(title: string, w: number, spec: NodeSpec | undefined): number {
   if (!spec || spec.shape === 'group' || spec.shape === 'container') return 0
+  if ((spec.key === 'start' || spec.key === 'end') && !title.trim()) return 0
   const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
   const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, spec.weight)
   // Lines are NODE_LINE apart, but only the first and last add glyph height (about 12px) to the block.
@@ -282,7 +300,10 @@ export function deadlineChip(label: string): { markup: string; w: number; h: num
  * Renders one node as an SVG group, including its label, icon, deadline chip and condition pill.
  */
 export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number }): string {
-  const s: NodeSpec = spec ?? {
+  const isMarker = node.typeKey === 'start' || node.typeKey === 'end'
+  // An unlabeled Start or End draws nothing: only its dashed line shows.
+  if (isMarker && !node.title.trim()) return ''
+  const s: NodeSpec = spec ?? (isMarker ? MARKER_SPECS[node.typeKey as 'start' | 'end'] : undefined) ?? {
     key: node.typeKey, name: node.typeKey, shape: 'rounded_box', fill: '#fff', border: '#999',
     borderWidth: 1, radius: 8, text: '#000', weight: 500, icon: null, meaning: '',
   }
@@ -364,7 +385,7 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
   for (const edge of graph.edges) {
     const a = byId.get(edge.source)
     const b = byId.get(edge.target)
-    const style = registry.connectors[edge.connectorKey]
+    const style = registry.connectors[edge.connectorKey] ?? (edge.connectorKey === 'lead' ? LEAD_CONNECTOR : undefined)
     if (!a || !b || !style) continue
     const dash = style.dash ? ` stroke-dasharray="${style.dash}" stroke-linecap="round"` : ''
     out.push(`<path d="${edgePath(edge, a, b)}" fill="none" stroke="${style.color}" stroke-width="${style.width}"${dash}/>`)

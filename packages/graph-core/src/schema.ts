@@ -1,9 +1,12 @@
 import { z } from 'zod'
 
+/** Node types for the start and end of the route. Their label is optional. */
+export const MARKER_TYPES = ['start', 'end']
+
 export const ParamValue = z.union([z.string(), z.number(), z.boolean()])
 
 export const NodeContent = z.object({
-  title: z.string().min(1).max(120),
+  title: z.string().max(120),
   why: z.string().max(2000).default(''),
   links: z
     .array(
@@ -67,6 +70,12 @@ export const RoadmapDoc = z.object({
       via: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
     }),
   ),
+}).superRefine((doc, ctx) => {
+  doc.nodes.forEach((n, i) => {
+    if (n.source === 'inline' && !n.content.title.trim() && !MARKER_TYPES.includes(n.typeKey)) {
+      ctx.addIssue({ code: 'custom', path: ['nodes', i, 'content', 'title'], message: 'Title is required' })
+    }
+  })
 })
 
 export type NodeContentT = z.infer<typeof NodeContent>

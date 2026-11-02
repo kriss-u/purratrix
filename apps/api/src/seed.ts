@@ -11,6 +11,8 @@ const NODE_TYPES = [
   { key: 'condition', name: 'Condition', shape: 'pill', fill: '#FFFFFF', border: '#000000', borderWidth: 1, radius: 999, text: '#000000', weight: 500, icon: 'circle-help', meaning: 'Condition, when the step applies' },
   { key: 'deadline', name: 'Deadline', shape: 'chip', fill: '#000000', border: '#000000', borderWidth: 1, radius: 6, text: '#FFFFFF', weight: 600, icon: 'diamond', meaning: 'Deadline' },
   { key: 'callout', name: 'Callout', shape: 'rounded_box', fill: '#E0F2FE', border: '#0369A1', borderWidth: 1, radius: 8, text: '#0C4A6E', weight: 400, icon: 'info', meaning: 'Note on a step' },
+  { key: 'start', name: 'Start', shape: 'pill', fill: '#16A34A', border: '#14532D', borderWidth: 2, radius: 999, text: '#FFFFFF', weight: 600, icon: 'play', meaning: 'Start here' },
+  { key: 'end', name: 'End', shape: 'pill', fill: '#000000', border: '#000000', borderWidth: 2, radius: 999, text: '#FFFFFF', weight: 600, icon: 'stop', meaning: 'End of the roadmap' },
   { key: 'milestone', name: 'Milestone', shape: 'rounded_box', fill: '#000000', border: '#000000', borderWidth: 1, radius: 16, text: '#FFFFFF', weight: 600, icon: 'flag', meaning: 'Goal at the end of the route' },
   { key: 'group_box', name: 'Group', shape: 'group', fill: '#FFFFFF', border: '#A1A1AA', borderWidth: 1.5, radius: 10, text: '#000000', weight: 400, icon: null, meaning: 'Group of sub steps' },
   { key: 'subroadmap_group', name: 'Sub-roadmap group', shape: 'container', fill: 'transparent', border: '#0F766E', borderWidth: 2, radius: 12, text: '#0F766E', weight: 500, icon: null, meaning: 'Shared steps from another roadmap' },
@@ -19,6 +21,7 @@ const NODE_TYPES = [
 const CONNECTORS = [
   { key: 'route', name: 'Route', color: '#2563EB', width: 4, dash: null, meaning: 'The main path' },
   { key: 'dotted', name: 'Dotted', color: '#18181B', width: 2, dash: '2 6', meaning: 'Joins sub steps to a key step' },
+  { key: 'lead', name: 'Start / end line', color: '#2563EB', width: 3, dash: '8 7', meaning: 'Where the route starts and ends' },
   { key: 'stage_divider', name: 'Stage divider', color: '#000000', width: 3, dash: null, meaning: 'A new stage starts here' },
 ]
 

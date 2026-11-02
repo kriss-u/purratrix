@@ -1,5 +1,5 @@
 import { Box, Grid, Text } from '@chakra-ui/react'
-import { conditionPill, deadlineChip, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { conditionPill, deadlineChip, MARKER_SPECS, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
 
 const SWATCH_W = 68
 const SWATCH_H = 22
@@ -56,10 +56,10 @@ export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?:
  * The roadmap legend. It is derived from the site-wide registry, so every roadmap shows the same one.
  */
 export function Legend({ registry }: { registry: Registry }) {
-  const ORDER = ['key_step', 'sub_step', 'optional', 'anytime', 'recommended', 'alternative', 'condition', 'deadline', 'callout', 'milestone', 'subroadmap_group']
+  const ORDER = ['start', 'end', 'key_step', 'sub_step', 'optional', 'anytime', 'recommended', 'alternative', 'condition', 'deadline', 'callout', 'milestone', 'subroadmap_group']
   // Containers that only hold other steps are not worth a legend row.
   const SKIP = new Set(['group_box'])
-  const known = ORDER.map((k) => registry.nodes[k]).filter((n): n is NodeSpec => !!n)
+  const known = ORDER.map((k) => registry.nodes[k] ?? MARKER_SPECS[k as 'start' | 'end']).filter((n): n is NodeSpec => !!n)
   // Fallback: any other node type an editor adds to the registry still gets a row, instead of silently missing.
   const extra = Object.values(registry.nodes).filter((n) => !ORDER.includes(n.key) && !SKIP.has(n.key))
   const items = [...known, ...extra]
@@ -73,7 +73,7 @@ export function Legend({ registry }: { registry: Registry }) {
           The legend is not available right now.
         </Text>
       )}
-      <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} templateRows={{ md: 'repeat(4, auto)' }} gridAutoFlow={{ md: 'column' }} gap="3" columnGap="6">
+      <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} templateRows={{ md: 'repeat(5, auto)' }} gridAutoFlow={{ md: 'column' }} gap="3" columnGap="6">
         {items.map((spec) => (
           <Box key={spec.key} display="flex" alignItems="center" gap="3" fontSize="sm" minH="22px">
             <Swatch spec={spec} />
@@ -85,6 +85,14 @@ export function Legend({ registry }: { registry: Registry }) {
             <Box w="3px" h="18px" bg="black" />
           </Box>
           <Text>Stage starts here</Text>
+        </Box>
+        <Box display="flex" alignItems="center" gap="3" fontSize="sm">
+          <Box w="68px" display="flex" justifyContent="center">
+            <svg width="40" height="6" aria-hidden>
+              <line x1="2" y1="3" x2="38" y2="3" stroke="#2563EB" strokeWidth="3" strokeDasharray="8 7" strokeLinecap="round" />
+            </svg>
+          </Box>
+          <Text>Where the route starts and ends</Text>
         </Box>
       </Grid>
     </Box>

@@ -1,4 +1,5 @@
-import { parseRoadmapDoc, type RoadmapDocT } from './schema'
+import { ensureMarkers, routeChain } from './markers'
+import { MARKER_TYPES, parseRoadmapDoc, type RoadmapDocT } from './schema'
 
 export type CompiledNode = {
   id: string
@@ -57,7 +58,7 @@ export function shortDate(iso: string): string {
  * Block references are reported as issues until block expansion exists.
  */
 export function compileRoadmap(input: unknown, knownTypes?: Set<string>): CompileResult {
-  const doc: RoadmapDocT = parseRoadmapDoc(input)
+  const doc: RoadmapDocT = ensureMarkers(parseRoadmapDoc(input))
   const issues: CompileIssue[] = []
   const nodes: CompiledNode[] = []
 
@@ -66,7 +67,7 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
       issues.push({ kind: 'block_unsupported', nodeId: n.id, message: 'Block links are not compiled yet' })
       continue
     }
-    if (knownTypes && !knownTypes.has(n.typeKey)) {
+    if (knownTypes && !knownTypes.has(n.typeKey) && !MARKER_TYPES.includes(n.typeKey)) {
       issues.push({ kind: 'unknown_type', nodeId: n.id, message: `Unknown node type ${n.typeKey}` })
     }
     const c = n.content
@@ -99,8 +100,10 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
   doc.edges.forEach((e) => link(e.source, e.target))
   nodes.forEach((n) => n.parentId && link(n.id, n.parentId))
 
-  const reachable = new Set<string>([doc.rootNodeId])
-  const queue = [doc.rootNodeId]
+  const fullRoute = routeChain(doc.rootNodeId, nodes, doc.edges)
+  const rootId = fullRoute[0] ?? doc.rootNodeId
+  const reachable = new Set<string>([rootId])
+  const queue = [rootId]
   while (queue.length) {
     const current = queue.shift()!
     for (const next of adjacency.get(current) ?? []) {
@@ -118,13 +121,8 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
   const visibleIds = new Set(visible.map((n) => n.id))
   const edges = doc.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
 
-  const routeNext = new Map(edges.filter((e) => e.connectorKey === 'route').map((e) => [e.source, e.target]))
-  const route: string[] = []
-  let cursor: string | undefined = doc.rootNodeId
-  while (cursor && !route.includes(cursor)) {
-    route.push(cursor)
-    cursor = routeNext.get(cursor)
-  }
+  const visibleRoute = fullRoute.filter((id) => visibleIds.has(id))
+  const route = visibleRoute
 
   const viaX = edges.flatMap((e) => (e.via ?? []).map((p) => p.x))
   const viaY = edges.flatMap((e) => (e.via ?? []).map((p) => p.y))

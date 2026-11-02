@@ -16,7 +16,7 @@ import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Badge, Box, Button, Dialog, Flex, Portal, Separator, Stack, Switch, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { compileRoadmap, minNodeHeight, parseRoadmapDoc, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, ensureMarkers, markerSize, minNodeHeight, parseRoadmapDoc, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
 import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
@@ -147,7 +147,8 @@ function EditorInner(props: EditorProps) {
   const [armed, setArmed] = useState<string | null>(null)
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
   const { zoom } = useViewport()
-  const startDoc = useMemo(() => parseRoadmapDoc(props.doc), [props.doc])
+  // Roadmaps saved before Start and End existed get an unlabeled pair here, so authors can see, move and label them.
+  const startDoc = useMemo(() => ensureMarkers(parseRoadmapDoc(props.doc)), [props.doc])
   const base = useRef<RoadmapDocT>(startDoc)
   const initial = useMemo(() => docToFlow(startDoc, registry), [startDoc, registry])
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
@@ -347,6 +348,13 @@ function EditorInner(props: EditorProps) {
         ns.map((n) => {
           if (n.id !== id || n.data.kind !== 'step') return n
           const content = { ...n.data.content, ...patch }
+          if (n.data.typeKey === 'start' || n.data.typeKey === 'end') {
+            // Naming a Start or End turns the small anchor into a pill, and clearing the name turns it back. The center stays put.
+            const [w, h] = markerSize(n.data.typeKey, !!content.title.trim())
+            if (w === n.data.w && h === n.data.h) return { ...n, data: { ...n.data, content } }
+            const position = { x: n.position.x + (n.data.w - w) / 2, y: n.position.y + (n.data.h - h) / 2 }
+            return { ...n, position, width: w, height: h, data: { ...n.data, w, h, content } }
+          }
           // A longer title wraps onto more lines, so the shape grows to keep the text inside it.
           const h = Math.max(n.data.h, minNodeHeight(content.title, n.data.w, registry.nodes[n.data.typeKey]))
           return { ...n, height: h, data: { ...n.data, h, content } }
@@ -485,14 +493,20 @@ function EditorInner(props: EditorProps) {
     [rf, addStep, addStage],
   )
 
+  /** Whether a node is a Start or End, whose connector is the dashed lead-in instead of the route. */
+  const isMarker = useCallback((id: string | null) => {
+    const key = (rf.getNode(id ?? '')?.data as StepData | undefined)?.typeKey
+    return key === 'start' || key === 'end'
+  }, [rf])
+
   const onConnect = useCallback(
     (c: Connection) =>
       setEdges((es) =>
         es.some((e) => e.source === c.source && e.target === c.target)
           ? es
-          : addEdge(makeFlowEdge({ id: newId('e'), source: c.source, target: c.target, sourceHandle: c.sourceHandle ?? undefined, targetHandle: c.targetHandle ?? undefined, connectorKey: 'route' }, registry), es),
+          : addEdge(makeFlowEdge({ id: newId('e'), source: c.source, target: c.target, sourceHandle: c.sourceHandle ?? undefined, targetHandle: c.targetHandle ?? undefined, connectorKey: isMarker(c.source) || isMarker(c.target) ? 'lead' : 'route' }, registry), es),
       ),
-    [setEdges, registry],
+    [setEdges, registry, isMarker],
   )
 
   /**

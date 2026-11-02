@@ -198,6 +198,8 @@ const DEFAULT_SIZES: Record<string, [number, number]> = {
   condition: [120, 32],
   deadline: [100, 32],
   callout: [140, 120],
+  start: [110, 36],
+  end: [100, 36],
   milestone: [200, 64],
   group_box: [190, 120],
   subroadmap_group: [190, 140],

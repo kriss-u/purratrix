@@ -207,11 +207,12 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
     const d = node.data as StepData
     const c = d.content
     const containers = nodes.filter((n) => n.data.kind === 'step' && CONTAINER_TYPES.includes((n.data as StepData).typeKey) && n.id !== node.id)
-    const isContainer = CONTAINER_TYPES.includes(d.typeKey)
+    const isMarker = d.typeKey === 'start' || d.typeKey === 'end'
+    const isContainer = CONTAINER_TYPES.includes(d.typeKey) || isMarker
     return (
       <Stack gap="3.5" p="6">
         <Flex align="center" justify="space-between">
-          <Heading as="h2" fontSize="lg" fontWeight="semibold">Step</Heading>
+          <Heading as="h2" fontSize="lg" fontWeight="semibold">{isMarker ? (d.typeKey === 'start' ? 'Start' : 'End') : 'Step'}</Heading>
           {!isContainer && <Badge variant="outline" colorPalette="gray">{c.requirement === 'required' ? 'Required' : 'Optional'}</Badge>}
         </Flex>
         <SelectField
@@ -220,7 +221,17 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
           onChange={(v) => onStep(node.id, { typeKey: v })}
           options={Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) || s.key === d.typeKey).map((s) => [s.key, s.name])}
         />
-        <TextField label="Title" placeholder="Short name for this step" value={c.title} onChange={(v) => onContent(node.id, { title: v })} />
+        {isMarker ? (
+          <TextField
+            label="Label (optional)"
+            placeholder="Leave empty to show only the dashed line"
+            hint={`Drag it next to any step and connect the dashed line to that step to change where the route ${d.typeKey === 'start' ? 'starts' : 'ends'}. Add a label to show a ${d.typeKey} pill.`}
+            value={c.title}
+            onChange={(v) => onContent(node.id, { title: v })}
+          />
+        ) : (
+          <TextField label="Title" placeholder="Short name for this step" value={c.title} onChange={(v) => onContent(node.id, { title: v })} />
+        )}
         {!isContainer && (
           <>
             <Field.Root>
@@ -313,6 +324,11 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
       <IssueList issues={issues} />
       <Text fontSize="sm" color="fg.muted">
         Select a step, a stage or a connector to edit it. Drag from a dot on a step to another step to connect them.
+      </Text>
+      <Text fontSize="sm" color="fg.muted">
+        Start and End are dashed lines into the first step and out of the last. Leave them unlabeled to show only the line, or
+        give them a label to show a pill. Drag one, or reconnect its dashed line, to change where the route starts or ends.
+        Steps not connected to the route are flagged "Not on the route".
       </Text>
     </Stack>
   )
