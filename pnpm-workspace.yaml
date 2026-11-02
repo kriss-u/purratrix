@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  esbuild: true
+  workerd: false
+  '@prisma/engines': true
+  prisma: true
+  sharp: true
+  '@parcel/watcher': true

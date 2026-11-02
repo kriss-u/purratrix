@@ -1,0 +1,73 @@
+type Draft {
+  degree: String!
+  doc: JSON!
+  isPublished: Boolean!
+  issues: JSON!
+  program: String!
+  rev: Int!
+  roadmapId: ID!
+  title: String!
+  versionId: ID!
+}
+
+scalar JSON
+
+type Mutation {
+  createRoadmap(degree: String!, program: String!, title: String!): RoadmapSummary!
+  publishRoadmap(confirmHeldBack: Boolean, roadmapId: ID!): PublishResult!
+  saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
+  signIn(email: String!, password: String!): Viewer!
+  signOut: Boolean!
+}
+
+type PublishResult {
+  heldBack: [String!]!
+  issues: JSON!
+  needsConfirm: Boolean!
+  ok: Boolean!
+}
+
+type PublishedRoadmap {
+  degree: String!
+  graph: JSON!
+  id: ID!
+  program: String!
+  slug: String!
+  title: String!
+}
+
+type Query {
+  adminRoadmaps: [RoadmapSummary!]!
+  draft(roadmapId: ID!): Draft!
+  health: Boolean!
+  registry: [RegistryEntry!]!
+  roadmap(slug: String!): PublishedRoadmap
+  roadmaps: [RoadmapSummary!]!
+  viewer: Viewer
+}
+
+type RegistryEntry {
+  key: String!
+  kind: String!
+  spec: JSON!
+  state: String!
+}
+
+type RoadmapSummary {
+  degree: String!
+  id: ID!
+  isPublished: Boolean!
+  program: String!
+  slug: String!
+  title: String!
+}
+
+type SaveDraftResult {
+  issues: JSON!
+  rev: Int!
+}
+
+type Viewer {
+  email: String!
+  role: String!
+}

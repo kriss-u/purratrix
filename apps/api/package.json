@@ -1,0 +1,38 @@
+{
+  "name": "@ecm/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "db:seed": "tsx src/seed.ts",
+    "typecheck": "tsc --noEmit",
+    "schema:print": "tsx src/print-schema.ts",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "schema:watch": "tsx watch src/print-schema.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "prisma": "7.10.1",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@ecm/graph-core": "workspace:*",
+    "@fastify/cookie": "^11.1.5",
+    "@pothos/core": "^4.16.0",
+    "@pothos/plugin-scope-auth": "^4.2.2",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "fastify": "^5.12.7",
+    "graphql": "^16.14.2",
+    "graphql-yoga": "^6.0.1",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  }
+}
