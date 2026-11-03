@@ -1,7 +1,8 @@
 'use client'
 
-import { Badge, Box, Button, Checkbox, Field, Flex, Heading, IconButton, Input, NativeSelect, RadioGroup, Stack, Text, Textarea } from '@chakra-ui/react'
-import type { CompileIssue, Registry } from '@ecm/graph-core'
+import { Badge, Box, Button, Checkbox, Field, Flex, Heading, IconButton, Input, Menu, NativeSelect, Portal, RadioGroup, Separator, Stack, Text, Textarea } from '@chakra-ui/react'
+import { renderNode, type CompileIssue, type CompiledNode, type ConnectorSpec, type Registry } from '@ecm/graph-core'
+import { useState } from 'react'
 import { CONTAINER_TYPES, OVERLAY_TYPES, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 type Props = {
@@ -170,6 +171,125 @@ function SelectField({ label, value, onChange, options }: { label: string; value
 }
 
 /**
+ * A short sample of a connector style: a line in its colour, thickness and dash pattern.
+ */
+function ConnectorSample({ spec }: { spec: ConnectorSpec }) {
+  return (
+    <svg width="56" height="12" viewBox="0 0 56 12" aria-hidden style={{ display: 'block', flexShrink: 0 }}>
+      <line x1="3" y1="6" x2="53" y2="6" stroke={spec.color} strokeWidth={Math.min(Math.max(spec.width, 1), 6)} strokeDasharray={spec.dash ?? undefined} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/**
+ * A custom dropdown for choosing a connector style, showing a sample of each style beside its name.
+ */
+function ConnectorStyleSelect({ value, onChange, connectors }: { value: string; onChange: (key: string) => void; connectors: ConnectorSpec[] }) {
+  const current = connectors.find((c) => c.key === value) ?? connectors[0]
+  return (
+    <Field.Root>
+      <Field.Label fontSize="sm" fontWeight="medium">Style</Field.Label>
+      <Menu.Root positioning={{ placement: 'bottom-start', sameWidth: true }} onSelect={(d) => onChange(d.value)}>
+        <Menu.Trigger asChild>
+          <Button variant="outline" w="full" justifyContent="space-between" fontWeight="normal">
+            <Flex align="center" gap="3" minW="0">
+              {current && <ConnectorSample spec={current} />}
+              <Text truncate>{current?.name ?? value}</Text>
+            </Flex>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden style={{ flexShrink: 0 }}><path d="M3.5 6 L8 10.5 L12.5 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </Button>
+        </Menu.Trigger>
+        <Portal>
+          <Menu.Positioner>
+            <Menu.Content>
+              {connectors.map((c) => (
+                <Menu.Item key={c.key} value={c.key} fontWeight={c.key === value ? 'semibold' : 'normal'}>
+                  <ConnectorSample spec={c} />
+                  <Text flex="1">{c.name}</Text>
+                  {c.key === value && <Box as="span" aria-hidden>✓</Box>}
+                </Menu.Item>
+              ))}
+            </Menu.Content>
+          </Menu.Positioner>
+        </Portal>
+      </Menu.Root>
+    </Field.Root>
+  )
+}
+
+type Side = 'top' | 'right' | 'bottom' | 'left'
+const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
+
+/**
+ * An isolated view of one step, drawn the way the editor draws it, with a dot on each side. Clicking a dot chooses
+ * where the connector leaves or arrives, and a short stub in the connector's own style shows the choice.
+ */
+function SidePicker({ label, node, registry, side, connector, arrow, onChange }: {
+  label: string
+  node: FlowNode
+  registry: Registry
+  side: Side
+  connector?: ConnectorSpec
+  arrow?: boolean
+  onChange: (side: Side) => void
+}) {
+  const [hover, setHover] = useState<Side | null>(null)
+  if (node.data.kind !== 'step') return null
+  const d = node.data
+  const PAD = 30
+  const MAX_W = 240
+  const MAX_H = 84
+  const scale = Math.min(1, MAX_W / d.w, MAX_H / d.h)
+  const w = d.w * scale
+  const h = d.h * scale
+  const compiled: CompiledNode = {
+    id: node.id, typeKey: d.typeKey, x: 0, y: 0, w: d.w, h: d.h,
+    title: d.content.title, why: d.content.why, links: d.content.links, requirement: d.content.requirement,
+    conditionText: undefined, titlePos: d.titlePos,
+  }
+  const markup = renderNode(compiled, registry.nodes[d.typeKey]).replace(' tabindex="0"', '').replace('role="button"', 'role="img"')
+  const pt: Record<Side, [number, number]> = {
+    top: [PAD + w / 2, PAD], right: [PAD + w, PAD + h / 2], bottom: [PAD + w / 2, PAD + h], left: [PAD, PAD + h / 2],
+  }
+  const out: Record<Side, [number, number]> = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] }
+  const [sx, sy] = pt[side]
+  const [ox, oy] = out[side]
+  const STUB = 22
+  const stubEnd: [number, number] = arrow ? [sx + ox * 3, sy + oy * 3] : [sx + ox * STUB, sy + oy * STUB]
+  const stubStart: [number, number] = arrow ? [sx + ox * STUB, sy + oy * STUB] : [sx, sy]
+  const color = connector?.color ?? '#2563EB'
+  return (
+    <Stack gap="1.5">
+      <Text fontSize="sm" fontWeight="medium">{label}</Text>
+      <Box borderWidth="1px" borderRadius="md" bg="bg.subtle" display="flex" justifyContent="center" py="1">
+        <svg width={w + PAD * 2} height={h + PAD * 2} viewBox={`0 0 ${w + PAD * 2} ${h + PAD * 2}`} role="group" aria-label={label} style={{ display: 'block', maxWidth: '100%' }}>
+          <g transform={`translate(${PAD} ${PAD}) scale(${scale})`} style={{ pointerEvents: 'none' }} dangerouslySetInnerHTML={{ __html: markup }} />
+          <defs>
+            <marker id={`pick-arrow-${node.id}-${label}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill={color} />
+            </marker>
+          </defs>
+          <line x1={stubStart[0]} y1={stubStart[1]} x2={stubEnd[0]} y2={stubEnd[1]} stroke={color} strokeWidth={connector ? Math.min(Math.max(connector.width, 1.5), 4) : 2} strokeDasharray={connector?.dash ?? undefined} strokeLinecap="round" markerEnd={arrow ? `url(#pick-arrow-${node.id}-${label})` : undefined} />
+          {SIDES.map((sd) => {
+            const [cx, cy] = pt[sd]
+            const on = sd === side
+            return (
+              <g key={sd} role="button" tabIndex={0} aria-label={`${label}: ${sd}`} aria-pressed={on} style={{ cursor: 'pointer', outline: 'none' }}
+                onClick={() => onChange(sd)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange(sd) } }}
+                onMouseEnter={() => setHover(sd)} onMouseLeave={() => setHover(null)}>
+                <circle cx={cx} cy={cy} r={12} fill="transparent" />
+                <circle cx={cx} cy={cy} r={on ? 6 : hover === sd ? 5.5 : 4.5} fill={on ? '#2563EB' : '#fff'} stroke={on || hover === sd ? '#2563EB' : '#71717a'} strokeWidth={2} />
+              </g>
+            )
+          })}
+        </svg>
+      </Box>
+    </Stack>
+  )
+}
+
+/**
  * Lists the problems the publish check would report for the current draft.
  */
 function IssueList({ issues }: { issues: CompileIssue[] }) {
@@ -199,19 +319,24 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
       <Stack gap="3.5" p="6">
         <Heading as="h2" fontSize="lg" fontWeight="semibold">{label} line</Heading>
         <Text fontSize="sm" color="fg.muted">Where the route {kind === 'startLine' ? 'begins' : 'finishes'}. Drag the circle at its end to change its length.</Text>
-        <SelectField
-          label="Leaves from"
-          value={line.side}
-          onChange={(v) => onLine(id, kind, { ...line, side: v as typeof line.side })}
-          options={[['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']]}
-        />
+        {(() => {
+          const n = nodes.find((x) => x.id === id)
+          if (!n || n.data.kind !== 'step') return null
+          return (
+            <SidePicker label={kind === 'startLine' ? 'Attached to' : 'Leaves from'} node={n} registry={registry} side={line.side} connector={registry.connectors['lead']} arrow={kind === 'startLine'} onChange={(v) => onLine(id, kind, { ...line, side: v })} />
+          )
+        })()}
         <Flex align="center" gap="2">
           <Text fontSize="sm" fontWeight="medium">Length</Text>
           <Button size="xs" variant="outline" aria-label="Shorter" disabled={line.length <= 20} onClick={() => onLine(id, kind, { ...line, length: Math.max(20, line.length - 10) })}>-</Button>
           <Text fontSize="sm" minW="10" textAlign="center">{line.length}</Text>
           <Button size="xs" variant="outline" aria-label="Longer" disabled={line.length >= 400} onClick={() => onLine(id, kind, { ...line, length: Math.min(400, line.length + 10) })}>+</Button>
         </Flex>
-        <Button variant="outline" onClick={onClearLine}>Remove the {label.toLowerCase()} mark</Button>
+        <Separator />
+        <Button size="sm" variant="ghost" colorPalette="red" alignSelf="flex-start" onClick={onClearLine}>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8h5.8l.6-8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          Remove the {label.toLowerCase()} mark
+        </Button>
       </Stack>
     )
   }
@@ -220,24 +345,29 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
     return (
       <Stack gap="3.5" p="6">
         <Heading as="h2" fontSize="lg" fontWeight="semibold">Connector</Heading>
-        <SelectField
-          label="Style"
+        <ConnectorStyleSelect
           value={edge.data?.connectorKey ?? 'route'}
           onChange={(v) => onConnector(edge.id, v)}
-          options={Object.values(registry.connectors).filter((c) => c.key !== 'stage_divider').map((c) => [c.key, c.name])}
+          connectors={Object.values(registry.connectors).filter((c) => c.key !== 'stage_divider')}
         />
-        {([['source', 'Leaves from', edge.sourceHandle], ['target', 'Arrives at', edge.targetHandle]] as const).map(([end, label, side]) => (
-          <SelectField
-            key={end}
-            label={label}
-            value={side ?? 'right'}
-            onChange={(v) => onEdgeSide(edge.id, end, v as 'top' | 'right' | 'bottom' | 'left')}
-            options={[['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']]}
-          />
-        ))}
+        {([['source', 'Leaves from', edge.source, edge.sourceHandle], ['target', 'Arrives at', edge.target, edge.targetHandle]] as const).map(([end, label, id, side]) => {
+          const n = nodes.find((x) => x.id === id)
+          const spec = registry.connectors[edge.data?.connectorKey ?? 'route']
+          if (!n || n.data.kind !== 'step') return null
+          return (
+            <SidePicker key={end} label={label} node={n} registry={registry} side={(side ?? 'right') as Side} connector={spec} arrow={end === 'target'} onChange={(v) => onEdgeSide(edge.id, end, v)} />
+          )
+        })}
         <Text fontSize="xs" color="fg.muted">Drag any part of the line to move it sideways, or drag an end to a different step. Choosing a side here keeps it that way.</Text>
-        <Button variant="outline" onClick={() => onEdgeAuto(edge.id)}>Route this connector automatically</Button>
-        <Button variant="outline" onClick={onDelete}>Delete connector</Button>
+        <Button size="sm" variant="subtle" alignSelf="flex-start" onClick={() => onEdgeAuto(edge.id)}>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          Reset to automatic routing
+        </Button>
+        <Separator />
+        <Button size="sm" variant="ghost" colorPalette="red" alignSelf="flex-start" onClick={onDelete}>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8h5.8l.6-8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          Delete connector
+        </Button>
       </Stack>
     )
   }
