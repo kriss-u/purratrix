@@ -1,10 +1,148 @@
 'use client'
 
-import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { renderNode, shortDate, type CompiledNode } from '@ecm/graph-core'
-import { useMemo } from 'react'
+import { Handle, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
+import { hasDrawnIcon, leadAnchor, leadEnd, minNodeHeight, renderNode, shortDate, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { StageData, StepData } from './convert'
+import { useMeasureVersion } from '@/lib/measure'
 import { useRegistry } from './RegistryContext'
+
+/** What the nodes can ask the editor to do: rename a step's title, or a stage's label. */
+type NodeActions = {
+  rename: (id: string, title: string) => void
+  renameStage: (id: string, label: string) => void
+  /** Sets a step's box, in canvas coordinates. The opposite corner stays put and the steps inside a group stay where they are. */
+  resizeNode: (id: string, box: { x: number; y: number; w: number; h: number }) => void
+  /** Called when a resize ends, so the step can be moved off anything it now overlaps. */
+  resizeEnd: (id: string) => void
+  /** Drags one end of a stage divider to a point on the canvas. `n`/`s` are the top and bottom of a vertical bar, `w`/`e` the left and right of a horizontal one. */
+  resizeStage: (id: string, end: 'n' | 's' | 'w' | 'e', point: { x: number; y: number }) => void
+  snap: boolean
+}
+const NodeActionsContext = createContext<NodeActions | null>(null)
+export const NodeActionsProvider = NodeActionsContext.Provider
+
+const TITLE_MAX = 120
+
+/** The font a piece of text is really drawn in, read from the page, so editing it in place can use exactly the same one. */
+type DrawnFont = { family: string; size: string; weight: string; style: string; stretch: string; color: string; letterSpacing: string }
+function readFont(el: Element | null): DrawnFont | undefined {
+  if (!el) return undefined
+  const s = getComputedStyle(el)
+  return { family: s.fontFamily, size: s.fontSize, weight: s.fontWeight, style: s.fontStyle, stretch: s.fontStretch, color: s.fill && s.fill !== 'none' ? s.fill : s.color, letterSpacing: s.letterSpacing }
+}
+/** Where the drawn title sits inside its node (the box around all of its lines), in the node's own pixels. */
+type TextBox = { x: number; y: number; w: number; h: number }
+function readTextBox(root: Element | null): TextBox | undefined {
+  const parts = [...(root?.querySelectorAll('.rm-title') ?? [])] as unknown as SVGGraphicsElement[]
+  if (parts.length === 0) return undefined
+  const boxes = parts.map((p) => p.getBBox())
+  const x = Math.min(...boxes.map((b) => b.x))
+  const y = Math.min(...boxes.map((b) => b.y))
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.width)) - x, h: Math.max(...boxes.map((b) => b.y + b.height)) - y }
+}
+const fontStyle = (f: DrawnFont | undefined): CSSProperties => (f ? { fontFamily: f.family, fontSize: f.size, fontWeight: f.weight, fontStyle: f.style, fontStretch: f.stretch, color: f.color, letterSpacing: f.letterSpacing, caretColor: f.color } : {})
+
+/**
+ * Text edited in place. It selects everything when it opens. Enter or clicking away keeps the change, Escape drops it,
+ * and an empty result is dropped too since every title is required.
+ */
+function InlineEdit({ value, onDone, onType, allowEmpty, style }: { value: string; onDone: (next: string | null) => void; onType?: (text: string) => void; allowEmpty?: boolean; style?: CSSProperties }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const finished = useRef(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.focus()
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const sel = window.getSelection()
+    sel?.removeAllRanges()
+    sel?.addRange(range)
+  }, [])
+  const finish = (keep: boolean) => {
+    if (finished.current) return
+    finished.current = true
+    const next = (ref.current?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX)
+    onDone(keep && (next || allowEmpty) ? next : null)
+  }
+  return (
+    <div
+      ref={ref}
+      // nodrag nopan nowheel keep the canvas from treating clicks and keys inside the text as canvas actions.
+      className="nodrag nopan nowheel inline-edit"
+      contentEditable
+      suppressContentEditableWarning
+      spellCheck={false}
+      onBlur={() => finish(true)}
+      onInput={(e) => onType?.((e.currentTarget.textContent ?? '').replace(/\s+/g, ' ').slice(0, TITLE_MAX))}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          finish(true)
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          finish(false)
+        }
+      }}
+      onPaste={(e) => {
+        e.preventDefault()
+        document.execCommand('insertText', false, e.clipboardData.getData('text/plain').replace(/\s+/g, ' '))
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+      style={style}
+    >
+      {value}
+    </div>
+  )
+}
+
+/**
+ * Where the in-place text sits: exactly over the drawn title and nowhere else, in the same font, size and color. The drawn title is
+ * hidden while editing, so the text is replaced in place and the rest of the node (fill, border, icon) is untouched.
+ */
+function editorStyle(spec: NodeSpec, w: number, tb: TextBox | undefined, drawn: DrawnFont | undefined): CSSProperties {
+  const centered = spec.shape === 'chip' || spec.key === 'condition'
+  const expectedSize = 14
+  // The drawn size is used as read, unless it is far from what the drawing is built with (then something else is scaling it).
+  const drawnSize = parseFloat(drawn?.size ?? '')
+  const fontSizeValue = drawnSize > 0 && Math.abs(drawnSize - expectedSize) / expectedSize < 0.3 ? drawnSize : expectedSize
+  // The font is set property by property, with the same numbers the drawing uses (never the font shorthand, which can reset them): pre-wrap
+  // keeps the drawn line breaks, and geometricPrecision lays glyphs out at the widths the drawing uses.
+  const base: CSSProperties = {
+    position: 'absolute',
+    margin: 0,
+    padding: 0,
+    boxSizing: 'border-box',
+    background: 'transparent',
+    outline: 'none',
+    zIndex: 5,
+    cursor: 'text',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'break-word',
+    textRendering: 'geometricPrecision',
+    fontKerning: 'normal',
+    // The family is copied from the drawn title itself, so it is always the very same face. The size and weight below are set by number.
+    fontFamily: drawn?.family ?? "var(--font-plex), 'IBM Plex Sans', system-ui, sans-serif",
+    fontStyle: drawn?.style ?? 'normal',
+    fontStretch: drawn?.stretch ?? 'normal',
+    letterSpacing: drawn?.letterSpacing ?? 'normal',
+    color: spec.text,
+    caretColor: spec.text,
+    fontSize: fontSizeValue,
+    fontWeight: drawn?.weight ?? spec.weight,
+    lineHeight: '20px',
+  }
+  const icon = hasDrawnIcon(spec) ? 28 : 0
+  const avail = w - 28 - icon
+  // A few pixels of slack so a drawn line never wraps again from rounding.
+  const slack = 8
+  // The text area is as wide as the drawing wraps to; its lines stay centered on the drawn title.
+  const left = tb ? (centered ? tb.x + tb.w / 2 - avail / 2 : tb.x) : centered ? icon + 14 : 14 + icon
+  const mid = tb ? tb.y + tb.h / 2 : undefined
+  return { ...base, left: left - slack / 2, width: avail + slack, top: mid ?? '50%', transform: 'translateY(-50%)', textAlign: centered ? 'center' : 'left' }
+}
 
 const SIDES: [string, Position][] = [
   ['top', Position.Top],
@@ -13,11 +151,104 @@ const SIDES: [string, Position][] = [
   ['left', Position.Left],
 ]
 
+type Dir = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
+const SIDE_DIRS: Dir[] = ['n', 's', 'e', 'w']
+const CORNER_DIRS: Dir[] = ['nw', 'ne', 'sw', 'se']
+
+/**
+ * Whether Shift is held. While it is, resizing keeps the shape's proportions; otherwise it is freeform.
+ */
+function useShiftKey(active: boolean): boolean {
+  const [shift, setShift] = useState(false)
+  useEffect(() => {
+    if (!active) return setShift(false)
+    const on = (e: KeyboardEvent) => setShift(e.shiftKey)
+    const off = () => setShift(false)
+    window.addEventListener('keydown', on)
+    window.addEventListener('keyup', on)
+    window.addEventListener('blur', off)
+    return () => {
+      window.removeEventListener('keydown', on)
+      window.removeEventListener('keyup', on)
+      window.removeEventListener('blur', off)
+    }
+  }, [active])
+  return shift
+}
+
 /**
  * A step on the canvas. It draws the node with the same SVG renderer the public page uses.
  */
-export function StepNode({ id, data }: NodeProps<Node<StepData, 'step'>>) {
+export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'>>) {
   const registry = useRegistry()
+  const rf = useReactFlow()
+  // The box, its resize handles and all four connection points show while the pointer is over the step or it is selected.
+  const [hovered, setHovered] = useState(false)
+  const resizable = selected || hovered
+  const actions = useContext(NodeActionsContext)
+  const spec = registry.nodes[data.typeKey]
+  // Steps and groups can be renamed in place. A plain group's title is optional, so it may be emptied.
+  const holder = spec?.shape === 'container' || spec?.shape === 'group'
+  const canEdit = !!actions && !!spec
+  const [editing, setEditing] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const measured = useMeasureVersion()
+  // The text as typed while editing. The node redraws with it live, so the title keeps the node's own drawing, font and size.
+  const [draft, setDraft] = useState<string | null>(null)
+  const [editFont, setEditFont] = useState<DrawnFont | undefined>()
+  const [editBox, setEditBox] = useState<TextBox | undefined>()
+  const [editText, setEditText] = useState('')
+  const origTitle = useRef('')
+  /**
+   * Resizes from one handle. The box is worked out from where the drag started, so the opposite side never moves: dragging the left
+   * edge changes only the left edge, and so on. A step never gets narrower than 40, nor shorter than its title needs.
+   */
+  const startResize = (e: React.PointerEvent, dir: Dir) => {
+    if (!actions) return
+    e.stopPropagation()
+    e.preventDefault()
+    const zoom = rf.getViewport().zoom || 1
+    const abs = rf.getInternalNode(id)?.internals.positionAbsolute ?? { x: 0, y: 0 }
+    const start = { x: abs.x, y: abs.y, w: data.w, h: data.h }
+    const px = e.clientX
+    const py = e.clientY
+    const spec0 = registry.nodes[data.typeKey]
+    const grid = (v: number) => (actions.snap ? Math.round(v / 10) * 10 : Math.round(v))
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - px) / zoom
+      const dy = (ev.clientY - py) / zoom
+      let x0 = start.x
+      let y0 = start.y
+      let x1 = start.x + start.w
+      let y1 = start.y + start.h
+      if (dir.includes('w')) x0 = Math.min(x1 - 40, grid(start.x + dx))
+      if (dir.includes('e')) x1 = Math.max(x0 + 40, grid(start.x + start.w + dx))
+      // Shift on a corner keeps the proportions.
+      if (ev.shiftKey && dir.length === 2) {
+        const k = start.w / start.h
+        const h = (x1 - x0) / k
+        if (dir.includes('n')) y0 = y1 - h
+        else y1 = y0 + h
+      } else {
+        if (dir.includes('n')) y0 = grid(start.y + dy)
+        if (dir.includes('s')) y1 = grid(start.y + start.h + dy)
+      }
+      // The shortest the shape can be at this width: its title has to fit.
+      const minH = Math.max(32, minNodeHeight(data.content.title, x1 - x0, spec0))
+      if (y1 - y0 < minH) {
+        if (dir.includes('n')) y0 = y1 - minH
+        else y1 = y0 + minH
+      }
+      actions.resizeNode(id, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      actions.resizeEnd(id)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   const markup = useMemo(() => {
     const compiled: CompiledNode = {
       id,
@@ -26,41 +257,156 @@ export function StepNode({ id, data }: NodeProps<Node<StepData, 'step'>>) {
       y: 0,
       w: data.w,
       h: data.h,
-      title: data.content.title,
+      title: draft ?? data.content.title,
       why: data.content.why,
       links: data.content.links,
       requirement: data.content.requirement,
       deadline: data.content.deadline ? { ...data.content.deadline, label: shortDate(data.content.deadline.date) } : undefined,
       conditionText: data.content.conditionText,
+      titlePos: data.titlePos,
     }
-    const drawn = renderNode(compiled, registry.nodes[data.typeKey])
-    // An unlabeled Start or End draws nothing for readers. The editor shows a small dashed dot so it can be found, moved and connected.
-    if (drawn === '' && (data.typeKey === 'start' || data.typeKey === 'end')) {
-      const r = Math.min(data.w, data.h) / 2 - 1.5
-      return `<circle cx="${data.w / 2}" cy="${data.h / 2}" r="${r}" fill="#fff" stroke="#2563EB" stroke-width="2" stroke-dasharray="3 2"/>`
-    }
-    return drawn
-  }, [id, data, registry])
+    return renderNode(compiled, registry.nodes[data.typeKey])
+  }, [id, data, registry, draft, measured])
 
   return (
-    <div className={`step-node${data.flag ? ' flagged' : ''}`} style={{ width: data.w, height: data.h }} title={(data.typeKey === 'start' || data.typeKey === 'end') && !data.content.title.trim() ? `Unlabeled ${data.typeKey}: readers see only the dashed line. Add a label to show a pill.` : undefined}>
+    <div
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      ref={box}
+      onDoubleClick={() => {
+        if (!canEdit) return
+        setEditFont(readFont(box.current?.querySelector('.rm-title') ?? null))
+        setEditBox(readTextBox(box.current))
+        // Start from the lines as drawn, so the text opens with the same line breaks. (Container labels are drawn in capitals, so they start from the real title.)
+        const lines = [...(box.current?.querySelectorAll('.rm-title') ?? [])].map((t) => t.textContent ?? '')
+        origTitle.current = data.content.title
+        setEditText(holder || lines.length === 0 ? data.content.title : lines.join('\n'))
+        setEditing(true)
+      }}
+      className={`step-node${editing ? ' editing' : ''}${data.flag ? ' flagged' : ''}${data.dropTarget ? ' drop-target' : ''}`} style={{ width: data.w, height: data.h }} >
+      {[data.startLine, data.endLine].map((line, i) => {
+        if (!line) return null
+        const box = { x: 0, y: 0, w: data.w, h: data.h }
+        const a = leadAnchor(box, line.side)
+        const b = leadEnd(box, line)
+        return (
+          <svg key={i} width="1" height="1" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} aria-hidden>
+            <path d={`M${a.x} ${a.y}L${b.x} ${b.y}`} fill="none" stroke="#2563EB" strokeWidth={3} strokeDasharray="8 7" strokeLinecap="round" />
+            <text x={b.x + (line.side === 'left' ? -6 : line.side === 'right' ? 6 : 8)} y={b.y + (line.side === 'top' ? -4 : line.side === 'bottom' ? 14 : 4)} textAnchor={line.side === 'left' ? 'end' : 'start'} fontSize="11" fontWeight="600" fill="#2563EB">
+              {line === data.startLine ? 'Start' : 'End'}
+            </text>
+          </svg>
+        )
+      })}
       <svg width={data.w} height={data.h} viewBox={`0 0 ${data.w} ${data.h}`} style={{ overflow: 'visible', display: 'block' }} dangerouslySetInnerHTML={{ __html: markup }} />
+      {editing && spec && (
+        <InlineEdit
+          value={editText}
+          allowEmpty={spec.shape === 'group'}
+          onType={(t) => {
+            setDraft(t)
+            // A group's label is applied as you type, so when it wraps the steps below it are pushed down right away.
+            if (holder && (t.trim() || spec.shape === 'group')) actions?.rename(id, t.trim())
+          }}
+          onDone={(next) => {
+            setEditing(false)
+            setDraft(null)
+            if (holder) {
+              // Escape (or an empty label) puts the original back; otherwise the typed label stays.
+              actions?.rename(id, next ?? origTitle.current)
+            } else if (next !== null && next !== data.content.title) {
+              actions?.rename(id, next)
+            }
+          }}
+          style={editorStyle(spec, data.w, editBox, editFont)}
+        />
+      )}
+      {resizable && !editing && actions && (
+        <>
+          {SIDE_DIRS.map((d) => (
+            <div key={d} className={`nopan nodrag rz rz-side rz-${d}`} onPointerDown={(e) => startResize(e, d)} />
+          ))}
+          {CORNER_DIRS.map((d) => (
+            <div key={d} className={`nopan nodrag rz rz-corner rz-${d}`} onPointerDown={(e) => startResize(e, d)} />
+          ))}
+        </>
+      )}
       {data.flag && <div className="flag-label">Not on the route</div>}
       {SIDES.map(([sideId, position]) => (
-        <Handle key={sideId} id={sideId} type="source" position={position} />
+        <Handle key={sideId} id={sideId} type="source" position={position} className={resizable ? 'show' : undefined} />
       ))}
     </div>
   )
 }
 
 /**
- * A stage divider: a thick vertical bar with its label underneath.
+ * A stage divider: a thick bar, vertical or horizontal, with its label on any side. The node itself is just the bar;
+ * the box around bar and label hangs off it and sizes itself to the label, so hover and selection cover both.
  */
-export function StageNode({ data, selected }: NodeProps<Node<StageData, 'stage'>>) {
+export function StageNode({ id, data, selected }: NodeProps<Node<StageData, 'stage'>>) {
+  const actions = useContext(NodeActionsContext)
+  const rf = useReactFlow()
+  const [hovered, setHovered] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [editFont, setEditFont] = useState<DrawnFont | undefined>()
+  const vertical = (data.orientation ?? 'vertical') === 'vertical'
+  const side = data.labelSide ?? (vertical ? 'bottom' : 'left')
+  /** Drags one end of the bar, which changes the length: the far end stays where it is. */
+  const startResize = (e: React.PointerEvent, end: 'n' | 's' | 'w' | 'e') => {
+    if (!actions) return
+    e.stopPropagation()
+    e.preventDefault()
+    const move = (ev: PointerEvent) => actions.resizeStage(id, end, rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY }))
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const ends: ('n' | 's' | 'w' | 'e')[] = vertical ? ['n', 's'] : ['w', 'e']
+  const bar = (
+    <div className="stage-barwrap" style={vertical ? { width: 4, height: data.h } : { width: data.h, height: 4 }}>
+      <div className="stage-bar" style={{ width: '100%', height: '100%' }} />
+      {(selected || hovered) && actions && !editing && ends.map((end) => <div key={end} className={`nopan nodrag stage-end stage-end-${end}`} onPointerDown={(e) => startResize(e, end)} />)}
+    </div>
+  )
+  const label = editing ? (
+    <InlineEdit
+      value={data.label}
+      onDone={(next) => {
+        setEditing(false)
+        if (next !== null && next !== data.label) actions?.renameStage(id, next)
+      }}
+      style={{ font: "600 14px/17px 'IBM Plex Sans', sans-serif", outline: 'none', background: 'transparent', color: '#000', minWidth: 40, whiteSpace: 'nowrap', ...fontStyle(editFont) }}
+    />
+  ) : (
+    <div
+      className="stage-label"
+      onDoubleClick={(e) => {
+        if (!actions) return
+        const s = getComputedStyle(e.currentTarget)
+        setEditFont({ family: s.fontFamily, size: s.fontSize, weight: s.fontWeight, style: s.fontStyle, stretch: s.fontStretch, color: s.color, letterSpacing: s.letterSpacing })
+        setEditing(true)
+      }}
+    >
+      {data.label}
+    </div>
+  )
+  // Where the box is pinned so the bar lands exactly on the node: from the top or bottom edge for labels above or below, from the left or right for the sides.
+  const pin: React.CSSProperties =
+    side === 'bottom' ? { top: -4, left: '50%', transform: 'translateX(-50%)', flexDirection: 'column' }
+    : side === 'top' ? { bottom: -4, left: '50%', transform: 'translateX(-50%)', flexDirection: 'column' }
+    : side === 'right' ? { left: -4, top: '50%', transform: 'translateY(-50%)', flexDirection: 'row' }
+    : { right: -4, top: '50%', transform: 'translateY(-50%)', flexDirection: 'row' }
+  const labelFirst = side === 'top' || side === 'left'
   return (
-    <div className="stage-node" style={{ height: data.h, outline: selected ? '2px solid #2563EB' : 'none', outlineOffset: 4 }}>
-      <div className="stage-bar" />
-      <div className="stage-label">{data.label}</div>
+    <div className="stage-node" style={vertical ? { width: 4, height: data.h } : { width: data.h, height: 4 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+      <div className="stage-box" style={pin}>
+        {labelFirst && label}
+        {bar}
+        {!labelFirst && label}
+      </div>
     </div>
   )
 }

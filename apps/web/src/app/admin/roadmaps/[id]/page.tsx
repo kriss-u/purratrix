@@ -11,6 +11,7 @@ const EditorQuery = graphql(`
     }
     draft(roadmapId: $id) {
       roadmapId
+      versionId
       rev
       doc
       title
@@ -46,6 +47,7 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
   return (
     <EditorLoader
       roadmapId={data.draft.roadmapId}
+      versionId={data.draft.versionId}
       rev={data.draft.rev}
       doc={data.draft.doc}
       title={data.draft.title}

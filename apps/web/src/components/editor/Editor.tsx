@@ -2,32 +2,39 @@
 
 import {
   addEdge,
+  reconnectEdge,
   Background,
   ConnectionMode,
   ReactFlow,
   ReactFlowProvider,
+  SelectionMode,
   useEdgesState,
   useNodesState,
   useReactFlow,
   useViewport,
   type Connection,
+  type NodeChange,
+  type NodePositionChange,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './editor.css'
-import { Badge, Box, Button, Dialog, Flex, Portal, Separator, Stack, Switch, Text } from '@chakra-ui/react'
+import { Badge, Box, Button, Dialog, Flex, Menu, Portal, Separator, Stack, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { compileRoadmap, ensureMarkers, markerSize, minNodeHeight, parseRoadmapDoc, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, fitNodeWidth, LEGACY_MARKER_TYPES, leadEnd, migrateMarkers, minNodeHeight, parseRoadmapDoc, suggestLines, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
 import NextLink from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { graphql } from '@/gql'
 import { Swatch } from '../Legend'
 import { Logo } from '../Logo'
-import { CONTAINER_TYPES, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, type FlowEdge, type FlowNode, type StepData } from './convert'
-import { BackIcon, RedoIcon, RevertIcon, UndoIcon } from './icons'
+import { previewChannel } from '../PreviewLive'
+import { CONTAINER_TYPES, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
+import { BackIcon, ChevronDownIcon, CursorIcon, HandIcon, RedoIcon, RevertIcon, UndoIcon } from './icons'
+import { RouteEdge } from './edges'
+import { absBox, autoRoute, autoSides, fitGroups, isManual, GLUE_REACH, groupAfterDrop, nearestConnector, placeStages, pushForLabels, resolveOverlaps, slideStage, UNGLUE_DISTANCE } from './layout'
+import { StartEndDialog, type StartEnd } from './StartEndDialog'
 import { Inspector } from './Inspector'
 import { PaletteSwatch } from './PaletteSwatch'
-import { StageNode, StepNode } from './nodes'
+import { NodeActionsProvider, StageNode, StepNode } from './nodes'
 import { RegistryProvider } from './RegistryContext'
 
 const SaveDraftMutation = graphql(`
@@ -51,12 +58,14 @@ const PublishMutation = graphql(`
 `)
 
 const nodeTypes = { step: StepNode, stage: StageNode }
+const edgeTypes = { route: RouteEdge }
 
 const DRAG_TYPE = 'application/x-ecm-palette'
 const STAGE_KEY = '__stage__'
 
 export type EditorProps = {
   roadmapId: string
+  versionId: string
   rev: number
   doc: unknown
   title: string
@@ -84,6 +93,28 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 }
 
 /**
+ * The radius (in canvas units) of the circles at the ends of a selected connector. On screen it is RECONNECT_HANDLE_PX at 100% zoom,
+ * bigger when zoomed in and smaller when zoomed out, but changing more slowly than the canvas itself so it stays easy to see and to grab.
+ */
+const RECONNECT_HANDLE_PX = 3
+const reconnectRadiusFor = (zoom: number) => Math.min(8, Math.max(2, RECONNECT_HANDLE_PX * Math.sqrt(zoom))) / zoom
+
+const isGroupType = (typeKey: string) => CONTAINER_TYPES.includes(typeKey)
+
+/**
+ * Whether a connector already joins the same two steps at the same two connection points. Several connectors may join the same pair
+ * (for example a route and a dotted one) as long as they use different points, so only an exact copy is refused.
+ */
+function sameLink(e: FlowEdge, c: Connection): boolean {
+  return e.source === c.source && e.target === c.target && (e.sourceHandle ?? null) === (c.sourceHandle ?? null) && (e.targetHandle ?? null) === (c.targetHandle ?? null)
+}
+
+/** Marks a connector whose connection points the author chose, so they are not switched automatically. */
+function pinned(edge: FlowEdge): FlowEdge {
+  return { ...edge, data: { ...edge.data!, pinned: true } }
+}
+
+/**
  * Generates a short unique id for new nodes, stages and edges.
  */
 function newId(prefix: string): string {
@@ -91,13 +122,12 @@ function newId(prefix: string): string {
 }
 
 /**
- * A text button for the floating toolbar, with an optional leading icon.
+ * A compact icon button for the floating toolbar. `active` marks the current tool.
  */
-function ToolButton({ label, onClick, disabled, title, icon }: { label: string; onClick: () => void; disabled?: boolean; title?: string; icon?: React.ReactNode }) {
+function ToolButton({ label, onClick, disabled, active, children }: { label: string; onClick?: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode }) {
   return (
-    <Button size="sm" variant="ghost" onClick={onClick} disabled={disabled} title={title ?? label}>
-      {icon}
-      {label}
+    <Button size="xs" variant="ghost" minW="7" h="7" px="1.5" onClick={onClick} disabled={disabled} title={label} aria-label={label} aria-pressed={active} bg={active ? 'bg.muted' : undefined}>
+      {children}
     </Button>
   )
 }
@@ -141,19 +171,106 @@ function PaletteItem({ dragKey, label, armed, onClick, onDragStart, children }: 
 function EditorInner(props: EditorProps) {
   const { registry, roadmapId } = props
   const rf = useReactFlow<FlowNode, FlowEdge>()
-  const router = useRouter()
   const canvasRef = useRef<HTMLDivElement>(null)
   // The palette item picked by clicking it. While set, a preview follows the cursor and the next canvas click places it.
   const [armed, setArmed] = useState<string | null>(null)
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
-  const { zoom } = useViewport()
+  const { x: vx, y: vy, zoom } = useViewport()
   // Roadmaps saved before Start and End existed get an unlabeled pair here, so authors can see, move and label them.
-  const startDoc = useMemo(() => ensureMarkers(parseRoadmapDoc(props.doc)), [props.doc])
+  const startDoc = useMemo(() => migrateMarkers(parseRoadmapDoc(props.doc)), [props.doc])
   const base = useRef<RoadmapDocT>(startDoc)
   const initial = useMemo(() => docToFlow(startDoc, registry), [startDoc, registry])
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initial.edges)
+
+  /**
+   * Passes node changes on. A connector's bend points were drawn for the old position of its steps, so moving a step clears them.
+   */
+  const handleNodesChange = useCallback(
+    (incoming: NodeChange<FlowNode>[]) => {
+      // A stage glued to a connector can only slide along it, so a drag is turned into the nearest point on the connector.
+      const all = rf.getNodes()
+      const allEdges = rf.getEdges()
+      const slid = new Map<string, number>()
+      const unglued = new Set<string>()
+      // Dragged steps: which group would each join if dropped here?
+      const draggedSteps = incoming.filter((c): c is NodePositionChange => c.type === 'position' && !!c.position && !!c.dragging)
+      const draggedIds = new Set(draggedSteps.map((c) => c.id))
+      if (draggedSteps.length) {
+        const byId = new Map(all.map((n) => [n.id, n]))
+        let target: string | null = null
+        let leaving: { x: number; y: number } | null = null
+        for (const c of draggedSteps) {
+          const node = byId.get(c.id)
+          if (!node || node.data.kind !== 'step' || CONTAINER_TYPES.includes((node.data as StepData).typeKey) || !c.position) continue
+          const moved = { ...node, position: c.position }
+          const to = groupAfterDrop(all, moved, draggedIds)
+          if (to && to !== node.parentId) target = to
+          // A step in a group that has been pulled completely out of it would leave on release.
+          if (!to && node.parentId) {
+            const b = absBox(moved, byId)
+            leaving = { x: b.x + b.w / 2, y: b.y }
+          }
+        }
+        setGroupHint(target)
+        setLeaveHint(leaving)
+      }
+      const changes = incoming.map((c) => {
+        if (c.type !== 'position' || !c.position) return c
+        const node = all.find((n) => n.id === c.id)
+        if (!node || node.data.kind !== 'stage') return c
+        const glued = !!(node.data as StageData).connectorId
+        if (!c.dragging) {
+          setGlueHint(null)
+          return c
+        }
+        if (glued) {
+          const hit = slideStage(all, allEdges, node, c.position)
+          // Pulled far enough from its connector, the stage comes unglued and follows the pointer again.
+          if (!hit || hit.dist > UNGLUE_DISTANCE) {
+            unglued.add(c.id)
+            setGlueHint(null)
+            return c
+          }
+          slid.set(c.id, hit.at)
+          setGlueHint({ connectorId: (node.data as StageData).connectorId!, point: hit.point })
+          return { ...c, position: hit.corner }
+        }
+        // Free: show where it would glue if dropped here.
+        const near = nearestConnector(all, allEdges, { ...node, position: c.position }, GLUE_REACH)
+        setGlueHint(near ? { connectorId: near.connectorId, point: near.point } : null)
+        return c
+      })
+      onNodesChange(changes)
+      if (slid.size || unglued.size)
+        setNodes((ns) =>
+          ns.map((n) => {
+            if (unglued.has(n.id)) return { ...n, data: { ...n.data, connectorId: undefined, at: undefined } as StageData }
+            return slid.has(n.id) ? { ...n, data: { ...n.data, at: slid.get(n.id) } as StageData } : n
+          }),
+        )
+      // A connector's bend points were drawn for the old position of its steps, so moving a step clears them.
+      const moved = new Set(changes.flatMap((c) => (c.type === 'position' && c.position && !slid.has(c.id) ? [c.id] : [])))
+      if (moved.size === 0) return
+      setEdges((es) =>
+        es.some((e) => isManual(e) && (moved.has(e.source) || moved.has(e.target)))
+          ? es.map((e) => (isManual(e) && (moved.has(e.source) || moved.has(e.target)) ? { ...e, data: { ...e.data!, via: undefined, viaAuto: undefined } } : e))
+          : es,
+      )
+    },
+    [rf, onNodesChange, setNodes, setEdges],
+  )
+  // While a stage is dragged near a connector: which one it would glue to, and where, shown as feedback.
+  const [glueHint, setGlueHint] = useState<{ connectorId: string; point: { x: number; y: number } } | null>(null)
+  // While a step is dragged over a group: the group it would join, lit up as feedback.
+  const [groupHint, setGroupHint] = useState<string | null>(null)
+  // While a step in a group is pulled completely out of it: where it is, so the message can sit above it.
+  const [leaveHint, setLeaveHint] = useState<{ x: number; y: number } | null>(null)
+  // True while a connection is being dragged out of a point, so every point on every step shows as a place to drop it.
+  const [connecting, setConnecting] = useState(false)
   const [snap, setSnap] = useState(true)
+  // Select is the default. Hand is picked from the tool menu (or H); holding Space pans temporarily in either tool.
+  const [tool, setTool] = useState<'select' | 'hand'>('select')
   const [status, setStatus] = useState<SaveStatus>('saved')
   const [serverIssues, setServerIssues] = useState<CompileIssue[] | null>(null)
   const [banner, setBanner] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
@@ -179,9 +296,35 @@ function EditorInner(props: EditorProps) {
     return { issues: result.issues, held: new Set(result.graph.heldBack) }
   }, [doc, valid, registry])
 
+  // Edges as drawn: the connector a dragged stage would glue to is highlighted and shows the spot.
+  const displayEdges = useMemo(
+    () => (glueHint ? edges.map((x) => (x.id === glueHint.connectorId ? { ...x, className: 'glue-target', data: { ...x.data!, glue: glueHint.point } } : x)) : edges),
+    [edges, glueHint],
+  )
+
+  // The short message shown beside whatever a dragged item would attach to, placed in canvas coordinates.
+  const dropHint = useMemo(() => {
+    if (glueHint) return { x: glueHint.point.x, y: glueHint.point.y, text: 'Drop to glue to this connector' }
+    const g = groupHint ? nodes.find((n) => n.id === groupHint) : undefined
+    if (!g) return leaveHint ? { x: leaveHint.x, y: leaveHint.y, text: 'Drop to remove from the group' } : null
+    const parent = g.parentId ? nodes.find((n) => n.id === g.parentId) : undefined
+    const d = g.data as StepData
+    return { x: g.position.x + (parent?.position.x ?? 0) + d.w / 2, y: g.position.y + (parent?.position.y ?? 0), text: 'Drop to add to this group' }
+  }, [glueHint, groupHint, leaveHint, nodes])
+
   const displayNodes = useMemo(
-    () => nodes.map((n) => (n.data.kind === 'step' && local.held.has(n.id) ? { ...n, data: { ...n.data, flag: true } } : n)),
-    [nodes, local],
+    () =>
+      nodes.map((n) => {
+        if (n.data.kind !== 'step') return n
+        const flag = local.held.has(n.id)
+        const dropTarget = n.id === groupHint
+        // A selected step comes forward (a group stays behind its steps).
+        const raise = n.selected && !CONTAINER_TYPES.includes(n.data.typeKey)
+        return flag || dropTarget || raise
+          ? { ...n, ...(raise ? { zIndex: 5 } : {}), data: { ...n.data, ...(flag ? { flag: true } : {}), ...(dropTarget ? { dropTarget: true } : {}) } }
+          : n
+      }),
+    [nodes, local, groupHint],
   )
 
   /**
@@ -204,6 +347,12 @@ function EditorInner(props: EditorProps) {
           lastSaved.current = json
           base.current = JSON.parse(json) as RoadmapDocT
           setServerIssues(data.issues as CompileIssue[])
+          // Tell any open draft preview tab that there is something new to show.
+          if (typeof BroadcastChannel !== 'undefined') {
+            const channel = new BroadcastChannel(previewChannel(roadmapId))
+            channel.postMessage({ rev: data.rev })
+            channel.close()
+          }
           setStatus(latestJson.current === json ? 'saved' : 'dirty')
         }
       } catch (error) {
@@ -322,24 +471,75 @@ function EditorInner(props: EditorProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [undo, redo])
 
-  const selectedNode = nodes.find((n) => n.selected)
-  const selectedEdge = edges.find((e) => e.selected)
+  /**
+   * V picks the select tool and H the hand tool. Ignored inside text fields and with modifier keys.
+   */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
+      const key = e.key.toLowerCase()
+      if (key === 'v') setTool('select')
+      else if (key === 'h') setTool('hand')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Whether Space is held. React Flow only changes the cursor once the mouse is pressed, so this shows the grab cursor straight away.
+  const [spaceDown, setSpaceDown] = useState(false)
+  useEffect(() => {
+    const typing = (el: EventTarget | null) => {
+      const t = el as HTMLElement | null
+      return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+    }
+    const down = (e: KeyboardEvent) => e.code === 'Space' && !typing(e.target) && setSpaceDown(true)
+    const up = (e: KeyboardEvent) => e.code === 'Space' && setSpaceDown(false)
+    const off = () => setSpaceDown(false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', off)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', off)
+    }
+  }, [])
+
+  // With several nodes selected there is nothing single to inspect.
+  const selectedCount = nodes.filter((n) => n.selected).length
+  const selectedNode = selectedCount === 1 ? nodes.find((n) => n.selected) : undefined
+  // Box-selecting a node also selects its connectors, so a node wins; a lone connector is inspected only when no node is selected.
+  const selectedEdges = edges.filter((e) => e.selected)
+  const selectedEdge = selectedCount === 0 && selectedEdges.length === 1 ? selectedEdges[0] : undefined
 
   /**
    * Applies a partial update to a step's data and keeps the React Flow size and layer in step with it.
    */
+  /**
+   * With "fit width" on, a step is as wide as its title needs (never narrower than its type's default width), so the title does not wrap.
+   */
+  const fitWidth = useCallback(
+    (d: StepData): StepData => {
+      if (!d.autoFit || CONTAINER_TYPES.includes(d.typeKey)) return d
+      return { ...d, w: fitNodeWidth(d.content.title, registry.nodes[d.typeKey], defaultSize(d.typeKey)[0]) }
+    },
+    [registry],
+  )
+
   const patchStep = useCallback(
     (id: string, patch: Partial<StepData>) =>
       setNodes((ns) =>
         ns.map((n) => {
           if (n.id !== id || n.data.kind !== 'step') return n
-          const merged = { ...n.data, ...patch }
+          const merged = fitWidth({ ...n.data, ...patch })
           // Never leave a shape smaller than its text needs.
           const data = { ...merged, h: Math.max(merged.h, minNodeHeight(merged.content.title, merged.w, registry.nodes[merged.typeKey])) }
           return { ...n, data, width: data.w, height: data.h, zIndex: CONTAINER_TYPES.includes(data.typeKey) ? 0 : 1 }
         }),
       ),
-    [setNodes, registry],
+    [setNodes, registry, fitWidth],
   )
 
   const patchContent = useCallback(
@@ -348,24 +548,27 @@ function EditorInner(props: EditorProps) {
         ns.map((n) => {
           if (n.id !== id || n.data.kind !== 'step') return n
           const content = { ...n.data.content, ...patch }
-          if (n.data.typeKey === 'start' || n.data.typeKey === 'end') {
-            // Naming a Start or End turns the small anchor into a pill, and clearing the name turns it back. The center stays put.
-            const [w, h] = markerSize(n.data.typeKey, !!content.title.trim())
-            if (w === n.data.w && h === n.data.h) return { ...n, data: { ...n.data, content } }
-            const position = { x: n.position.x + (n.data.w - w) / 2, y: n.position.y + (n.data.h - h) / 2 }
-            return { ...n, position, width: w, height: h, data: { ...n.data, w, h, content } }
-          }
+          const fitted = fitWidth({ ...n.data, content })
           // A longer title wraps onto more lines, so the shape grows to keep the text inside it.
-          const h = Math.max(n.data.h, minNodeHeight(content.title, n.data.w, registry.nodes[n.data.typeKey]))
-          return { ...n, height: h, data: { ...n.data, h, content } }
+          const h = Math.max(fitted.h, minNodeHeight(content.title, fitted.w, registry.nodes[fitted.typeKey]))
+          return { ...n, width: fitted.w, height: h, data: { ...fitted, h } }
         }),
       ),
-    [setNodes, registry],
+    [setNodes, registry, fitWidth],
   )
 
   const patchStage = useCallback(
-    (id: string, label: string) =>
-      setNodes((ns) => ns.map((n) => (n.id === id && n.data.kind === 'stage' ? { ...n, data: { ...n.data, label } } : n))),
+    (id: string, patch: Partial<StageData>) =>
+      setNodes((ns) =>
+        ns.map((n) => {
+          if (n.id !== id || n.data.kind !== 'stage') return n
+          const before = n.data.orientation ?? 'vertical'
+          const data = { ...n.data, ...patch }
+          // Turning the bar the other way keeps its start point where it was.
+          const position = (data.orientation ?? 'vertical') === before ? n.position : stageCorner(stageAnchor(n.position, before), data.orientation)
+          return { ...n, position, data }
+        }),
+      ),
     [setNodes],
   )
 
@@ -390,7 +593,7 @@ function EditorInner(props: EditorProps) {
 
   const setConnector = useCallback(
     (id: string, key: string) =>
-      setEdges((es) => es.map((e) => (e.id === id ? { ...e, data: { connectorKey: key }, style: edgeStyle(registry.connectors[key]) } : e))),
+      setEdges((es) => es.map((e) => (e.id === id ? { ...e, data: { ...e.data, connectorKey: key }, style: edgeStyle(registry.connectors[key]) } : e))),
     [setEdges, registry],
   )
 
@@ -415,10 +618,11 @@ function EditorInner(props: EditorProps) {
           kind: 'step',
           typeKey,
           anytime: false,
+          autoFit: true,
           w,
           h,
           content: {
-            title: typeKey === 'group_box' ? 'Group' : (spec?.name ?? 'New step'),
+            title: typeKey === 'group_box' ? '' : (spec?.name ?? 'New step'),
             why: '',
             links: [],
             requirement: 'required',
@@ -438,7 +642,7 @@ function EditorInner(props: EditorProps) {
       id: `stage:${newId('st')}`,
       type: 'stage',
       position: { x: Math.round(center.x / 10) * 10, y: Math.round(center.y / 10) * 10 },
-      data: { kind: 'stage', label: 'New stage', h: 64 },
+      data: { kind: 'stage', label: 'New stage', h: 64, orientation: 'vertical' },
       zIndex: 2,
       selected: true,
     }
@@ -493,20 +697,23 @@ function EditorInner(props: EditorProps) {
     [rf, addStep, addStage],
   )
 
-  /** Whether a node is a Start or End, whose connector is the dashed lead-in instead of the route. */
-  const isMarker = useCallback((id: string | null) => {
-    const key = (rf.getNode(id ?? '')?.data as StepData | undefined)?.typeKey
-    return key === 'start' || key === 'end'
-  }, [rf])
-
   const onConnect = useCallback(
     (c: Connection) =>
       setEdges((es) =>
-        es.some((e) => e.source === c.source && e.target === c.target)
+        es.some((e) => sameLink(e, c))
           ? es
-          : addEdge(makeFlowEdge({ id: newId('e'), source: c.source, target: c.target, sourceHandle: c.sourceHandle ?? undefined, targetHandle: c.targetHandle ?? undefined, connectorKey: isMarker(c.source) || isMarker(c.target) ? 'lead' : 'route' }, registry), es),
+          : addEdge(pinned(makeFlowEdge({ id: newId('e'), source: c.source, target: c.target, sourceHandle: c.sourceHandle ?? undefined, targetHandle: c.targetHandle ?? undefined, connectorKey: 'route' }, registry)), es),
       ),
-    [setEdges, registry, isMarker],
+    [setEdges, registry],
+  )
+
+  /**
+   * Moves one end of a connector onto another node or side by dragging its end point. The connector keeps its type and id.
+   */
+  const onReconnect = useCallback(
+    (old: FlowEdge, c: Connection) =>
+      setEdges((es) => (es.some((e) => e.id !== old.id && sameLink(e, c) && e.data?.connectorKey === old.data?.connectorKey) ? es : reconnectEdge(old, c, es).map((e) => (e.id === old.id ? { ...e, data: { ...e.data!, via: undefined, viaAuto: undefined, pinned: true } } : e)))),
+    [setEdges],
   )
 
   /**
@@ -535,9 +742,11 @@ function EditorInner(props: EditorProps) {
   )
 
   const deleteSelected = useCallback(() => {
-    if (selectedEdge) void rf.deleteElements({ edges: [{ id: selectedEdge.id }] })
-    else if (selectedNode) void rf.deleteElements({ nodes: [{ id: selectedNode.id }] })
-  }, [rf, selectedNode, selectedEdge])
+    void rf.deleteElements({
+      nodes: nodes.filter((n) => n.selected).map((n) => ({ id: n.id })),
+      edges: edges.filter((e) => e.selected).map((e) => ({ id: e.id })),
+    })
+  }, [rf, nodes, edges])
 
   /**
    * Saves pending changes, then publishes. Held back nodes ask for a confirmation first.
@@ -561,18 +770,228 @@ function EditorInner(props: EditorProps) {
   )
 
   /**
-   * Saves pending changes so the preview shows the latest draft, then opens the draft preview.
+   * Saves pending changes so the preview shows the latest draft, then opens the draft preview in a new tab.
    */
   const openPreview = useCallback(async () => {
+    // The tab opens straight from the click so the browser allows it, then goes to the preview once the draft is saved.
+    const tab = window.open('', '_blank')
     await save()
-    router.push(`/admin/roadmaps/${roadmapId}/preview`)
-  }, [save, router, roadmapId])
+    const url = `/admin/roadmaps/${roadmapId}/preview?v=${props.versionId}`
+    if (tab) tab.location.href = url
+    else window.open(url, '_blank')
+  }, [save, roadmapId, props.versionId])
+
+  /**
+   * Fits every node in view, including the start and end lines that stick out of their steps (which the nodes' own boxes don't cover).
+   */
+  const fitAll = useCallback(
+    (duration = 0) => {
+      const all = rf.getNodes()
+      if (all.length === 0) return
+      let { x, y, width, height } = rf.getNodesBounds(all)
+      let right = x + width
+      let bottom = y + height
+      for (const n of all) {
+        const d = n.data as Partial<StepData>
+        for (const line of [d.startLine, d.endLine]) {
+          if (!line) continue
+          const b = rf.getNodesBounds([n])
+          const end = leadEnd({ x: b.x, y: b.y, w: b.width, h: b.height }, line)
+          x = Math.min(x, end.x)
+          y = Math.min(y, end.y)
+          right = Math.max(right, end.x)
+          bottom = Math.max(bottom, end.y)
+        }
+      }
+      void rf.fitBounds({ x, y, width: right - x, height: bottom - y }, { padding: 0.2, duration })
+    },
+    [rf],
+  )
+
+  // Steps that were just dropped, resized or added, to be moved off anything they now overlap once the layout has settled.
+  const toSettle = useRef(new Set<string>())
+  const [settleTick, setSettleTick] = useState(0)
+  const settle = useCallback((...ids: string[]) => {
+    ids.forEach((i) => toSettle.current.add(i))
+    setSettleTick((t) => t + 1)
+  }, [])
+
+  // While a step is being dragged, groups are left as they are, so a step can be pulled out of its group (a group that kept growing to hold it
+  // would never let it go). They settle on release. Resizing is different: a group follows a step that is resized, live.
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const down = (e: PointerEvent) => {
+      clearTimeout(timer)
+      const t = e.target as Element | null
+      setDragging(!!t?.closest?.('.react-flow__node') && !t?.closest?.('.rz'))
+    }
+    // Released a moment after the pointer goes up, not at once: React Flow reports the drop just after, and the groups must still be as they were
+    // while the drop is judged. If they had already grown to hold the dragged step, it could never be seen leaving its group.
+    const up = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setDragging(false), 60)
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+    }
+  }, [])
+
+  // Groups hug their steps and glued stages follow their connectors, whatever changed them.
+  useEffect(() => {
+    const placed = placeStages(nodes, edges)
+    let next = dragging ? placed : fitGroups(pushForLabels(placed, registry), registry)
+    if (toSettle.current.size && !dragging) {
+      next = fitGroups(resolveOverlaps(next, [...toSettle.current]), registry)
+      toSettle.current.clear()
+    }
+    if (next !== nodes) setNodes(next)
+    // Connectors follow: each end moves to the side of its step that faces the other step.
+    // ...and each connector's bend points are worked out (to go around steps in its way) and kept, so they are saved with the roadmap.
+    const routed = autoRoute(next, autoSides(next, edges))
+    if (routed !== edges) setEdges(routed)
+  }, [nodes, edges, registry, setNodes, setEdges, settleTick, dragging])
+
+  /**
+   * Resizes a step to a box given in canvas coordinates. The steps inside a group are moved the other way, so they stay where they are.
+   */
+  const resizeNode = useCallback(
+    (id: string, r: { x: number; y: number; w: number; h: number }) =>
+      setNodes((ns) => {
+        const self = ns.find((n) => n.id === id)
+        if (!self || self.data.kind !== 'step') return ns
+        const parent = self.parentId ? ns.find((n) => n.id === self.parentId) : undefined
+        const rel = { x: Math.round(r.x - (parent?.position.x ?? 0)), y: Math.round(r.y - (parent?.position.y ?? 0)) }
+        const dx = rel.x - self.position.x
+        const dy = rel.y - self.position.y
+        const w = Math.round(r.w)
+        const h = Math.round(r.h)
+        return ns.map((n) => {
+          if (n.id === id) {
+            // A group's title stays where it was on the canvas, like the steps inside it, so it moves the other way from the edge that moved.
+            const tp = (n.data as StepData).titlePos ?? { x: 14, y: 10 }
+            const titlePos = isGroupType((n.data as StepData).typeKey) && (dx || dy) ? { x: tp.x - dx, y: tp.y - dy } : (n.data as StepData).titlePos
+            return { ...n, position: rel, width: w, height: h, data: { ...n.data, w, h, autoFit: false, titlePos } }
+          }
+          if (n.parentId === id && (dx || dy)) return { ...n, position: { x: n.position.x - dx, y: n.position.y - dy } }
+          return n
+        })
+      }),
+    [setNodes],
+  )
+
+  /**
+   * Changes a stage divider's length by dragging one end to a point. The other end stays where it is; a stage glued to a connector grows and
+   * shrinks equally on both sides, since it stays centered on the connector.
+   */
+  const resizeStage = useCallback(
+    (id: string, end: 'n' | 's' | 'w' | 'e', p: { x: number; y: number }) =>
+      setNodes((ns) =>
+        ns.map((n) => {
+          if (n.id !== id || n.data.kind !== 'stage') return n
+          const d = n.data as StageData
+          const vertical = (d.orientation ?? 'vertical') === 'vertical'
+          const grid = (v: number) => (snap ? Math.round(v / 10) * 10 : Math.round(v))
+          const MIN = 20
+          const anchor = stageAnchor(n.position, d.orientation)
+          // Position of the pointer along the bar, and where the bar starts along it.
+          const along = vertical ? p.y : p.x
+          const start = vertical ? anchor.y : anchor.x
+          if (d.connectorId) {
+            const mid = start + d.h / 2
+            return { ...n, data: { ...d, h: Math.max(MIN, grid(Math.abs(along - mid) * 2)) } }
+          }
+          const atFarEnd = end === 's' || end === 'e'
+          const newStart = atFarEnd ? start : Math.min(start + d.h - MIN, grid(along))
+          const newH = atFarEnd ? Math.max(MIN, grid(along) - start) : start + d.h - newStart
+          const position = stageCorner(vertical ? { x: anchor.x, y: newStart } : { x: newStart, y: anchor.y }, d.orientation)
+          return { ...n, position, data: { ...d, h: newH } }
+        }),
+      ),
+    [setNodes, snap],
+  )
+
+  /**
+   * After a drop: a stage dropped near a connector glues to it, and steps dropped inside a group join it (or leave it when dropped outside).
+   */
+  const onNodeDragStop = useCallback(
+    (_: unknown, __: FlowNode, dragged: FlowNode[]) => {
+      setGlueHint(null)
+      setGroupHint(null)
+      setLeaveHint(null)
+      settle(...dragged.map((d) => d.id))
+      const all = rf.getNodes()
+      const allEdges = rf.getEdges()
+      const byId = new Map(all.map((n) => [n.id, n]))
+      const dropped = new Set(dragged.map((n) => n.id))
+      for (const d of dragged) {
+        const n = byId.get(d.id)
+        if (!n) continue
+        if (n.data.kind === 'stage') {
+          if ((n.data as StageData).connectorId) continue
+          const hit = nearestConnector(all, allEdges, n, GLUE_REACH)
+          if (hit) patchStage(n.id, { connectorId: hit.connectorId, at: hit.at })
+        } else if (!CONTAINER_TYPES.includes((n.data as StepData).typeKey)) {
+          const target = groupAfterDrop(all, n, dropped)
+          if (target !== (n.parentId ?? null)) setParent(n.id, target)
+        }
+      }
+    },
+    [rf, patchStage, setParent, settle],
+  )
+
+  // The "Start and end" dialog. It opens with a suggestion, and when it was opened by Publish it publishes once confirmed.
+  const [ends, setEnds] = useState<{ suggestion: StartEnd; thenPublish: boolean } | null>(null)
+  const [publishAfterEnds, setPublishAfterEnds] = useState(false)
+  const hasEnds = doc.nodes.some((n) => n.startLine) && doc.nodes.some((n) => n.endLine)
+
+  const openEnds = useCallback(
+    (thenPublish: boolean) => {
+      const s = suggestLines(doc)
+      setEnds({ suggestion: { start: s.start ?? null, end: s.end ?? null }, thenPublish })
+    },
+    [doc],
+  )
+
+  /**
+   * Puts the start and end lines on the chosen steps (and takes them off every other step).
+   */
+  const applyEnds = useCallback(
+    (v: StartEnd) => {
+      setNodes((ns) =>
+        ns.map((n) => (n.data.kind === 'step' ? { ...n, data: { ...n.data, startLine: v.start?.nodeId === n.id ? v.start.line : undefined, endLine: v.end?.nodeId === n.id ? v.end.line : undefined } } : n)),
+      )
+      if (ends?.thenPublish) setPublishAfterEnds(true)
+      setEnds(null)
+    },
+    [setNodes, ends],
+  )
+
+  // Publishing waits for the render that carries the new lines, so the saved draft already has them.
+  useEffect(() => {
+    if (!publishAfterEnds) return
+    setPublishAfterEnds(false)
+    void publish(false)
+  }, [publishAfterEnds, publish])
+
+  // What the nodes can ask for: renaming a step's title or a stage's label in place.
+  const nodeActions = useMemo(
+    () => ({ rename: (id: string, title: string) => patchContent(id, { title }), renameStage: (id: string, label: string) => patchStage(id, { label }), resizeNode, resizeEnd: (id: string) => settle(id), resizeStage, snap }),
+    [patchContent, patchStage, resizeNode, settle, resizeStage, snap],
+  )
 
   const issues = serverIssues && status === 'saved' ? serverIssues : local.issues
-  const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key))
+  const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key))
 
   return (
     <RegistryProvider value={registry}>
+      <NodeActionsProvider value={nodeActions}>
       <Flex direction="column" h="100vh" bg="bg">
         <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
           <Logo href="/admin" compact />
@@ -589,7 +1008,10 @@ function EditorInner(props: EditorProps) {
           <Button size="sm" variant="outline" onClick={() => void openPreview()} disabled={status === 'conflict'}>
             Preview
           </Button>
-          <Button size="sm" loading={publishState.loading} onClick={() => void publish(false)} disabled={status === 'conflict'}>
+          <Button size="sm" variant="ghost" onClick={() => openEnds(false)}>
+            Start and end
+          </Button>
+          <Button size="sm" loading={publishState.loading} onClick={() => (hasEnds ? void publish(false) : openEnds(true))} disabled={status === 'conflict'}>
             Publish
           </Button>
         </Flex>
@@ -626,6 +1048,9 @@ function EditorInner(props: EditorProps) {
           </Flex>
           <Box
             ref={canvasRef}
+            data-tool={tool}
+            data-space={spaceDown ? 'true' : undefined}
+            data-connecting={connecting ? 'true' : undefined}
             flex="1"
             minW="0"
             position="relative"
@@ -635,7 +1060,7 @@ function EditorInner(props: EditorProps) {
             onClickCapture={(e) => {
               if (!armed) return
               // Clicks on the floating toolbar still work; everything else on the canvas places the item.
-              if ((e.target as HTMLElement).closest('[role="toolbar"]')) return
+              if ((e.target as HTMLElement).closest('[role="toolbar"], [role="menu"]')) return
               e.stopPropagation()
               placeArmed(e.clientX, e.clientY)
             }}
@@ -649,22 +1074,60 @@ function EditorInner(props: EditorProps) {
           >
             <ReactFlow
               nodes={displayNodes}
-              edges={edges}
+              edges={displayEdges}
               nodeTypes={nodeTypes}
-              onNodesChange={onNodesChange}
+              edgeTypes={edgeTypes}
+              zoomOnDoubleClick={false}
+              onNodesChange={handleNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
+              onConnectStart={() => setConnecting(true)}
+              onConnectEnd={() => setConnecting(false)}
+              onReconnect={onReconnect}
+              onReconnectStart={() => setConnecting(true)}
+              onReconnectEnd={() => setConnecting(false)}
+              reconnectRadius={reconnectRadiusFor(zoom)}
               onNodesDelete={onNodesDelete}
+              onNodeDragStop={onNodeDragStop}
               connectionMode={ConnectionMode.Loose}
               snapToGrid={snap}
               snapGrid={[10, 10]}
               elevateNodesOnSelect={false}
+              elevateEdgesOnSelect
+              defaultEdgeOptions={{ interactionWidth: 20 }}
+              selectionOnDrag={tool === 'select'}
+              selectionMode={SelectionMode.Partial}
+              panOnDrag={tool === 'hand' ? true : [1, 2]}
+              panActivationKeyCode="Space"
+              multiSelectionKeyCode={['Shift', 'Meta', 'Control']}
               deleteKeyCode={['Backspace', 'Delete']}
               minZoom={0.2}
-              fitView
+              onInit={() => fitAll()}
             >
-              <Background gap={10} color="#e4e4e7" />
+              <Background gap={10} size={1.4} color="#c9c9d1" />
             </ReactFlow>
+            {dropHint && (
+              <Box
+                position="absolute"
+                left={`${dropHint.x * zoom + vx}px`}
+                top={`${dropHint.y * zoom + vy}px`}
+                transform="translate(-50%, calc(-100% - 12px))"
+                zIndex={7}
+                pointerEvents="none"
+                px="2.5"
+                py="1"
+                bg="blue.600"
+                color="white"
+                fontSize="xs"
+                fontWeight="semibold"
+                borderRadius="md"
+                boxShadow="lg"
+                whiteSpace="nowrap"
+                role="status"
+              >
+                {dropHint.text}
+              </Box>
+            )}
             {armed && ghost && (
               <Box
                 position="absolute"
@@ -688,35 +1151,64 @@ function EditorInner(props: EditorProps) {
             )}
             <Flex
               position="absolute"
-              bottom="4"
+              bottom="3"
               left="50%"
               transform="translateX(-50%)"
               zIndex={5}
               align="center"
-              gap="1"
-              p="1"
+              gap="0.5"
+              p="0.5"
               bg="bg.panel"
               borderWidth="1px"
               borderColor="border.muted"
-              borderRadius="10px"
+              borderRadius="lg"
               boxShadow="md"
               role="toolbar"
               aria-label="Canvas tools"
             >
-              <ToolButton label="Undo" title="Undo (Ctrl/Cmd+Z)" icon={<UndoIcon />} onClick={undo} disabled={histSize.undo === 0} />
-              <ToolButton label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" icon={<RedoIcon />} onClick={redo} disabled={histSize.redo === 0} />
-              <ToolButton label="Revert" title="Discard changes since the last save" icon={<RevertIcon />} onClick={revertToSaved} disabled={!canRevert} />
-              <Separator orientation="vertical" h="5" mx="1" />
-              <Switch.Root size="sm" checked={snap} onCheckedChange={(e) => setSnap(!!e.checked)} px="2">
-                <Switch.HiddenInput />
-                <Switch.Control />
-                <Switch.Label>Snap to grid</Switch.Label>
-              </Switch.Root>
-              <Separator orientation="vertical" h="5" mx="1" />
-              <Button size="sm" variant="ghost" aria-label="Zoom out" onClick={() => void rf.zoomOut({ duration: 150 })}>-</Button>
-              <Text fontSize="sm" fontWeight="medium" minW="12" textAlign="center">{Math.round(zoom * 100)}%</Text>
-              <Button size="sm" variant="ghost" aria-label="Zoom in" onClick={() => void rf.zoomIn({ duration: 150 })}>+</Button>
-              <Button size="sm" variant="ghost" onClick={() => void rf.fitView({ duration: 200, padding: 0.2 })}>Fit</Button>
+              <Menu.Root positioning={{ placement: 'top-start' }} onSelect={(d) => setTool(d.value as 'select' | 'hand')}>
+                <Menu.Trigger asChild>
+                  <Button size="xs" variant="ghost" h="7" px="1.5" gap="1" title="Tools" aria-label="Tools">
+                    {tool === 'select' ? <CursorIcon /> : <HandIcon />}
+                    <ChevronDownIcon />
+                  </Button>
+                </Menu.Trigger>
+                <Portal>
+                  <Menu.Positioner>
+                    <Menu.Content minW="44">
+                      <Menu.Item value="select"><CursorIcon />Select<Menu.ItemCommand>V</Menu.ItemCommand></Menu.Item>
+                      <Menu.Item value="hand"><HandIcon />Hand<Menu.ItemCommand>H</Menu.ItemCommand></Menu.Item>
+                    </Menu.Content>
+                  </Menu.Positioner>
+                </Portal>
+              </Menu.Root>
+              <Separator orientation="vertical" h="4" mx="0.5" />
+              <ToolButton label="Undo (Ctrl/Cmd+Z)" onClick={undo} disabled={histSize.undo === 0}><UndoIcon /></ToolButton>
+              <ToolButton label="Redo (Ctrl/Cmd+Shift+Z)" onClick={redo} disabled={histSize.redo === 0}><RedoIcon /></ToolButton>
+              <ToolButton label="Discard changes since the last save" onClick={revertToSaved} disabled={!canRevert}><RevertIcon /></ToolButton>
+              <Separator orientation="vertical" h="4" mx="0.5" />
+              <Menu.Root positioning={{ placement: 'top-end' }}>
+                <Menu.Trigger asChild>
+                  <Button size="xs" variant="ghost" h="7" px="2" gap="1" title="View options" aria-label="View options">
+                    {Math.round(zoom * 100)}%
+                    <ChevronDownIcon />
+                  </Button>
+                </Menu.Trigger>
+                <Portal>
+                  <Menu.Positioner>
+                    <Menu.Content minW="48">
+                      <Menu.Item value="zoom-in" onSelect={() => void rf.zoomIn({ duration: 150 })}>Zoom in</Menu.Item>
+                      <Menu.Item value="zoom-out" onSelect={() => void rf.zoomOut({ duration: 150 })}>Zoom out</Menu.Item>
+                      <Menu.Item value="fit" onSelect={() => fitAll(200)}>Zoom to fit</Menu.Item>
+                      <Menu.Separator />
+                      <Menu.CheckboxItem value="snap" checked={snap} onCheckedChange={setSnap}>
+                        Snap to grid
+                        <Menu.ItemIndicator />
+                      </Menu.CheckboxItem>
+                    </Menu.Content>
+                  </Menu.Positioner>
+                </Portal>
+              </Menu.Root>
             </Flex>
           </Box>
           <Box w="360px" borderLeftWidth="1px" borderColor="border.muted" overflowY="auto" flexShrink={0}>
@@ -724,6 +1216,7 @@ function EditorInner(props: EditorProps) {
               node={selectedNode}
               edge={selectedEdge}
               nodes={nodes}
+              edges={edges}
               registry={registry}
               issues={issues}
               onStep={patchStep}
@@ -736,6 +1229,15 @@ function EditorInner(props: EditorProps) {
           </Box>
         </Flex>
       </Flex>
+
+      <StartEndDialog
+        open={ends !== null}
+        doc={doc}
+        suggestion={ends?.suggestion ?? { start: null, end: null }}
+        confirmLabel={ends?.thenPublish ? 'Save and publish' : 'Save'}
+        onCancel={() => setEnds(null)}
+        onConfirm={applyEnds}
+      />
 
       <Dialog.Root open={confirm !== null} onOpenChange={(e) => !e.open && setConfirm(null)} role="alertdialog">
         <Portal>
@@ -761,6 +1263,7 @@ function EditorInner(props: EditorProps) {
           </Dialog.Positioner>
         </Portal>
       </Dialog.Root>
+      </NodeActionsProvider>
     </RegistryProvider>
   )
 }

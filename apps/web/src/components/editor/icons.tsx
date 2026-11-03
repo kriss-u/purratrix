@@ -56,3 +56,19 @@ export const GripIcon = () => (
     <circle cx="15" cy="18" r="1" />
   </Svg>
 )
+export const CursorIcon = () => (
+  <Svg>
+    <path d="M5 3l14 7-6 2-2 6L5 3Z" />
+  </Svg>
+)
+export const HandIcon = () => (
+  <Svg>
+    <path d="M18 11V6a2 2 0 0 0-4 0v-1a2 2 0 0 0-4 0v1a2 2 0 0 0-4 0v8" />
+    <path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.7-2.4L3.4 16a2 2 0 0 1 3-2.6L8 15" />
+  </Svg>
+)
+export const ChevronDownIcon = () => (
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+)

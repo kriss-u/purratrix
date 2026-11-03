@@ -1,0 +1,133 @@
+type Pt = { x: number; y: number }
+export type Box = { x: number; y: number; w: number; h: number }
+type SideName = 'top' | 'right' | 'bottom' | 'left'
+
+/** Node types that only hold other steps, so a connector may cross them. Everything else is something a connector has to go around. */
+export const HOLDER_TYPES = ['group_box', 'subroadmap_group']
+
+/** How far a connector keeps from a step it goes around, and how far it runs straight out of a step before turning. */
+const CLEARANCE = 12
+const STUB = 18
+/** How much farther than the two ends steps are looked at, and how much a bend costs compared with the same length of straight line. */
+const REACH = 240
+const BEND = 30
+
+const DIR: Record<SideName, Pt> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
+// Search directions: right, left, down, up.
+const STEPS: Pt[] = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]
+const START_DIR: Record<SideName, number> = { right: 0, left: 1, bottom: 2, top: 3 }
+
+/**
+ * Whether a path made of horizontal and vertical segments passes through, or within `clear` of, any of the boxes.
+ */
+export function pathHits(pts: Pt[], boxes: Box[], clear: number): boolean {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!
+    const b = pts[i + 1]!
+    const x0 = Math.min(a.x, b.x)
+    const x1 = Math.max(a.x, b.x)
+    const y0 = Math.min(a.y, b.y)
+    const y1 = Math.max(a.y, b.y)
+    for (const o of boxes) {
+      if (x1 > o.x - clear && x0 < o.x + o.w + clear && y1 > o.y - clear && y0 < o.y + o.h + clear) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Finds a path from one step to another that goes around the other steps in the way: straight out of each side, then horizontal and
+ * vertical runs that keep their distance from every step, with as few turns as it can manage. Returns nothing when there is no way
+ * through (or the layout is too crowded to search), and the caller then draws the plain path.
+ */
+export function routeAround(from: Pt, fromSide: SideName, to: Pt, toSide: SideName, a: Box, b: Box, others: Box[]): Pt[] | null {
+  const d1 = DIR[fromSide]
+  const d2 = DIR[toSide]
+  const start = { x: from.x + d1.x * STUB, y: from.y + d1.y * STUB }
+  const end = { x: to.x + d2.x * STUB, y: to.y + d2.y * STUB }
+  const region = {
+    x0: Math.min(start.x, end.x) - REACH,
+    y0: Math.min(start.y, end.y) - REACH,
+    x1: Math.max(start.x, end.x) + REACH,
+    y1: Math.max(start.y, end.y) + REACH,
+  }
+  // Every step in reach, grown by the clearance. The route never enters the inside of one of these.
+  const rects = [a, b, ...others]
+    .map((o) => ({ x0: o.x - CLEARANCE, y0: o.y - CLEARANCE, x1: o.x + o.w + CLEARANCE, y1: o.y + o.h + CLEARANCE }))
+    .filter((r) => r.x1 > region.x0 && r.x0 < region.x1 && r.y1 > region.y0 && r.y0 < region.y1)
+  const inside = (p: Pt) => rects.some((r) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1)
+  if (inside(start) || inside(end)) return null
+
+  // The only lines worth running along are the ends of the two stubs and the grown edges of the steps.
+  const xs = [...new Set([start.x, end.x, ...rects.flatMap((r) => [r.x0, r.x1])])].sort((p, q) => p - q)
+  const ys = [...new Set([start.y, end.y, ...rects.flatMap((r) => [r.y0, r.y1])])].sort((p, q) => p - q)
+  const W = xs.length
+  const H = ys.length
+  if (W * H > 30000) return null
+  const ix0 = xs.indexOf(start.x)
+  const iy0 = ys.indexOf(start.y)
+  const ixT = xs.indexOf(end.x)
+  const iyT = ys.indexOf(end.y)
+
+  // Whether the straight run between two neighbouring grid points stays out of every grown step.
+  const free = (x0: number, y0: number, x1: number, y1: number) =>
+    !rects.some((r) => (y0 === y1 ? y0 > r.y0 && y0 < r.y1 && Math.max(x0, x1) > r.x0 && Math.min(x0, x1) < r.x1 : x0 > r.x0 && x0 < r.x1 && Math.max(y0, y1) > r.y0 && Math.min(y0, y1) < r.y1))
+
+  // Search over (column, row, direction): a turn costs extra, so straight routes win.
+  const key = (ix: number, iy: number, d: number) => (iy * W + ix) * 4 + d
+  const best = new Map<number, number>()
+  const parent = new Map<number, number>()
+  const open: { k: number; ix: number; iy: number; d: number; g: number; f: number }[] = []
+  const h = (ix: number, iy: number) => Math.abs(xs[ix]! - end.x) + Math.abs(ys[iy]! - end.y)
+  const push = (ix: number, iy: number, d: number, g: number, from: number) => {
+    const k = key(ix, iy, d)
+    if ((best.get(k) ?? Infinity) <= g) return
+    best.set(k, g)
+    parent.set(k, from)
+    open.push({ k, ix, iy, d, g, f: g + h(ix, iy) })
+  }
+  push(ix0, iy0, START_DIR[fromSide], 0, -1)
+  let found = -1
+  while (open.length) {
+    // The open list is small (a few thousand at most), so picking the best entry by scan is fine.
+    let bi = 0
+    for (let i = 1; i < open.length; i++) if (open[i]!.f < open[bi]!.f) bi = i
+    const cur = open[bi]!
+    open[bi] = open[open.length - 1]!
+    open.pop()
+    if (cur.g > (best.get(cur.k) ?? Infinity)) continue
+    if (cur.ix === ixT && cur.iy === iyT) {
+      found = cur.k
+      break
+    }
+    for (let d = 0; d < 4; d++) {
+      // A route does not turn straight back on itself.
+      if ((cur.d === 0 && d === 1) || (cur.d === 1 && d === 0) || (cur.d === 2 && d === 3) || (cur.d === 3 && d === 2)) continue
+      const nx = cur.ix + STEPS[d]!.x
+      const ny = cur.iy + STEPS[d]!.y
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue
+      const x0 = xs[cur.ix]!
+      const y0 = ys[cur.iy]!
+      const x1 = xs[nx]!
+      const y1 = ys[ny]!
+      if (!free(x0, y0, x1, y1)) continue
+      push(nx, ny, d, cur.g + Math.abs(x1 - x0) + Math.abs(y1 - y0) + (d === cur.d ? 0 : BEND), cur.k)
+    }
+  }
+  if (found < 0) return null
+
+  const pts: Pt[] = []
+  for (let k = found; k !== -1; k = parent.get(k) ?? -1) {
+    const cell = Math.floor(k / 4)
+    pts.push({ x: xs[cell % W]!, y: ys[Math.floor(cell / W)]! })
+  }
+  pts.reverse()
+  // Drop points in the middle of a straight run.
+  const path = [from, ...pts, to].filter((p, i, all) => {
+    if (i === 0 || i === all.length - 1) return true
+    const q = all[i - 1]!
+    const r = all[i + 1]!
+    return !((q.x === p.x && p.x === r.x) || (q.y === p.y && p.y === r.y))
+  })
+  return path
+}

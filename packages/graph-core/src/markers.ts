@@ -1,21 +1,42 @@
-import { MARKER_TYPES, type RoadmapDocT } from './schema'
+import { LEGACY_MARKER_TYPES, type LeadLineT, type RoadmapDocT } from './schema'
 
-type NodeLike = { id: string; typeKey: string }
+type NodeLike = { id: string; typeKey: string; startLine?: unknown }
 type EdgeLike = { source: string; target: string; connectorKey: string }
+type Side = LeadLineT['side']
 
-/** Size of a Start or End with no label: a small anchor the dashed line ends on. */
-export const UNNAMED_MARKER_SIZE = 12
-/** Size of a Start or End that has a label. */
-export const NAMED_MARKER_SIZE: Record<string, [number, number]> = { start: [110, 36], end: [100, 36] }
-
-const GAP = 44
+/** The length a new start or end line gets, and the shortest and longest a line can be. */
+export const LEAD_DEFAULT = 60
+export const LEAD_MIN = 20
+export const LEAD_MAX = 400
+/** Space kept between a line's far end and the top or left edge of the canvas. */
 const MARGIN = 12
 
+const DIRS: Record<Side, { x: number; y: number }> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
+
+type Box = { x: number; y: number; w: number; h: number }
+
 /**
- * The width and height a Start or End should have, depending on whether it has a label.
+ * The point on the middle of one side of a step, where a start or end line meets it.
  */
-export function markerSize(typeKey: string, named: boolean): [number, number] {
-  return named ? (NAMED_MARKER_SIZE[typeKey] ?? [110, 36]) : [UNNAMED_MARKER_SIZE, UNNAMED_MARKER_SIZE]
+export function leadAnchor(node: Box, side: Side): { x: number; y: number } {
+  return side === 'top' ? { x: node.x + node.w / 2, y: node.y } : side === 'bottom' ? { x: node.x + node.w / 2, y: node.y + node.h } : side === 'left' ? { x: node.x, y: node.y + node.h / 2 } : { x: node.x + node.w, y: node.y + node.h / 2 }
+}
+
+/**
+ * The far end of a start or end line, the point away from the step.
+ */
+export function leadEnd(node: Box, line: LeadLineT): { x: number; y: number } {
+  const a = leadAnchor(node, line.side)
+  const d = DIRS[line.side]
+  return { x: a.x + d.x * line.length, y: a.y + d.y * line.length }
+}
+
+/**
+ * The longest a line can be on this side without running off the top or left of the canvas.
+ */
+export function leadRoom(node: Box, side: Side): number {
+  const room = side === 'top' ? node.y - MARGIN : side === 'left' ? node.x - MARGIN : LEAD_MAX
+  return Math.max(LEAD_MIN, Math.min(LEAD_MAX, Math.floor(room / 10) * 10))
 }
 
 /**
@@ -42,22 +63,20 @@ function pickRoot(saved: string, routeEdges: EdgeLike[]): string {
 }
 
 /**
- * The ordered steps of the route. If a Start is connected, the route begins at the step it points to. Otherwise it
- * begins at the head of the route chain, so a step connected in front of the root becomes the first step. Start and
- * End themselves are not part of the route.
+ * The ordered steps of the route. If a step is marked as the start, the route begins there. Otherwise it begins at the
+ * head of the route chain, so a step connected in front of the root becomes the first step.
  */
 export function routeChain(rootNodeId: string, nodes: NodeLike[], edges: EdgeLike[]): string[] {
-  const real = nodes.filter((n) => !MARKER_TYPES.includes(n.typeKey))
+  const real = nodes.filter((n) => !LEGACY_MARKER_TYPES.includes(n.typeKey))
   const ids = new Set(real.map((n) => n.id))
-  const typeOf = new Map(nodes.map((n) => [n.id, n.typeKey]))
   const routeEdges = edges.filter((e) => e.connectorKey === 'route' && ids.has(e.source) && ids.has(e.target))
   const next = new Map(routeEdges.map((e) => [e.source, e.target]))
   const prev = new Map(routeEdges.map((e) => [e.target, e.source]))
 
-  const lead = edges.find((e) => e.connectorKey === 'lead' && typeOf.get(e.source) === 'start' && ids.has(e.target))
+  const marked = real.find((n) => n.startLine)
   let head: string
-  if (lead) {
-    head = lead.target
+  if (marked) {
+    head = marked.id
   } else {
     head = pickRoot(rootNodeId, routeEdges)
     const seen = new Set<string>([head])
@@ -72,55 +91,60 @@ export function routeChain(rootNodeId: string, nodes: NodeLike[], edges: EdgeLik
 }
 
 /**
- * Makes sure a roadmap has a Start and an End. When one is missing, an unlabeled one is added above the first step
- * or below the last, joined by a dashed lead-in line. Existing ones are never touched, so authors can move, label
- * or reconnect them. Content is shifted down when Start would otherwise sit above the top edge.
+ * Converts the Start and End nodes older roadmaps used into start and end lines on the steps they pointed at, and
+ * removes those nodes and their dashed lines. Documents without them are returned as they are.
  */
-export function ensureMarkers(doc: RoadmapDocT): RoadmapDocT {
-  const hasStart = doc.nodes.some((n) => n.typeKey === 'start')
-  const hasEnd = doc.nodes.some((n) => n.typeKey === 'end')
-  if (hasStart && hasEnd) return doc
+export function migrateMarkers(doc: RoadmapDocT): RoadmapDocT {
+  const markers = doc.nodes.filter((n) => LEGACY_MARKER_TYPES.includes(n.typeKey))
+  if (markers.length === 0) return doc
+  const byId = new Map(doc.nodes.map((n) => [n.id, n]))
+  const lines = new Map<string, { kind: 'startLine' | 'endLine'; line: LeadLineT }>()
 
-  const route = routeChain(doc.rootNodeId, doc.nodes, doc.edges)
-  const first = doc.nodes.find((n) => n.id === route[0])
-  const last = doc.nodes.find((n) => n.id === route[route.length - 1])
-  if (!first || !last) return doc
-
-  const shift = hasStart ? 0 : Math.max(0, MARGIN - (first.y - GAP - UNNAMED_MARKER_SIZE))
-  const nodes = shift ? doc.nodes.map((n) => ({ ...n, y: n.y + shift })) : [...doc.nodes]
-  const stages = shift ? doc.stages.map((s) => ({ ...s, y: s.y + shift })) : doc.stages
-  const edges = shift ? doc.edges.map((e) => (e.via ? { ...e, via: e.via.map((p) => ({ ...p, y: p.y + shift })) } : e)) : [...doc.edges]
-
-  const taken = new Set(nodes.map((n) => n.id))
-  const freshId = (base: string) => {
-    let id = base
-    for (let i = 2; taken.has(id); i++) id = `${base}-${i}`
-    taken.add(id)
-    return id
+  for (const m of markers) {
+    const edge = doc.edges.find((e) => e.connectorKey === 'lead' && (e.source === m.id || e.target === m.id))
+    if (!edge) continue
+    const markerIsSource = edge.source === m.id
+    const step = byId.get(markerIsSource ? edge.target : edge.source)
+    if (!step || LEGACY_MARKER_TYPES.includes(step.typeKey)) continue
+    const handle = markerIsSource ? edge.targetHandle : edge.sourceHandle
+    const cx = m.x + m.w / 2 - (step.x + step.w / 2)
+    const cy = m.y + m.h / 2 - (step.y + step.h / 2)
+    const facing: Side = Math.abs(cy) > Math.abs(cx) ? (cy > 0 ? 'bottom' : 'top') : cx > 0 ? 'right' : 'left'
+    const side = (['top', 'right', 'bottom', 'left'] as const).find((s) => s === handle) ?? facing
+    const a = leadAnchor(step, side)
+    const d = DIRS[side]
+    const along = (m.x + m.w / 2 - a.x) * d.x + (m.y + m.h / 2 - a.y) * d.y
+    const length = along >= LEAD_MIN ? Math.min(LEAD_MAX, Math.round(along / 10) * 10) : LEAD_DEFAULT
+    const kind = m.typeKey === 'start' ? 'startLine' : 'endLine'
+    if (!lines.has(`${kind}:${step.id}`)) lines.set(`${kind}:${step.id}`, { kind, line: { side, length } })
   }
-  const marker = (typeKey: 'start' | 'end', id: string, x: number, y: number) => ({
-    source: 'inline' as const,
-    id,
-    typeKey,
-    x,
-    y,
-    w: UNNAMED_MARKER_SIZE,
-    h: UNNAMED_MARKER_SIZE,
-    anytime: false,
-    content: { title: '', why: '', links: [], requirement: 'required' as const, rule: null },
-  })
 
-  if (!hasStart) {
-    const f = nodes.find((n) => n.id === first.id)!
-    const id = freshId('start')
-    nodes.push(marker('start', id, f.x + f.w / 2 - UNNAMED_MARKER_SIZE / 2, f.y - GAP - UNNAMED_MARKER_SIZE))
-    edges.push({ id: `lead-${id}`, source: id, target: f.id, connectorKey: 'lead' })
+  const gone = new Set(markers.map((m) => m.id))
+  const nodes = doc.nodes
+    .filter((n) => !gone.has(n.id))
+    .map((n) => {
+      const s = lines.get(`startLine:${n.id}`)
+      const e = lines.get(`endLine:${n.id}`)
+      return s || e ? { ...n, ...(s && !n.startLine ? { startLine: s.line } : {}), ...(e && !n.endLine ? { endLine: e.line } : {}) } : n
+    })
+  const edges = doc.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target))
+  return { ...doc, nodes, edges }
+}
+
+export type LeadSuggestion = { nodeId: string; line: LeadLineT }
+
+/**
+ * Suggests where the route starts and ends: the marked steps if there are any, otherwise the first and last step of the
+ * route, with the line above the first and below the last. Authors confirm or change this when they publish.
+ */
+export function suggestLines(doc: RoadmapDocT): { start?: LeadSuggestion; end?: LeadSuggestion } {
+  const real = doc.nodes.filter((n) => !LEGACY_MARKER_TYPES.includes(n.typeKey))
+  const route = routeChain(doc.rootNodeId, real, doc.edges)
+  const pick = (kind: 'startLine' | 'endLine', fallbackId: string | undefined, side: Side): LeadSuggestion | undefined => {
+    const marked = real.find((n) => n[kind])
+    const node = marked ?? real.find((n) => n.id === fallbackId)
+    if (!node) return undefined
+    return { nodeId: node.id, line: marked?.[kind] ?? { side, length: Math.min(LEAD_DEFAULT, leadRoom(node, side)) } }
   }
-  if (!hasEnd) {
-    const l = nodes.find((n) => n.id === last.id)!
-    const id = freshId('end')
-    nodes.push(marker('end', id, l.x + l.w / 2 - UNNAMED_MARKER_SIZE / 2, l.y + l.h + GAP))
-    edges.push({ id: `lead-${id}`, source: l.id, target: id, connectorKey: 'lead' })
-  }
-  return { ...doc, nodes, stages, edges }
+  return { start: pick('startLine', route[0], 'top'), end: pick('endLine', route[route.length - 1], 'bottom') }
 }

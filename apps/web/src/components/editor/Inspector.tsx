@@ -8,11 +8,12 @@ type Props = {
   node: FlowNode | undefined
   edge: FlowEdge | undefined
   nodes: FlowNode[]
+  edges: FlowEdge[]
   registry: Registry
   issues: CompileIssue[]
   onStep: (id: string, patch: Partial<StepData>) => void
   onContent: (id: string, patch: Partial<StepData['content']>) => void
-  onStage: (id: string, label: string) => void
+  onStage: (id: string, patch: Partial<StageData>) => void
   onParent: (id: string, parentId: string | null) => void
   onConnector: (id: string, key: string) => void
   onDelete: () => void
@@ -176,7 +177,7 @@ function IssueList({ issues }: { issues: CompileIssue[] }) {
 /**
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check.
  */
-export function Inspector({ node, edge, nodes, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete }: Props) {
+export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete }: Props) {
   if (edge) {
     return (
       <Stack gap="3.5" p="6">
@@ -197,7 +198,32 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
     return (
       <Stack gap="3.5" p="6">
         <Heading as="h2" fontSize="lg" fontWeight="semibold">Stage divider</Heading>
-        <TextField label="Label" value={d.label} onChange={(v) => onStage(node.id, v)} />
+        <TextField label="Label" value={d.label} onChange={(v) => onStage(node.id, { label: v })} />
+        <SelectField
+          label="Orientation"
+          value={d.orientation ?? 'vertical'}
+          onChange={(v) => onStage(node.id, { orientation: v as 'vertical' | 'horizontal' })}
+          options={[['vertical', 'Vertical'], ['horizontal', 'Horizontal']]}
+        />
+        <SelectField
+          label="Label position"
+          value={d.labelSide ?? ''}
+          onChange={(v) => onStage(node.id, { labelSide: (v || undefined) as StageData['labelSide'] })}
+          options={[['', `Automatic (${(d.orientation ?? 'vertical') === 'vertical' ? 'bottom' : 'left'})`], ['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']]}
+        />
+        <SelectField
+          label="Glued to connector"
+          value={d.connectorId ?? ''}
+          onChange={(v) => onStage(node.id, { connectorId: v || undefined, at: v ? 0.5 : undefined })}
+          options={[
+            ['', 'None (free)'],
+            ...edges.map((e): [string, string] => {
+              const title = (id: string) => (nodes.find((n) => n.id === id)?.data as StepData | undefined)?.content?.title || id
+              return [e.id, `${title(e.source)} to ${title(e.target)}`]
+            }),
+          ]}
+        />
+        <Text fontSize="xs" color="fg.muted">A glued stage sits on its connector, slides along it when dragged and follows it when steps move. Drop a stage near a connector to glue it.</Text>
         <Button variant="outline" onClick={onDelete}>Delete stage</Button>
       </Stack>
     )
@@ -207,12 +233,11 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
     const d = node.data as StepData
     const c = d.content
     const containers = nodes.filter((n) => n.data.kind === 'step' && CONTAINER_TYPES.includes((n.data as StepData).typeKey) && n.id !== node.id)
-    const isMarker = d.typeKey === 'start' || d.typeKey === 'end'
-    const isContainer = CONTAINER_TYPES.includes(d.typeKey) || isMarker
+    const isContainer = CONTAINER_TYPES.includes(d.typeKey)
     return (
       <Stack gap="3.5" p="6">
         <Flex align="center" justify="space-between">
-          <Heading as="h2" fontSize="lg" fontWeight="semibold">{isMarker ? (d.typeKey === 'start' ? 'Start' : 'End') : 'Step'}</Heading>
+          <Heading as="h2" fontSize="lg" fontWeight="semibold">Step</Heading>
           {!isContainer && <Badge variant="outline" colorPalette="gray">{c.requirement === 'required' ? 'Required' : 'Optional'}</Badge>}
         </Flex>
         <SelectField
@@ -221,17 +246,18 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
           onChange={(v) => onStep(node.id, { typeKey: v })}
           options={Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) || s.key === d.typeKey).map((s) => [s.key, s.name])}
         />
-        {isMarker ? (
-          <TextField
-            label="Label (optional)"
-            placeholder="Leave empty to show only the dashed line"
-            hint={`Drag it next to any step and connect the dashed line to that step to change where the route ${d.typeKey === 'start' ? 'starts' : 'ends'}. Add a label to show a ${d.typeKey} pill.`}
-            value={c.title}
-            onChange={(v) => onContent(node.id, { title: v })}
-          />
-        ) : (
-          <TextField label="Title" placeholder="Short name for this step" value={c.title} onChange={(v) => onContent(node.id, { title: v })} />
-        )}
+        <TextField
+          label={d.typeKey === 'group_box' ? 'Title (optional)' : 'Title'}
+          placeholder={d.typeKey === 'group_box' ? 'Not shown on the map' : 'Short name for this step'}
+          value={c.title}
+          onChange={(v) => onContent(node.id, { title: v })}
+        />
+        <Checkbox.Root checked={isContainer ? d.autoFit !== false : !!d.autoFit} onCheckedChange={(e) => onStep(node.id, { autoFit: !!e.checked })}>
+          <Checkbox.HiddenInput />
+          <Checkbox.Control />
+          <Checkbox.Label fontSize="sm">{isContainer ? 'Fit to the steps inside' : 'Fit width to the title (no wrapping)'}</Checkbox.Label>
+        </Checkbox.Root>
+        {!isContainer && <Text fontSize="xs" color="fg.muted" mt="-2">Resizing the shape by hand turns this off, and the title wraps.</Text>}
         {!isContainer && (
           <>
             <Field.Root>
@@ -326,9 +352,8 @@ export function Inspector({ node, edge, nodes, registry, issues, onStep, onConte
         Select a step, a stage or a connector to edit it. Drag from a dot on a step to another step to connect them.
       </Text>
       <Text fontSize="sm" color="fg.muted">
-        Start and End are dashed lines into the first step and out of the last. Leave them unlabeled to show only the line, or
-        give them a label to show a pill. Drag one, or reconnect its dashed line, to change where the route starts or ends.
-        Steps not connected to the route are flagged "Not on the route".
+        Where the route starts and ends is chosen when you publish, or any time from "Start and end" at the top. Steps not connected to the
+        route are flagged "Not on the route".
       </Text>
     </Stack>
   )

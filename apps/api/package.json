@@ -7,6 +7,8 @@
     "dev": "tsx watch --include ../../.env src/server.ts",
     "start": "tsx src/server.ts",
     "db:seed": "tsx src/seed.ts",
+    "db:migrate-markers": "tsx src/migrate-markers.ts",
+    "db:migrate-group-titles": "tsx src/migrate-group-titles.ts",
     "typecheck": "tsc --noEmit",
     "schema:print": "tsx src/print-schema.ts",
     "schema:watch": "tsx watch src/print-schema.ts",

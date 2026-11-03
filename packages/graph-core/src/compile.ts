@@ -1,5 +1,6 @@
-import { ensureMarkers, routeChain } from './markers'
-import { MARKER_TYPES, parseRoadmapDoc, type RoadmapDocT } from './schema'
+import { leadEnd, migrateMarkers, routeChain } from './markers'
+import { connectorPolyline, pointAlong, stageAtPoint, stageBounds } from './render'
+import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema'
 
 export type CompiledNode = {
   id: string
@@ -17,6 +18,9 @@ export type CompiledNode = {
   checkedOn?: string
   deadline?: { date: string; type: string; label: string }
   conditionText?: string
+  startLine?: LeadLineT
+  endLine?: LeadLineT
+  titlePos?: { x: number; y: number }
 }
 
 export type CompiledEdge = {
@@ -27,10 +31,11 @@ export type CompiledEdge = {
   sourceHandle?: string
   targetHandle?: string
   via?: { x: number; y: number }[]
+  viaAuto?: boolean
 }
 
 export type CompiledGraph = {
-  stages: { id: string; label: string; x: number; y: number; h: number }[]
+  stages: { id: string; label: string; x: number; y: number; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: 'top' | 'right' | 'bottom' | 'left' }[]
   nodes: CompiledNode[]
   edges: CompiledEdge[]
   route: string[]
@@ -58,7 +63,7 @@ export function shortDate(iso: string): string {
  * Block references are reported as issues until block expansion exists.
  */
 export function compileRoadmap(input: unknown, knownTypes?: Set<string>): CompileResult {
-  const doc: RoadmapDocT = ensureMarkers(parseRoadmapDoc(input))
+  const doc: RoadmapDocT = migrateMarkers(parseRoadmapDoc(input))
   const issues: CompileIssue[] = []
   const nodes: CompiledNode[] = []
 
@@ -67,7 +72,7 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
       issues.push({ kind: 'block_unsupported', nodeId: n.id, message: 'Block links are not compiled yet' })
       continue
     }
-    if (knownTypes && !knownTypes.has(n.typeKey) && !MARKER_TYPES.includes(n.typeKey)) {
+    if (knownTypes && !knownTypes.has(n.typeKey)) {
       issues.push({ kind: 'unknown_type', nodeId: n.id, message: `Unknown node type ${n.typeKey}` })
     }
     const c = n.content
@@ -87,6 +92,9 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
       checkedOn: c.checkedOn,
       deadline: c.deadline ? { ...c.deadline, label: shortDate(c.deadline.date) } : undefined,
       conditionText: c.conditionText,
+      startLine: n.startLine,
+      endLine: n.endLine,
+      titlePos: n.titlePos,
     })
   }
 
@@ -124,13 +132,25 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
   const visibleRoute = fullRoute.filter((id) => visibleIds.has(id))
   const route = visibleRoute
 
+  // A stage glued to a connector sits on it, wherever the steps have been moved to. Its saved position is used if the connector is gone.
+  const stages = doc.stages.map((s) => {
+    const edge = s.connectorId ? doc.edges.find((e) => e.id === s.connectorId) : undefined
+    const a = edge && doc.nodes.find((n) => n.id === edge.source)
+    const b = edge && doc.nodes.find((n) => n.id === edge.target)
+    if (!edge || !a || !b) return s
+    const at = stageAtPoint(s, pointAlong(connectorPolyline(edge, a, b), s.at ?? 0.5))
+    return { ...s, x: Math.round(at.x), y: Math.round(at.y) }
+  })
+
   const viaX = edges.flatMap((e) => (e.via ?? []).map((p) => p.x))
   const viaY = edges.flatMap((e) => (e.via ?? []).map((p) => p.y))
-  const width = Math.max(0, ...visible.map((n) => n.x + n.w), ...doc.stages.map((s) => s.x), ...viaX) + 40
-  const height = Math.max(0, ...visible.map((n) => n.y + n.h), ...doc.stages.map((s) => s.y + s.h + 30), ...viaY) + 40
+  // Start and end lines stick out of their steps, so the canvas has to cover their far ends too.
+  const leadEnds = visible.flatMap((n) => [n.startLine, n.endLine].flatMap((l) => (l ? [leadEnd(n, l)] : [])))
+  const width = Math.max(0, ...visible.map((n) => n.x + n.w), ...leadEnds.map((p) => p.x), ...stages.map((s) => stageBounds(s).right), ...viaX) + 40
+  const height = Math.max(0, ...visible.map((n) => n.y + n.h), ...leadEnds.map((p) => p.y), ...stages.map((s) => stageBounds(s).bottom), ...viaY) + 40
 
   return {
-    graph: { stages: doc.stages, nodes: visible, edges, route, heldBack, width, height },
+    graph: { stages, nodes: visible, edges, route, heldBack, width, height },
     issues,
   }
 }

@@ -1,5 +1,5 @@
 import { Box, Grid, Text } from '@chakra-ui/react'
-import { conditionPill, deadlineChip, MARKER_SPECS, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { conditionPill, deadlineChip, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
 
 const SWATCH_W = 68
 const SWATCH_H = 22
@@ -56,10 +56,10 @@ export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?:
  * The roadmap legend. It is derived from the site-wide registry, so every roadmap shows the same one.
  */
 export function Legend({ registry }: { registry: Registry }) {
-  const ORDER = ['start', 'end', 'key_step', 'sub_step', 'optional', 'anytime', 'recommended', 'alternative', 'condition', 'deadline', 'callout', 'milestone', 'subroadmap_group']
+  const ORDER = ['key_step', 'sub_step', 'optional', 'anytime', 'recommended', 'alternative', 'condition', 'deadline', 'callout', 'milestone', 'subroadmap_group']
   // Containers that only hold other steps are not worth a legend row.
   const SKIP = new Set(['group_box'])
-  const known = ORDER.map((k) => registry.nodes[k] ?? MARKER_SPECS[k as 'start' | 'end']).filter((n): n is NodeSpec => !!n)
+  const known = ORDER.map((k) => registry.nodes[k]).filter((n): n is NodeSpec => !!n)
   // Fallback: any other node type an editor adds to the registry still gets a row, instead of silently missing.
   const extra = Object.values(registry.nodes).filter((n) => !ORDER.includes(n.key) && !SKIP.has(n.key))
   const items = [...known, ...extra]

@@ -1,10 +1,78 @@
 .step-node { position: relative; }
-.step-node .react-flow__handle { width: 10px; height: 10px; background: #2563eb; border: 2px solid #fff; opacity: 0; transition: opacity 0.1s; }
-.react-flow__node:hover .react-flow__handle, .react-flow__node.selected .react-flow__handle { opacity: 1; }
-.react-flow__node.selected .step-node { outline: 2px solid #2563eb; outline-offset: 3px; border-radius: 10px; }
-.step-node.flagged { outline: 2px dashed #b91c1c; outline-offset: 3px; border-radius: 10px; }
+/* Connection points show while the step is hovered or selected (the node adds .show), and while a connection is being dragged. */
+.step-node .react-flow__handle { width: 8px; height: 8px; background: #2563eb; border: 1.5px solid #fff; opacity: 0; transition: opacity 0.1s; z-index: 3; }
+.step-node .react-flow__handle.show, [data-connecting="true"] .step-node .react-flow__handle { opacity: 1; }
+/* Hidden points must not block the side resize strip underneath them. */
+.step-node .react-flow__handle:not(.show) { pointer-events: none !important; }
+[data-connecting="true"] .step-node .react-flow__handle { pointer-events: all !important; }
+.react-flow__node:hover .step-node { outline: 1px solid #2563eb; outline-offset: 0; }
+.react-flow__node.selected .step-node { outline: 2px solid #2563eb; outline-offset: 0; }
+.step-node.flagged { outline: 2px dashed #b91c1c; outline-offset: 3px; }
 .flag-label { position: absolute; left: 0; bottom: -22px; font-size: 11px; font-weight: 600; color: #991b1b; background: #fef2f2; border: 1px solid #b91c1c; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
-.stage-node { position: relative; width: 4px; cursor: grab; }
-.stage-bar { width: 4px; height: 100%; background: #000; }
-.stage-label { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.stage-node { position: relative; cursor: grab; }
+.stage-box { position: absolute; display: flex; align-items: center; gap: 6px; padding: 4px 6px; outline: 1px solid transparent; }
+.react-flow__node:hover .stage-box { outline-color: #2563eb; }
+.react-flow__node.selected .stage-box { outline: 2px solid #2563eb; }
+.stage-bar { width: 4px; background: #000; flex-shrink: 0; }
+.stage-label { font-size: 14px; font-weight: 600; white-space: nowrap; line-height: 1.2; }
 .react-flow__edge.selected .react-flow__edge-path { stroke: #2563eb !important; }
+/* Select tool uses the normal arrow cursor on the pane and nodes, as in Figma. The hand tool keeps React Flow's grab cursors. */
+[data-tool="select"] .react-flow__pane,
+[data-tool="select"] .react-flow__node,
+[data-tool="select"] .react-flow__edge,
+[data-tool="select"] .stage-node { cursor: default; }
+[data-tool="select"] .react-flow__pane.dragging { cursor: grabbing; }
+/* Connectors: highlight on hover, thicker when selected. */
+/* The hover feedback is a soft band along the connector, the same width as its click area, rather than a rectangle. */
+.react-flow__edge:hover .react-flow__edge-interaction { stroke: #2563eb; stroke-opacity: 0.18; stroke-linecap: butt; stroke-linejoin: round; }
+.react-flow__edge.selected .react-flow__edge-path { stroke-width: 3px !important; }
+/* Corner resize handles: small white squares with a blue border, like Figma. */
+.react-flow__resize-control.handle.resize-corner { width: 8px; height: 8px; background: #fff; border: 1px solid #2563eb; border-radius: 1px; }
+.react-flow__resize-control.handle.resize-corner.top-left, .react-flow__resize-control.handle.resize-corner.bottom-right { cursor: nwse-resize; }
+.react-flow__resize-control.handle.resize-corner.top-right, .react-flow__resize-control.handle.resize-corner.bottom-left { cursor: nesw-resize; }
+/* A selected connector shows draggable end points, so either end can be moved to another node. */
+.react-flow__edge .react-flow__edgeupdater { fill: transparent; stroke: transparent; }
+.react-flow__edge.selected .react-flow__edgeupdater { fill: #fff; stroke: #2563eb; stroke-width: 1px; vector-effect: non-scaling-stroke; cursor: crosshair; }
+/* While Space is held the whole canvas is a hand, whatever is under the cursor, and it closes while the mouse is down. */
+[data-space="true"] .react-flow, [data-space="true"] .react-flow * { cursor: grab !important; }
+[data-space="true"]:active .react-flow, [data-space="true"]:active .react-flow * { cursor: grabbing !important; }
+/* While Space is held nothing under the cursor can be picked up or selected, so a drag always pans, whatever is there. */
+[data-space="true"] .react-flow__node, [data-space="true"] .react-flow__node *,
+[data-space="true"] .react-flow__edge, [data-space="true"] .react-flow__edge *,
+[data-space="true"] .react-flow__nodesselection, [data-space="true"] .react-flow__nodesselection-rect { pointer-events: none !important; }
+/* The connector a dragged stage would glue to. */
+.react-flow__edge.glue-target .react-flow__edge-path { stroke: #2563eb !important; stroke-width: 5px !important; filter: drop-shadow(0 0 4px rgba(37, 99, 235, 0.7)); }
+/* The group a dragged step would join: the whole group lights up. */
+.step-node.drop-target { outline: 2px dashed #2563eb !important; outline-offset: 0 !important; background: rgba(37, 99, 235, 0.08); }
+/* Stronger feedback for what a dragged item would attach to. */
+.step-node.drop-target { outline: 3px solid #2563eb !important; background: rgba(37, 99, 235, 0.14); }
+.react-flow__edge.glue-target .react-flow__edge-path { stroke-width: 6px !important; filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.9)); }
+/* Side resize strips: invisible bands along each side. The connection point, when shown, sits on top at the middle of its side. */
+.react-flow__resize-control.line.resize-side { background: transparent; border: none; z-index: 1; }
+.react-flow__resize-control.line.resize-side.left, .react-flow__resize-control.line.resize-side.right { width: 10px; }
+.react-flow__resize-control.line.resize-side.top, .react-flow__resize-control.line.resize-side.bottom { height: 10px; }
+.react-flow__resize-control.handle.resize-corner { z-index: 2; }
+/* Text drawn in the SVG uses the page's loaded font, the same one the text is measured with. */
+.step-node svg text { font-family: var(--font-plex), 'IBM Plex Sans', system-ui, sans-serif !important; text-rendering: geometricPrecision; }
+/* While a title is edited in place, the drawn title is hidden and the live text sits exactly over it. */
+.step-node.editing .rm-title { visibility: hidden; }
+/* Resize handles: strips along each side and small squares on the corners. The corners sit above the strips, and a visible connection point above both. */
+.step-node .rz { position: absolute; z-index: 1; }
+.step-node .rz-side.rz-n { top: -5px; left: 0; right: 0; height: 10px; cursor: ns-resize; }
+.step-node .rz-side.rz-s { bottom: -5px; left: 0; right: 0; height: 10px; cursor: ns-resize; }
+.step-node .rz-side.rz-w { left: -5px; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+.step-node .rz-side.rz-e { right: -5px; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+.step-node .rz-corner { z-index: 2; width: 8px; height: 8px; background: #fff; border: 1px solid #2563eb; border-radius: 1px; }
+.step-node .rz-corner.rz-nw { left: -4px; top: -4px; cursor: nwse-resize; }
+.step-node .rz-corner.rz-se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+.step-node .rz-corner.rz-ne { right: -4px; top: -4px; cursor: nesw-resize; }
+.step-node .rz-corner.rz-sw { left: -4px; bottom: -4px; cursor: nesw-resize; }
+/* Only the selected connector's end handles can be grabbed, so overlapping connectors on the same step do not get in the way. */
+.react-flow__edge:not(.selected) .react-flow__edgeupdater { pointer-events: none; }
+/* The two end handles of a stage divider: drag one to change the bar's length. */
+.stage-barwrap { position: relative; flex-shrink: 0; }
+.stage-end { position: absolute; z-index: 2; width: 8px; height: 8px; background: #fff; border: 1px solid #2563eb; border-radius: 1px; }
+.stage-end-n { top: -4px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.stage-end-s { bottom: -4px; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.stage-end-w { left: -4px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.stage-end-e { right: -4px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }

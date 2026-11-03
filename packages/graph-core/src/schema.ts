@@ -1,7 +1,20 @@
 import { z } from 'zod'
 
-/** Node types for the start and end of the route. Their label is optional. */
-export const MARKER_TYPES = ['start', 'end']
+/** Node types that older roadmaps used for the start and end of the route. They are converted into start and end lines on steps when a document is read. */
+export const LEGACY_MARKER_TYPES = ['start', 'end']
+
+/** Node types whose title is optional: a plain group draws no title, so it may be left empty. */
+export const UNTITLED_TYPES = ['group_box']
+
+/** How a stage divider is drawn: a vertical or horizontal bar, with its label on any side. */
+export const StageOrientation = z.enum(['vertical', 'horizontal'])
+export const StageLabelSide = z.enum(['top', 'right', 'bottom', 'left'])
+
+/** Which side of a step a start or end line leaves from, and how long it is. */
+export const LeadLine = z.object({
+  side: z.enum(['top', 'right', 'bottom', 'left']),
+  length: z.number().min(20).max(400),
+})
 
 export const ParamValue = z.union([z.string(), z.number(), z.boolean()])
 
@@ -35,6 +48,12 @@ const Placement = z.object({
   stageId: z.string().optional(),
   parentId: z.string().optional(),
   anytime: z.boolean().default(false),
+  startLine: LeadLine.optional(),
+  endLine: LeadLine.optional(),
+  /** On: a step is as wide as its title needs (no wrapping) and a group hugs the steps inside it. Resizing by hand turns it off. */
+  autoFit: z.boolean().optional(),
+  /** Where a group's title starts, from the group's top left corner. Missing means the default (14, 10). Resizing a group from the left or top keeps the title where it was. */
+  titlePos: z.object({ x: z.number(), y: z.number() }).optional(),
 })
 
 export const DocNode = z.discriminatedUnion('source', [
@@ -55,7 +74,15 @@ export const RoadmapDoc = z.object({
       label: z.string(),
       x: z.number().default(0),
       y: z.number().default(0),
+      /** The length of the bar, whichever way it runs. (x, y) is where it starts: the top for a vertical bar, the left end for a horizontal one. */
       h: z.number().default(70),
+      /** Missing means vertical. */
+      orientation: StageOrientation.optional(),
+      /** Where the label sits. When missing it is below a vertical bar and to the left of a horizontal one. */
+      labelSide: StageLabelSide.optional(),
+      /** When set, the stage is glued to this connector: it sits on the connector `at` of the way along its path (0 to 1) and moves with it. */
+      connectorId: z.string().optional(),
+      at: z.number().min(0).max(1).optional(),
     }),
   ),
   nodes: z.array(DocNode),
@@ -68,11 +95,13 @@ export const RoadmapDoc = z.object({
       targetHandle: z.string().optional(),
       connectorKey: z.string(),
       via: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
+      /** The bend points in `via` were worked out by the editor to go around steps, not placed by hand. The editor works them out again when steps move. Readers just draw them. */
+      viaAuto: z.boolean().optional(),
     }),
   ),
 }).superRefine((doc, ctx) => {
   doc.nodes.forEach((n, i) => {
-    if (n.source === 'inline' && !n.content.title.trim() && !MARKER_TYPES.includes(n.typeKey)) {
+    if (n.source === 'inline' && !n.content.title.trim() && !LEGACY_MARKER_TYPES.includes(n.typeKey) && !UNTITLED_TYPES.includes(n.typeKey)) {
       ctx.addIssue({ code: 'custom', path: ['nodes', i, 'content', 'title'], message: 'Title is required' })
     }
   })
@@ -80,6 +109,7 @@ export const RoadmapDoc = z.object({
 
 export type NodeContentT = z.infer<typeof NodeContent>
 export type RoadmapDocT = z.infer<typeof RoadmapDoc>
+export type LeadLineT = z.infer<typeof LeadLine>
 export type DocNodeT = z.infer<typeof DocNode>
 
 /**

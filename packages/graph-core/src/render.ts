@@ -1,5 +1,8 @@
 import { getSmoothStepPath, Position } from '@xyflow/system'
 import type { CompiledEdge, CompiledGraph, CompiledNode } from './compile'
+import { leadAnchor, leadEnd } from './markers'
+import { pathHits, routeAround } from './route'
+import type { LeadLineT } from './schema'
 
 export type NodeSpec = {
   key: string
@@ -42,17 +45,29 @@ function esc(value: string): string {
  */
 function charWidth(ch: string): number {
   if (ch === ' ') return 0.27
-  if (/[ilj.,;:'|!]/.test(ch)) return 0.28
+  if (/[ilIj.,;:'|!]/.test(ch)) return 0.28
   if (/[ftr()[\]\-/]/.test(ch)) return 0.36
   if (/[mwMW@%]/.test(ch)) return 0.85
-  if (/[A-Z0-9]/.test(ch)) return 0.64
-  return 0.54
+  if (/[A-Z]/.test(ch)) return 0.7
+  if (/[0-9]/.test(ch)) return 0.6
+  return 0.56
+}
+
+let measurer: ((text: string, fontSize: number, weight: number) => number) | null = null
+
+/**
+ * Lets the browser supply real text widths (from the loaded font) in place of the estimate below. Everything that wraps or
+ * fits text then agrees with what the browser draws. Without it, such as when compiling on the server, the estimate is used.
+ */
+export function setTextMeasurer(fn: ((text: string, fontSize: number, weight: number) => number) | null): void {
+  measurer = fn
 }
 
 /**
- * Estimates the pixel width of a line of text.
+ * The pixel width of a line of text: measured by the browser when a measurer is set, estimated otherwise.
  */
 export function measureText(text: string, fontSize: number, weight = 500): number {
+  if (measurer) return measurer(text, fontSize, weight)
   let total = 0
   for (const ch of text) total += charWidth(ch)
   return total * fontSize * (weight >= 600 ? 1.04 : 1)
@@ -149,7 +164,7 @@ const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 /**
  * Returns the midpoint of one side of a node.
  */
-export function sidePoint(node: CompiledNode, side: Side): { x: number; y: number } {
+export function sidePoint(node: Box, side: Side): { x: number; y: number } {
   switch (side) {
     case 'top':
       return { x: node.x + node.w / 2, y: node.y }
@@ -195,6 +210,107 @@ export function edgeSides(
   return [asSide(edge.sourceHandle ?? undefined, facingSide(a, towardA)), asSide(edge.targetHandle ?? undefined, facingSide(b, towardB))]
 }
 
+type Pt = { x: number; y: number }
+
+/**
+ * The corner points of an edge with no saved bend points: straight across, with one or two right-angle bends, the way
+ * the editor and the smooth step path route it.
+ */
+export function defaultPolyline(from: Pt, fromSide: Side, to: Pt, toSide: Side): Pt[] {
+  const hs = fromSide === 'left' || fromSide === 'right'
+  const ht = toSide === 'left' || toSide === 'right'
+  let mid: Pt[]
+  if (hs && ht) {
+    const cx = (from.x + to.x) / 2
+    mid = [{ x: cx, y: from.y }, { x: cx, y: to.y }]
+  } else if (!hs && !ht) {
+    const cy = (from.y + to.y) / 2
+    mid = [{ x: from.x, y: cy }, { x: to.x, y: cy }]
+  } else if (hs) {
+    mid = [{ x: to.x, y: from.y }]
+  } else {
+    mid = [{ x: from.x, y: to.y }]
+  }
+  return [from, ...mid, to].filter((p, i, all) => i === 0 || p.x !== all[i - 1]!.x || p.y !== all[i - 1]!.y)
+}
+
+/**
+ * The corner points of an edge between two nodes, from its bend points when it has them and otherwise from its route.
+ */
+export function connectorPolyline(edge: { sourceHandle?: string | null; targetHandle?: string | null; via?: Pt[] }, a: Box, b: Box): Pt[] {
+  const [ss, ts] = edgeSides(edge, a, b)
+  const from = sidePoint(a, ss)
+  const to = sidePoint(b, ts)
+  if (edge.via?.length) return [from, ...edge.via, to]
+  return defaultPolyline(from, ss, to, ts)
+}
+
+/**
+ * The route a connector takes around the steps in its way, or nothing when its plain path is clear (or no way around exists), in which
+ * case the plain path is used. `others` are the steps between, not counting the two it joins. Only the editor calls this: it saves the
+ * result as the connector's bend points, so readers never need to work a route out.
+ */
+export function routedPolyline(from: Pt, fromSide: Side, to: Pt, toSide: Side, a: Box, b: Box, others: Box[]): Pt[] | null {
+  if (others.length === 0) return null
+  if (!pathHits(defaultPolyline(from, fromSide, to, toSide), others, 8)) return null
+  return routeAround(from, fromSide, to, toSide, a, b, others)
+}
+
+/**
+ * The point `t` (0 to 1) of the way along a polyline, by length.
+ */
+export function pointAlong(pts: Pt[], t: number): Pt {
+  const lens = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i]!.x, p.y - pts[i]!.y))
+  const total = lens.reduce((a, b) => a + b, 0)
+  if (total === 0) return pts[0] ?? { x: 0, y: 0 }
+  let left = Math.min(1, Math.max(0, t)) * total
+  for (let i = 0; i < lens.length; i++) {
+    if (left <= lens[i]! || i === lens.length - 1) {
+      const f = lens[i]! === 0 ? 0 : Math.min(1, left / lens[i]!)
+      return { x: pts[i]!.x + (pts[i + 1]!.x - pts[i]!.x) * f, y: pts[i]!.y + (pts[i + 1]!.y - pts[i]!.y) * f }
+    }
+    left -= lens[i]!
+  }
+  return pts[pts.length - 1]!
+}
+
+/**
+ * The closest point on a polyline to a given point: how far along it is (0 to 1), where it is, and how far away.
+ */
+export function projectOnPolyline(pts: Pt[], p: Pt): { t: number; point: Pt; dist: number } {
+  const lens = pts.slice(1).map((q, i) => Math.hypot(q.x - pts[i]!.x, q.y - pts[i]!.y))
+  const total = lens.reduce((a, b) => a + b, 0) || 1
+  let best = { t: 0, point: pts[0] ?? { x: 0, y: 0 }, dist: Infinity }
+  let before = 0
+  for (let i = 0; i < lens.length; i++) {
+    const a = pts[i]!
+    const b = pts[i + 1]!
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len2 = dx * dx + dy * dy
+    const f = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
+    const point = { x: a.x + dx * f, y: a.y + dy * f }
+    const dist = Math.hypot(p.x - point.x, p.y - point.y)
+    if (dist < best.dist) best = { t: (before + lens[i]! * f) / total, point, dist }
+    before += lens[i]!
+  }
+  return best
+}
+
+/**
+ * Where a stage's start point (x, y) is when its bar is centered on a point of a connector.
+ */
+export function stageAtPoint(stage: { h: number; orientation?: 'vertical' | 'horizontal' }, p: Pt): Pt {
+  return stage.orientation === 'horizontal' ? { x: p.x - stage.h / 2, y: p.y } : { x: p.x, y: p.y - stage.h / 2 }
+}
+
+/**
+ * The center of a stage's bar, the point that sits on the connector it is glued to.
+ */
+export function stageCenter(stage: { x: number; y: number; h: number; orientation?: 'vertical' | 'horizontal' }): Pt {
+  return stage.orientation === 'horizontal' ? { x: stage.x + stage.h / 2, y: stage.y } : { x: stage.x, y: stage.y + stage.h / 2 }
+}
+
 /**
  * Builds the SVG path for an edge. Edges with waypoints use a rounded polyline. Others use the same
  * smooth step routing as the editor canvas, so what editors see is what readers get.
@@ -216,15 +332,6 @@ export function edgePath(edge: CompiledEdge, a: CompiledNode, b: CompiledNode): 
   return path
 }
 
-/**
- * Start and End are drawn by the renderer on every roadmap, so no author has to add them. They are built in
- * rather than registry entries so they also appear on roadmaps saved before they existed.
- */
-export const MARKER_SPECS: Record<'start' | 'end', NodeSpec> = {
-  start: { key: 'start', name: 'Start', shape: 'pill', fill: '#16A34A', border: '#14532D', borderWidth: 2, radius: 999, text: '#FFFFFF', weight: 600, icon: 'play', meaning: 'Start here' },
-  end: { key: 'end', name: 'End', shape: 'pill', fill: '#000000', border: '#000000', borderWidth: 2, radius: 999, text: '#FFFFFF', weight: 600, icon: 'stop', meaning: 'End of the roadmap' },
-}
-
 /** The dashed line that leads into the first step and out of the last one. */
 export const LEAD_CONNECTOR: ConnectorSpec = { key: 'lead', name: 'Lead-in', color: '#2563EB', width: 3, dash: '8 7' }
 
@@ -238,7 +345,7 @@ const ICON_SPACE = 28
 /**
  * Whether a node type has an icon that is actually drawn. Some registry icons have no drawing.
  */
-function hasDrawnIcon(spec: NodeSpec): boolean {
+export function hasDrawnIcon(spec: NodeSpec): boolean {
   return !!spec.icon && iconSvg(spec.icon, 0, 0) !== ''
 }
 
@@ -255,11 +362,60 @@ function isCentered(spec: NodeSpec): boolean {
  */
 export function minNodeHeight(title: string, w: number, spec: NodeSpec | undefined): number {
   if (!spec || spec.shape === 'group' || spec.shape === 'container') return 0
-  if ((spec.key === 'start' || spec.key === 'end') && !title.trim()) return 0
   const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
   const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, spec.weight)
   // Lines are NODE_LINE apart, but only the first and last add glyph height (about 12px) to the block.
   return Math.max(32, Math.ceil((lines.length - 1) * NODE_LINE + 12 + PAD_Y * 2))
+}
+
+/** The colour of the deadline chip. */
+export const DEADLINE_COLOR = '#DC2626'
+
+/** The widest an auto-fitting step grows before its title wraps, and the widest a condition pill grows before its text wraps. */
+export const MAX_FIT_WIDTH = 420
+export const CONDITION_MAX_WIDTH = 260
+
+/** Text is measured with a rough font table, so fitted widths get a little extra room instead of clipping the last letter. */
+export const FIT_SAFETY = 1.06
+
+/**
+ * The width a step needs to show its title on one line, never narrower than `minW` and never wider than the limit.
+ * Beyond the limit the title wraps, and the shape grows taller instead.
+ */
+export function fitNodeWidth(title: string, spec: NodeSpec | undefined, minW: number): number {
+  if (!spec || spec.shape === 'group' || spec.shape === 'container') return minW
+  const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
+  const text = measureText(title, NODE_FONT, spec.weight) * FIT_SAFETY
+  return Math.min(MAX_FIT_WIDTH, Math.max(minW, Math.ceil(text + PAD_X * 2 + iconSpace)))
+}
+
+/** Space above a group's title, and the line height the title is drawn with (the same as any node's text). */
+export const CONTAINER_TITLE_TOP = 10
+export const CONTAINER_TITLE_LINE = NODE_LINE
+
+/**
+ * The narrowest a container can be and still wrap its title: its longest word plus padding.
+ */
+export function containerLabelMinWidth(title: string, weight = 500): number {
+  const longest = Math.max(0, ...title.split(/\s+/).map((w) => measureText(w, NODE_FONT, weight)))
+  return Math.ceil(longest * FIT_SAFETY + PAD_X * 2)
+}
+
+/** The widest a container grows just to show its title on one line. A longer title wraps onto more lines instead. */
+export const CONTAINER_LABEL_MAX_WIDTH = 320
+
+/**
+ * The width a container needs to show its title on one line, up to the limit.
+ */
+export function containerLabelWidth(title: string, weight = 500): number {
+  return Math.min(CONTAINER_LABEL_MAX_WIDTH, Math.ceil(measureText(title, NODE_FONT, weight) * FIT_SAFETY + PAD_X * 2))
+}
+
+/**
+ * How many lines a container's title takes at a given container width, so the space above its steps can make room.
+ */
+export function containerLabelLines(title: string, w: number, weight = 500, titleX = PAD_X): number {
+  return title.trim() ? wrapText(title, w - titleX - PAD_X, NODE_FONT, weight).length : 1
 }
 
 /**
@@ -268,11 +424,14 @@ export function minNodeHeight(title: string, w: number, spec: NodeSpec | undefin
  */
 export function conditionPill(label: string, maxWidth: number): { markup: string; w: number; h: number } {
   const fontSize = 11
-  const lines = wrapText(label, Math.max(maxWidth, 60) - 20, fontSize, 600)
-  const tw = Math.max(...lines.map((l) => measureText(l, fontSize, 600)))
-  const w = Math.ceil(tw + 20)
-  const h = Math.max(20, lines.length * 14 + 6)
-  const rx = Math.min(10, h / 2)
+  // The text is measured with a rough table, so the pill is cut a little roomier than the measurement says to keep the text inside it.
+  const room = 1.1
+  const padX = 14
+  const lines = wrapText(label, (Math.max(maxWidth, 60) - padX * 2) / room, fontSize, 600)
+  const tw = Math.max(...lines.map((l) => measureText(l, fontSize, 600))) * room
+  const w = Math.ceil(tw + padX * 2)
+  const h = Math.max(24, lines.length * 14 + 10)
+  const rx = Math.min(12, h / 2)
   const text = lines
     .map((l, i) => `<text x="${w / 2}" y="${h / 2 - ((lines.length - 1) * 14) / 2 + i * 14 + 4}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="600" fill="#000">${esc(l)}</text>`)
     .join('')
@@ -284,26 +443,57 @@ export function conditionPill(label: string, maxWidth: number): { markup: string
  */
 export function deadlineChip(label: string): { markup: string; w: number; h: number } {
   const fontSize = 11
-  const tw = measureText(label, fontSize, 600)
+  // Measured text gets a little extra room, as in the condition pill, so the date never touches the end of the chip.
+  const tw = measureText(label, fontSize, 600) * 1.1
+  const padX = 12
   const iconW = 8
-  const gap = 4
-  const w = Math.ceil(10 + iconW + gap + tw + 10)
-  const h = 20
+  const gap = 6
+  const w = Math.ceil(padX + iconW + gap + tw + padX)
+  const h = 24
+  // Red with a white ring: it stands out on a black, yellow or white step alike, where a plain black chip disappeared on dark ones.
   return {
-    markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="10" fill="#000"/>${iconSvg('diamond', 10 + iconW / 2, h / 2, '#fff')}<text x="${10 + iconW + gap}" y="${h / 2 + 4}" font-family="${FONT}" font-size="${fontSize}" font-weight="600" fill="#fff">${esc(label)}</text>`,
+    markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="${h / 2}" fill="${DEADLINE_COLOR}" stroke="#fff" stroke-width="2"/>${iconSvg('diamond', padX + iconW / 2, h / 2, '#fff')}<text x="${padX + iconW + gap}" y="${h / 2 + 4}" font-family="${FONT}" font-size="${fontSize}" font-weight="600" fill="#fff">${esc(label)}</text>`,
     w,
     h,
   }
 }
 
 /**
+ * How far a step's drawing reaches beyond its own box on each side: the condition pill and deadline chip above it, and its
+ * start or end line. A group that holds the step has to hold these too.
+ */
+export function nodeExtent(node: { w: number; h: number; conditionText?: string; deadlineLabel?: string; startLine?: LeadLineT; endLine?: LeadLineT }): { top: number; right: number; bottom: number; left: number } {
+  const e = { top: 0, right: 0, bottom: 0, left: 0 }
+  const grow = (side: 'top' | 'right' | 'bottom' | 'left', by: number) => {
+    e[side] = Math.max(e[side], Math.ceil(by))
+  }
+  if (node.conditionText) {
+    const pill = conditionPill(node.conditionText, Math.max(node.w - 8, CONDITION_MAX_WIDTH))
+    grow('top', pill.h - 9)
+    grow('right', 8 + pill.w - node.w)
+  }
+  if (node.deadlineLabel) {
+    const chip = deadlineChip(node.deadlineLabel)
+    grow('top', chip.h / 2 + 1)
+    grow('right', 9)
+    grow('left', chip.w - 8 - node.w)
+  }
+  for (const line of [node.startLine, node.endLine]) {
+    if (!line) continue
+    const end = leadEnd({ x: 0, y: 0, w: node.w, h: node.h }, line)
+    grow('top', -end.y)
+    grow('bottom', end.y - node.h)
+    grow('left', -end.x)
+    grow('right', end.x - node.w)
+  }
+  return e
+}
+
+/**
  * Renders one node as an SVG group, including its label, icon, deadline chip and condition pill.
  */
 export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number }): string {
-  const isMarker = node.typeKey === 'start' || node.typeKey === 'end'
-  // An unlabeled Start or End draws nothing: only its dashed line shows.
-  if (isMarker && !node.title.trim()) return ''
-  const s: NodeSpec = spec ?? (isMarker ? MARKER_SPECS[node.typeKey as 'start' | 'end'] : undefined) ?? {
+  const s: NodeSpec = spec ?? {
     key: node.typeKey, name: node.typeKey, shape: 'rounded_box', fill: '#fff', border: '#999',
     borderWidth: 1, radius: 8, text: '#000', weight: 500, icon: null, meaning: '',
   }
@@ -320,15 +510,16 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
   // The size can be overridden for small previews; the shape and spacing stay the same.
   const fontSize = options?.fontSize ?? NODE_FONT
   const lineHeight = (NODE_LINE * fontSize) / NODE_FONT
-  if (isContainer) {
-    if (node.title) {
-      // The label sits in the container's top padding, so it wraps to the container width instead of running past it.
-      const labelSize = 9
-      wrapText(node.title.toUpperCase(), w - PAD_X * 2, labelSize, 600).forEach((line, i) => {
-        parts.push(`<text x="${x + 14}" y="${y + 22 + i * 11}" font-family="${FONT}" font-size="${labelSize}" font-weight="600" fill="${s.text}">${esc(line)}</text>`)
+  if (isContainer || s.shape === 'group') {
+    // Both kinds of group draw their title the same way. A plain group's title is optional, and with none nothing is drawn.
+    if (node.title.trim()) {
+      // The group's title is drawn like any other node's text: same size, weight and wrapping, left aligned at its own position (by default the top left), inside the group.
+      const tx = node.titlePos?.x ?? PAD_X
+      const ty = node.titlePos?.y ?? CONTAINER_TITLE_TOP
+      wrapText(node.title, w - tx - PAD_X, fontSize, s.weight).forEach((line, i) => {
+        parts.push(`<text class="rm-title" x="${x + tx}" y="${y + ty + (5 * fontSize) / NODE_FONT + lineHeight / 2 + i * lineHeight}" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
       })
     }
-  } else if (s.shape === 'group') {
   } else {
     const lines = wrapText(node.title, w - PAD_X * 2 - iconSpace, fontSize, s.weight)
     const startY = y + h / 2 - ((lines.length - 1) * lineHeight) / 2 + (5 * fontSize) / NODE_FONT
@@ -339,26 +530,63 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
       const left = x + (w - blockW) / 2
       if (iconSpace) parts.push(iconSvg(s.icon, left + 10, y + h / 2, s.text))
       lines.forEach((line, i) => {
-        parts.push(`<text x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
+        parts.push(`<text class="rm-title" x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
       })
     } else {
       if (iconSpace) parts.push(iconSvg(s.icon, x + 24, y + h / 2, s.text))
       lines.forEach((line, i) => {
-        parts.push(`<text x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
+        parts.push(`<text class="rm-title" x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
       })
     }
   }
 
   if (node.deadline) {
     const chip = deadlineChip(node.deadline.label)
-    parts.push(`<g transform="translate(${x + w - chip.w + 8} ${y - 10})">${chip.markup}</g>`)
+    parts.push(`<g transform="translate(${x + w - chip.w + 8} ${y - chip.h / 2})">${chip.markup}</g>`)
   }
   if (node.conditionText) {
-    const pill = conditionPill(node.conditionText, w - 8)
+    const pill = conditionPill(node.conditionText, Math.max(w - 8, CONDITION_MAX_WIDTH))
     parts.push(`<g transform="translate(${x + 8} ${y + 9 - pill.h})">${pill.markup}</g>`)
   }
   parts.push('</g>')
   return parts.join('')
+}
+
+type StageLike = { label: string; x: number; y: number; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: 'top' | 'right' | 'bottom' | 'left' }
+
+const STAGE_BAR = 4
+const STAGE_FONT = 14
+
+/**
+ * Where a stage divider's bar and label are drawn. The bar starts at (x, y) and runs `h` long, down for a vertical
+ * stage and right for a horizontal one. The label goes below a vertical bar and left of a horizontal one unless a side is set.
+ */
+export function stageGeometry(stage: StageLike): {
+  bar: { x: number; y: number; w: number; h: number }
+  label: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }
+  side: 'top' | 'right' | 'bottom' | 'left'
+} {
+  const vertical = (stage.orientation ?? 'vertical') === 'vertical'
+  const side = stage.labelSide ?? (vertical ? 'bottom' : 'left')
+  const bar = vertical ? { x: stage.x - STAGE_BAR / 2, y: stage.y, w: STAGE_BAR, h: stage.h } : { x: stage.x, y: stage.y - STAGE_BAR / 2, w: stage.h, h: STAGE_BAR }
+  const cx = bar.x + bar.w / 2
+  const cy = bar.y + bar.h / 2
+  const label =
+    side === 'bottom' ? { x: cx, y: bar.y + bar.h + 22, anchor: 'middle' as const }
+    : side === 'top' ? { x: cx, y: bar.y - 10, anchor: 'middle' as const }
+    : side === 'right' ? { x: bar.x + bar.w + 12, y: cy + 5, anchor: 'start' as const }
+    : { x: bar.x - 12, y: cy + 5, anchor: 'end' as const }
+  return { bar, label, side }
+}
+
+/**
+ * The right and bottom edge a stage needs, including its label, so the canvas is big enough to show it.
+ */
+export function stageBounds(stage: StageLike): { right: number; bottom: number } {
+  const g = stageGeometry(stage)
+  const textW = measureText(stage.label, STAGE_FONT, 600)
+  const labelRight = g.label.anchor === 'start' ? g.label.x + textW : g.label.anchor === 'middle' ? g.label.x + textW / 2 : g.label.x
+  return { right: Math.max(g.bar.x + g.bar.w, labelRight), bottom: Math.max(g.bar.y + g.bar.h, g.label.y + 8) }
 }
 
 /**
@@ -378,17 +606,30 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
 
   const dividerSpec = registry.connectors['stage_divider']
   for (const stage of graph.stages) {
-    out.push(`<rect x="${stage.x - 2}" y="${stage.y}" width="4" height="${stage.h}" fill="${dividerSpec?.color ?? '#000'}"/>`)
-    out.push(`<text x="${stage.x}" y="${stage.y + stage.h + 22}" text-anchor="middle" font-family="${FONT}" font-size="14" font-weight="600" fill="#000">${esc(stage.label)}</text>`)
+    const g = stageGeometry(stage)
+    out.push(`<rect x="${g.bar.x}" y="${g.bar.y}" width="${g.bar.w}" height="${g.bar.h}" fill="${dividerSpec?.color ?? '#000'}"/>`)
+    out.push(`<text x="${g.label.x}" y="${g.label.y}" text-anchor="${g.label.anchor}" font-family="${FONT}" font-size="14" font-weight="600" fill="#000">${esc(stage.label)}</text>`)
   }
 
   for (const edge of graph.edges) {
     const a = byId.get(edge.source)
     const b = byId.get(edge.target)
-    const style = registry.connectors[edge.connectorKey] ?? (edge.connectorKey === 'lead' ? LEAD_CONNECTOR : undefined)
+    const style = registry.connectors[edge.connectorKey]
     if (!a || !b || !style) continue
     const dash = style.dash ? ` stroke-dasharray="${style.dash}" stroke-linecap="round"` : ''
     out.push(`<path d="${edgePath(edge, a, b)}" fill="none" stroke="${style.color}" stroke-width="${style.width}"${dash}/>`)
+  }
+
+  // Start and end lines: a straight dashed line out of one side of a step.
+  const lead = registry.connectors['lead'] ?? LEAD_CONNECTOR
+  const leadDash = lead.dash ? ` stroke-dasharray="${lead.dash}" stroke-linecap="round"` : ''
+  for (const n of graph.nodes) {
+    for (const line of [n.startLine, n.endLine]) {
+      if (!line) continue
+      const a = leadAnchor(n, line.side)
+      const b = leadEnd(n, line)
+      out.push(`<path d="M${a.x} ${a.y}L${b.x} ${b.y}" fill="none" stroke="${lead.color}" stroke-width="${lead.width}"${leadDash}/>`)
+    }
   }
 
   others.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey])))
