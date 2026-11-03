@@ -10,7 +10,8 @@ export function EditorLoader(props: EditorProps) {
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
   if (!mounted) {
-    return <div style={{ height: '100vh' }} aria-busy="true" />
+    // suppressHydrationWarning: browser extensions that restyle pages (dark mode, translators) change attributes like `style` before React hydrates.
+    return <div style={{ height: '100vh' }} aria-busy="true" suppressHydrationWarning />
   }
   return <Editor {...props} />
 }

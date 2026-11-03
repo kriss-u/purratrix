@@ -2,6 +2,7 @@ import type { CompiledEdge, CompiledGraph, CompiledNode } from './compile'
 import { leadAnchor, leadEnd } from './markers'
 import { axisOfSide, orthogonalize, pathHits, routeAround } from './route'
 import type { LeadLineT } from './schema'
+import type { DeadlineTypeSpecT, DegreeLevelSpecT } from './terms'
 
 export type NodeSpec = {
   key: string
@@ -30,6 +31,10 @@ export type ConnectorSpec = {
 export type Registry = {
   nodes: Record<string, NodeSpec>
   connectors: Record<string, ConnectorSpec>
+  /** The kinds of deadline and when each falls in each season. */
+  deadlineTypes?: Record<string, DeadlineTypeSpecT>
+  /** The degree levels a roadmap can be for. */
+  degreeLevels?: Record<string, DegreeLevelSpecT>
 }
 
 const FONT = "'IBM Plex Sans', system-ui, sans-serif"

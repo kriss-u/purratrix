@@ -1,3 +1,18 @@
+type DeadlineType {
+  inUse: Int!
+  key: String!
+  name: String!
+  rules: JSON!
+  state: String!
+}
+
+type DegreeLevel {
+  inUse: Int!
+  key: String!
+  name: String!
+  state: String!
+}
+
 type DiscardDraftResult {
   doc: JSON!
   rev: Int!
@@ -5,12 +20,15 @@ type DiscardDraftResult {
 
 type Draft {
   degree: String!
+  degreeLevel: String
   doc: JSON!
   isPublished: Boolean!
   issues: JSON!
   program: String!
   rev: Int!
   roadmapId: ID!
+  term: JSON
+  termDates: JSON!
   title: String!
   versionId: ID!
 }
@@ -18,12 +36,28 @@ type Draft {
 scalar JSON
 
 type Mutation {
-  createRoadmap(degree: String!, program: String!, title: String!): RoadmapSummary!
+  archiveDeadlineType(key: String!): DeadlineType
+  archiveDegreeLevel(key: String!): DegreeLevel
+  archiveProgram(id: ID!): Boolean!
+  createRoadmap(degreeLevel: String!, programId: ID!, season: String!, title: String!, year: Int!): RoadmapSummary!
   discardDraft(roadmapId: ID!): DiscardDraftResult!
   publishRoadmap(confirmHeldBack: Boolean, roadmapId: ID!): PublishResult!
+  saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
+  saveDegreeLevel(key: String!, name: String!): DegreeLevel!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
+  saveProgram(id: ID, name: String!): Program!
+  setRoadmapTerm(degreeLevel: String!, roadmapId: ID!, season: String!, year: Int!): TermState!
+  setTermDate(date: String, roadmapId: ID!, type: String!): TermState!
   signIn(email: String!, password: String!): Viewer!
   signOut: Boolean!
+}
+
+type Program {
+  id: ID!
+  inUse: Int!
+  name: String!
+  slug: String!
+  state: String!
 }
 
 type PublishResult {
@@ -44,8 +78,11 @@ type PublishedRoadmap {
 
 type Query {
   adminRoadmaps: [RoadmapSummary!]!
+  deadlineTypes: [DeadlineType!]!
+  degreeLevels: [DegreeLevel!]!
   draft(roadmapId: ID!): Draft!
   health: Boolean!
+  programs: [Program!]!
   registry: [RegistryEntry!]!
   roadmap(slug: String!): PublishedRoadmap
   roadmaps: [RoadmapSummary!]!
@@ -61,16 +98,25 @@ type RegistryEntry {
 
 type RoadmapSummary {
   degree: String!
+  degreeLevel: String
   id: ID!
   isPublished: Boolean!
   program: String!
+  programId: ID!
   slug: String!
+  term: JSON
   title: String!
 }
 
 type SaveDraftResult {
   issues: JSON!
   rev: Int!
+}
+
+type TermState {
+  degreeLevel: String
+  term: JSON
+  termDates: JSON!
 }
 
 type Viewer {

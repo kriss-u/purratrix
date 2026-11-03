@@ -1,11 +1,11 @@
 'use client'
 
 import { Handle, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
-import { hasDrawnIcon, plainWeight, leadAnchor, leadEnd, leadMarker, leadRoom, minNodeHeight, nodeExtent, renderNode, shortDate, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
+import { hasDrawnIcon, plainWeight, leadAnchor, leadEnd, leadMarker, leadRoom, minNodeHeight, nodeExtent, renderNode, resolveDeadline, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { StageData, StepData } from './convert'
 import { useMeasureVersion } from '@/lib/measure'
-import { useRegistry } from './RegistryContext'
+import { useRegistry, useTerm } from './RegistryContext'
 
 /** What the nodes can ask the editor to do: rename a step's title, or a stage's label. */
 type NodeActions = {
@@ -283,10 +283,12 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   }
 
   // The step's box with what hangs off it (condition pill, deadline chip): hover and selection outline all of it, since they are part of the step.
+  const { termDates } = useTerm()
+  const deadline = useMemo(() => resolveDeadline(data.content.deadline, termDates), [data.content.deadline, termDates])
   const ext = useMemo(
-    () => nodeExtent({ w: data.w, h: data.h, conditionText: data.content.conditionText, deadlineLabel: data.content.deadline ? shortDate(data.content.deadline.date) : undefined }),
+    () => nodeExtent({ w: data.w, h: data.h, conditionText: data.content.conditionText, deadlineLabel: deadline?.label }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` is here because the pill's width depends on measured text
-    [data.w, data.h, data.content.conditionText, data.content.deadline, measured],
+    [data.w, data.h, data.content.conditionText, deadline, measured],
   )
   const markup = useMemo(() => {
     const compiled: CompiledNode = {
@@ -300,12 +302,12 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
       why: data.content.why,
       links: data.content.links,
       requirement: data.content.requirement,
-      deadline: data.content.deadline ? { ...data.content.deadline, label: shortDate(data.content.deadline.date) } : undefined,
+      deadline,
       conditionText: data.content.conditionText,
       titlePos: data.titlePos,
     }
     return renderNode(compiled, registry.nodes[data.typeKey])
-  }, [id, data, registry, draft, measured])
+  }, [id, data, registry, draft, measured, deadline])
 
   return (
     <div

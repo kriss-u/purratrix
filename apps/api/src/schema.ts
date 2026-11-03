@@ -1,9 +1,12 @@
-import { lexicographicSortSchema } from 'graphql'
+import { GraphQLError, lexicographicSortSchema } from 'graphql'
 import { SESSION_COOKIE, verifyEditor } from './auth.js'
 import { builder } from './builder.js'
 import { asc, eq, sql } from 'drizzle-orm'
-import { db, registryEntry, roadmap, roadmapPublished } from './db.js'
+import { db, program, registryEntry, roadmap, roadmapPublished } from './db.js'
+import { archiveProgram, listPrograms, roadmapWithProgram, saveProgram } from './programs.js'
 import { createRoadmap, discardDraft, getOrCreateDraft, publishDraft, saveDraft, checkDoc } from './drafts.js'
+import { archiveDeadlineType, archiveDegreeLevel, listDeadlineTypes, listDegreeLevels, saveDeadlineType, saveDegreeLevel, setRoadmapTerm, setTermDate } from './terms.js'
+import { Term } from '@ecm/graph-core'
 import { env } from './env.js'
 
 const ViewerRef = builder.objectRef<{ email: string; role: string }>('Viewer')
@@ -33,8 +36,11 @@ const RoadmapSummaryRef = builder.objectRef<{
   id: string
   slug: string
   title: string
+  programId: string
   program: string
   degree: string
+  degreeLevel: string | null
+  term: unknown
   publishedVersionId: string | null
 }>('RoadmapSummary')
 RoadmapSummaryRef.implement({
@@ -42,9 +48,44 @@ RoadmapSummaryRef.implement({
     id: t.exposeID('id'),
     slug: t.exposeString('slug'),
     title: t.exposeString('title'),
+    programId: t.exposeID('programId'),
     program: t.exposeString('program'),
     degree: t.exposeString('degree'),
+    degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
+    term: t.field({ type: 'JSON', nullable: true, resolve: (r) => r.term }),
     isPublished: t.boolean({ resolve: (r) => r.publishedVersionId !== null }),
+  }),
+})
+
+const DeadlineTypeRef = builder.objectRef<{ key: string; name: string; rules: unknown; state: string; inUse: number }>('DeadlineType')
+DeadlineTypeRef.implement({
+  fields: (t) => ({
+    key: t.exposeString('key'),
+    name: t.exposeString('name'),
+    rules: t.field({ type: 'JSON', resolve: (d) => d.rules }),
+    state: t.exposeString('state'),
+    inUse: t.exposeInt('inUse'),
+  }),
+})
+
+const ProgramRef = builder.objectRef<{ id: string; slug: string; name: string; state: string; inUse: number }>('Program')
+ProgramRef.implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    slug: t.exposeString('slug'),
+    name: t.exposeString('name'),
+    state: t.exposeString('state'),
+    inUse: t.exposeInt('inUse'),
+  }),
+})
+
+const DegreeLevelRef = builder.objectRef<{ key: string; name: string; state: string; inUse: number }>('DegreeLevel')
+DegreeLevelRef.implement({
+  fields: (t) => ({
+    key: t.exposeString('key'),
+    name: t.exposeString('name'),
+    state: t.exposeString('state'),
+    inUse: t.exposeInt('inUse'),
   }),
 })
 
@@ -76,6 +117,9 @@ const DraftRef = builder.objectRef<{
   title: string
   program: string
   degree: string
+  degreeLevel: string | null
+  term: unknown
+  termDates: unknown
   isPublished: boolean
 }>('Draft')
 DraftRef.implement({
@@ -88,7 +132,19 @@ DraftRef.implement({
     title: t.exposeString('title'),
     program: t.exposeString('program'),
     degree: t.exposeString('degree'),
+    degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
+    term: t.field({ type: 'JSON', nullable: true, resolve: (d) => d.term }),
+    termDates: t.field({ type: 'JSON', resolve: (d) => d.termDates }),
     isPublished: t.exposeBoolean('isPublished'),
+  }),
+})
+
+const TermStateRef = builder.objectRef<{ term: unknown; degreeLevel: string | null; termDates: unknown }>('TermState')
+TermStateRef.implement({
+  fields: (t) => ({
+    degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
+    term: t.field({ type: 'JSON', nullable: true, resolve: (s) => s.term }),
+    termDates: t.field({ type: 'JSON', resolve: (s) => s.termDates }),
   }),
 })
 
@@ -130,10 +186,11 @@ builder.queryFields((t) => ({
     args: { roadmapId: t.arg.id({ required: true }) },
     resolve: async (_root, { roadmapId }) => {
       const id = String(roadmapId)
-      const [found] = await db.select().from(roadmap).where(eq(roadmap.id, id)).limit(1)
+      const [found] = await db.select(roadmapWithProgram).from(roadmap).innerJoin(program, eq(program.id, roadmap.programId)).where(eq(roadmap.id, id)).limit(1)
       if (!found) throw new Error('Roadmap not found')
       const draft = await getOrCreateDraft(id)
-      const { issues } = await checkDoc(draft.doc)
+      const termDates = (found.termDates ?? {}) as Record<string, string>
+      const { issues } = await checkDoc(draft.doc, termDates)
       return {
         roadmapId: id,
         versionId: draft.id,
@@ -143,6 +200,9 @@ builder.queryFields((t) => ({
         title: found.title,
         program: found.program,
         degree: found.degree,
+        degreeLevel: found.degreeLevel,
+        term: found.term,
+        termDates,
         isPublished: found.publishedVersionId !== null,
       }
     },
@@ -166,8 +226,9 @@ builder.queryFields((t) => ({
     type: [RoadmapSummaryRef],
     resolve: async () => {
       const rows = await db
-        .select({ roadmap })
+        .select({ roadmap: roadmapWithProgram })
         .from(roadmap)
+        .innerJoin(program, eq(program.id, roadmap.programId))
         .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
         .orderBy(asc(roadmap.title))
       return rows.map((r) => r.roadmap)
@@ -179,18 +240,34 @@ builder.queryFields((t) => ({
     args: { slug: t.arg.string({ required: true }) },
     resolve: async (_root, { slug }) => {
       const [found] = await db
-        .select({ roadmap, graph: roadmapPublished.graph })
+        .select({ roadmap: roadmapWithProgram, graph: roadmapPublished.graph })
         .from(roadmap)
+        .innerJoin(program, eq(program.id, roadmap.programId))
         .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
         .where(eq(roadmap.slug, slug))
         .limit(1)
       return found ? { ...found.roadmap, graph: found.graph } : null
     },
   }),
+  programs: t.field({
+    type: [ProgramRef],
+    authScopes: { editor: true },
+    resolve: () => listPrograms(),
+  }),
+  degreeLevels: t.field({
+    type: [DegreeLevelRef],
+    authScopes: { editor: true },
+    resolve: () => listDegreeLevels(),
+  }),
+  deadlineTypes: t.field({
+    type: [DeadlineTypeRef],
+    authScopes: { editor: true },
+    resolve: () => listDeadlineTypes(),
+  }),
   adminRoadmaps: t.field({
     type: [RoadmapSummaryRef],
     authScopes: { editor: true },
-    resolve: () => db.select().from(roadmap).orderBy(asc(roadmap.title)),
+    resolve: () => db.select(roadmapWithProgram).from(roadmap).innerJoin(program, eq(program.id, roadmap.programId)).orderBy(asc(program.name), asc(roadmap.title)),
   }),
 }))
 
@@ -200,10 +277,85 @@ builder.mutationFields((t) => ({
     authScopes: { editor: true },
     args: {
       title: t.arg.string({ required: true }),
-      program: t.arg.string({ required: true }),
-      degree: t.arg.string({ required: true }),
+      programId: t.arg.id({ required: true }),
+      degreeLevel: t.arg.string({ required: true }),
+      season: t.arg.string({ required: true }),
+      year: t.arg.int({ required: true }),
     },
-    resolve: (_root, args) => createRoadmap(args),
+    resolve: (_root, { season, year, ...rest }) => {
+      const term = Term.safeParse({ season, year })
+      if (!term.success) throw new GraphQLError('Choose a season and a year', { extensions: { code: 'BAD_USER_INPUT' } })
+      return createRoadmap({ title: rest.title, programId: String(rest.programId), degreeLevel: rest.degreeLevel, term: term.data })
+    },
+  }),
+  saveDeadlineType: t.field({
+    type: DeadlineTypeRef,
+    authScopes: { editor: true },
+    args: {
+      key: t.arg.string({ required: true }),
+      name: t.arg.string({ required: true }),
+      level: t.arg.string({ required: true }),
+      rules: t.arg({ type: 'JSON', required: true }),
+    },
+    resolve: (_root, args) => saveDeadlineType(args),
+  }),
+  saveProgram: t.field({
+    type: ProgramRef,
+    authScopes: { editor: true },
+    args: { id: t.arg.id({ required: false }), name: t.arg.string({ required: true }) },
+    resolve: async (_root, { id, name }) => {
+      const savedId = await saveProgram({ id: id ? String(id) : null, name })
+      return (await listPrograms()).find((p) => p.id === savedId)!
+    },
+  }),
+  archiveProgram: t.boolean({
+    authScopes: { editor: true },
+    args: { id: t.arg.id({ required: true }) },
+    resolve: async (_root, { id }) => {
+      await archiveProgram(String(id))
+      return true
+    },
+  }),
+  saveDegreeLevel: t.field({
+    type: DegreeLevelRef,
+    authScopes: { editor: true },
+    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }) },
+    resolve: (_root, args) => saveDegreeLevel(args),
+  }),
+  archiveDegreeLevel: t.field({
+    type: DegreeLevelRef,
+    nullable: true,
+    authScopes: { editor: true },
+    args: { key: t.arg.string({ required: true }) },
+    resolve: (_root, { key }) => archiveDegreeLevel(key),
+  }),
+  archiveDeadlineType: t.field({
+    type: DeadlineTypeRef,
+    nullable: true,
+    authScopes: { editor: true },
+    args: { key: t.arg.string({ required: true }) },
+    resolve: (_root, { key }) => archiveDeadlineType(key),
+  }),
+  setRoadmapTerm: t.field({
+    type: TermStateRef,
+    authScopes: { editor: true },
+    args: {
+      roadmapId: t.arg.id({ required: true }),
+      season: t.arg.string({ required: true }),
+      year: t.arg.int({ required: true }),
+      degreeLevel: t.arg.string({ required: true }),
+    },
+    resolve: (_root, { roadmapId, season, year, degreeLevel }) => setRoadmapTerm(String(roadmapId), { season, year, degreeLevel }),
+  }),
+  setTermDate: t.field({
+    type: TermStateRef,
+    authScopes: { editor: true },
+    args: {
+      roadmapId: t.arg.id({ required: true }),
+      type: t.arg.string({ required: true }),
+      date: t.arg.string({ required: false }),
+    },
+    resolve: (_root, { roadmapId, type, date }) => setTermDate(String(roadmapId), type, date ?? null),
   }),
   saveDraft: t.field({
     type: SaveResultRef,

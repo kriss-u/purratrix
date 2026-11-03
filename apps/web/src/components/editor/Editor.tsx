@@ -20,7 +20,7 @@ import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Badge, Box, Button, Dialog, Flex, Menu, Portal, Separator, Stack, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { compileRoadmap, fitNodeWidth, LEGACY_MARKER_TYPES, leadEnd, leadRoom, migrateMarkers, minNodeHeight, parseRoadmapDoc, suggestLines, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, fitNodeWidth, LEGACY_MARKER_TYPES, leadEnd, leadRoom, migrateMarkers, minNodeHeight, parseRoadmapDoc, suggestLines, RoadmapDoc, termLabel, type CompileIssue, type Registry, type RoadmapDocT, type TermT } from '@ecm/graph-core'
 import NextLink from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { graphql } from '@/gql'
@@ -36,7 +36,8 @@ import { StartEndDialog, type StartEnd } from './StartEndDialog'
 import { Inspector } from './Inspector'
 import { PaletteSwatch } from './PaletteSwatch'
 import { NodeActionsProvider, StageNode, StepNode } from './nodes'
-import { RegistryProvider } from './RegistryContext'
+import { RegistryProvider, TermProvider, type TermState } from './RegistryContext'
+import { TermDialog } from './TermDialog'
 
 const SaveDraftMutation = graphql(`
   mutation SaveDraft($roadmapId: ID!, $doc: JSON!, $baseRev: Int!) {
@@ -83,6 +84,9 @@ export type EditorProps = {
   slug: string
   isPublished: boolean
   registry: Registry
+  term: TermT | null
+  degreeLevel: string | null
+  termDates: Record<string, string>
 }
 
 type Snapshot = { nodes: FlowNode[]; edges: FlowEdge[] }
@@ -357,11 +361,14 @@ function EditorInner(props: EditorProps) {
   latestJson.current = docJson
   const valid = useMemo(() => RoadmapDoc.safeParse(doc).success, [doc])
 
+  const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates })
+  const [termOpen, setTermOpen] = useState(false)
+
   const local = useMemo(() => {
     if (!valid) return { issues: [{ kind: 'invalid', message: 'Some fields are empty or invalid' }] as CompileIssue[], held: new Set<string>(), off: new Set<string>() }
-    const result = compileRoadmap(doc, new Set(Object.keys(registry.nodes)))
+    const result = compileRoadmap(doc, new Set(Object.keys(registry.nodes)), termState.termDates)
     return { issues: result.issues, held: new Set(result.graph.heldBack), off: new Set(result.graph.offRoute) }
-  }, [doc, valid, registry])
+  }, [doc, valid, registry, termState.termDates])
 
   // Edges as drawn: the connector a dragged stage would glue to is highlighted and shows the spot.
   const displayEdges = useMemo(
@@ -753,12 +760,22 @@ function EditorInner(props: EditorProps) {
     if (!armed) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // Marked as handled, in case the browser honours that and stays in full screen.
+        e.preventDefault()
         setArmed(null)
         setGhost(null)
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // In full screen the browser keeps Escape for leaving full screen, so the page never hears it. Where the browser has the Keyboard Lock API
+    // (Chromium), ask for Escape while an item is armed; the browser then leaves full screen only when Escape is held down. Elsewhere this does
+    // nothing, and right-clicking the canvas puts the item down instead.
+    const keyboard = (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void } }).keyboard
+    void keyboard?.lock?.(['Escape'])?.catch(() => {})
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      keyboard?.unlock?.()
+    }
   }, [armed])
 
   const onDragOver = useCallback((e: DragEvent) => {
@@ -1290,6 +1307,7 @@ function EditorInner(props: EditorProps) {
 
   return (
     <RegistryProvider value={registry}>
+      <TermProvider value={termState}>
       <NodeActionsProvider value={nodeActions}>
       <Flex direction="column" h="100vh" bg="bg">
         <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
@@ -1325,11 +1343,19 @@ function EditorInner(props: EditorProps) {
         <Flex flex="1" minH="0">
           <Flex direction="column" w="260px" borderRightWidth="1px" borderColor="border.muted" flexShrink={0}>
             <Box px="5" pt="5" pb="4" borderBottomWidth="1px" borderColor="border.muted">
-              <Text fontSize="lg" fontWeight="semibold" lineHeight="1.3">{props.program}, {props.degree}</Text>
-              <Badge mt="2" variant="outline" colorPalette="gray">{published ? 'Editing draft' : 'Draft'}</Badge>
+              <Text fontSize="lg" fontWeight="semibold" lineHeight="1.3">{props.program}, {(termState.degreeLevel && registry.degreeLevels?.[termState.degreeLevel]?.name) || props.degree}</Text>
+              <Flex mt="2" gap="2" align="center" wrap="wrap">
+                <Badge variant="outline" colorPalette="gray">{published ? 'Editing draft' : 'Draft'}</Badge>
+                <Button size="2xs" variant="outline" onClick={() => setTermOpen(true)} title="The term and the dates of its deadlines">
+                  {termState.term ? termLabel(termState.term) : 'Set term'}
+                </Button>
+              </Flex>
             </Box>
             <Stack gap="1" p="3" overflowY="auto" flex="1">
               <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mb="1">ADD TO MAP</Text>
+              {armed && (
+                <Text fontSize="xs" color="fg.muted" mb="1">Click the map to place it. To cancel, right-click the map or click the item again (Esc also works, but leaves full screen).</Text>
+              )}
               <PaletteItem dragKey={STAGE_KEY} label="Stage divider" armed={armed === STAGE_KEY} onClick={() => setArmed((a) => (a === STAGE_KEY ? null : STAGE_KEY))} onDragStart={() => setArmed(null)}>
                 <Flex align="center" gap="3">
                   <Flex w="48px" justify="center" flexShrink={0}><Box w="3px" h="20px" bg="black" /></Flex>
@@ -1372,6 +1398,13 @@ function EditorInner(props: EditorProps) {
               if (r) setGhost({ x: e.clientX - r.left, y: e.clientY - r.top })
             }}
             onMouseLeave={() => setGhost(null)}
+            onContextMenu={(e) => {
+              if (!armed) return
+              // Right-click puts the item down, like Escape does.
+              e.preventDefault()
+              setArmed(null)
+              setGhost(null)
+            }}
             css={armed || pick ? { '& .react-flow__pane, & .react-flow__node, & .react-flow__edge': { cursor: 'crosshair !important' } } : undefined}
           >
             <ReactFlow
@@ -1676,7 +1709,9 @@ function EditorInner(props: EditorProps) {
           </Dialog.Positioner>
         </Portal>
       </Dialog.Root>
+      <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={published} />
       </NodeActionsProvider>
+      </TermProvider>
     </RegistryProvider>
   )
 }

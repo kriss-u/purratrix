@@ -1,3 +1,4 @@
+import type { TermT } from '@ecm/graph-core'
 import { notFound, redirect } from 'next/navigation'
 import { EditorLoader } from '@/components/editor/EditorLoader'
 import { graphql } from '@/gql'
@@ -17,6 +18,9 @@ const EditorQuery = graphql(`
       title
       program
       degree
+      degreeLevel
+      term
+      termDates
       isPublished
     }
     adminRoadmaps {
@@ -55,6 +59,9 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
       degree={data.draft.degree}
       slug={roadmap.slug}
       isPublished={data.draft.isPublished}
+      degreeLevel={data.draft.degreeLevel ?? null}
+      term={(data.draft.term as TermT | null) ?? null}
+      termDates={(data.draft.termDates as Record<string, string>) ?? {}}
       registry={buildRegistry(data.registry)}
     />
   )

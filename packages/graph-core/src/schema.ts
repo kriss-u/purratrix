@@ -33,7 +33,8 @@ export const NodeContent = z.object({
   checkedOn: z.iso.date().optional(),
   requirement: z.enum(['required', 'some']).default('required'),
   appliesTo: z.string().max(200).optional(),
-  deadline: z.object({ date: z.iso.date(), type: z.string() }).optional(),
+  /** A kind of deadline (priority, regular, ...). It follows the roadmap's term unless `date` is set, which overrides it for this step. */
+  deadline: z.object({ type: z.string(), date: z.iso.date().optional() }).optional(),
   conditionText: z.string().max(80).optional(),
   rule: z.null().default(null),
 })

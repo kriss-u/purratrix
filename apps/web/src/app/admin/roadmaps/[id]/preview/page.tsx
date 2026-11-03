@@ -20,6 +20,7 @@ const PreviewQuery = graphql(`
       title
       program
       degree
+      termDates
       isPublished
     }
     registry {
@@ -57,7 +58,7 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
     )
   }
   const registry = buildRegistry(data.registry)
-  const { graph, issues } = compileRoadmap(draft.doc, new Set(Object.keys(registry.nodes)))
+  const { graph, issues } = compileRoadmap(draft.doc, new Set(Object.keys(registry.nodes)), (draft.termDates as Record<string, string>) ?? {})
   const editorHref = `/admin/roadmaps/${id}`
 
   const bar = (

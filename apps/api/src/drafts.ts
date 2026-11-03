@@ -1,7 +1,9 @@
-import { compileRoadmap, parseRoadmapDoc, RoadmapDoc, type CompileIssue, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, defaultTermDates, parseRoadmapDoc, RoadmapDoc, type CompileIssue, type RoadmapDocT, type TermT } from '@ecm/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db, registryEntry, roadmap, roadmapPublished, roadmapVersion } from './db.js'
+import { activeProgram, slugify } from './programs.js'
+import { activeDegreeLevel, loadDeadlineTypes, roadmapTermDates } from './terms.js'
 
 const BLOCKING_KINDS = new Set(['unknown_type', 'block_unsupported'])
 
@@ -31,19 +33,9 @@ export function emptyDoc(): RoadmapDocT {
 }
 
 /**
- * Turns a program and degree into a URL slug.
- */
-export function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-}
-
-/**
  * Lists the node type keys that are currently active in the registry.
  */
-async function activeNodeTypes(): Promise<Set<string>> {
+export async function activeNodeTypes(): Promise<Set<string>> {
   const rows = await db
     .select({ key: registryEntry.key })
     .from(registryEntry)
@@ -78,8 +70,8 @@ export async function getOrCreateDraft(roadmapId: string) {
 /**
  * Compiles a document against the active registry and returns the problems an editor should see.
  */
-export async function checkDoc(doc: unknown): Promise<{ issues: CompileIssue[]; heldBack: string[] }> {
-  const { graph, issues } = compileRoadmap(doc, await activeNodeTypes())
+export async function checkDoc(doc: unknown, termDates: Record<string, string>): Promise<{ issues: CompileIssue[]; heldBack: string[] }> {
+  const { graph, issues } = compileRoadmap(doc, await activeNodeTypes(), termDates)
   return { issues, heldBack: graph.heldBack }
 }
 
@@ -103,7 +95,7 @@ export async function saveDraft(roadmapId: string, input: unknown, baseRev: numb
   if (updated.length === 0) {
     throw new GraphQLError('The draft changed since you loaded it', { extensions: { code: 'CONFLICT' } })
   }
-  const { issues } = await checkDoc(doc)
+  const { issues } = await checkDoc(doc, await roadmapTermDates(roadmapId))
   return { rev: baseRev + 1, issues }
 }
 
@@ -135,7 +127,7 @@ export async function discardDraft(roadmapId: string) {
  */
 export async function publishDraft(roadmapId: string, confirmHeldBack: boolean) {
   const draft = await getOrCreateDraft(roadmapId)
-  const { graph, issues } = compileRoadmap(draft.doc, await activeNodeTypes())
+  const { graph, issues } = compileRoadmap(draft.doc, await activeNodeTypes(), await roadmapTermDates(roadmapId))
   const blocking = issues.filter((i) => BLOCKING_KINDS.has(i.kind))
   if (blocking.length) return { ok: false, needsConfirm: false, issues, heldBack: graph.heldBack }
   if (graph.heldBack.length && !confirmHeldBack) {
@@ -160,13 +152,16 @@ export async function publishDraft(roadmapId: string, confirmHeldBack: boolean) 
 }
 
 /**
- * Creates a roadmap with a unique slug and an empty draft.
+ * Creates a roadmap for a program, degree level and term, with a unique slug, the default deadline dates for them and an empty draft.
  */
-export async function createRoadmap(input: { title: string; program: string; degree: string }) {
-  const base = slugify(`${input.program} ${input.degree}`) || 'roadmap'
+export async function createRoadmap(input: { title: string; programId: string; degreeLevel: string; term: TermT }) {
+  const level = await activeDegreeLevel(input.degreeLevel)
+  const chosen = await activeProgram(input.programId)
+  const base = slugify(`${chosen.name} ${level.name}`) || 'roadmap'
   let slug = base
   for (let i = 2; (await db.select({ id: roadmap.id }).from(roadmap).where(eq(roadmap.slug, slug)).limit(1)).length; i++) slug = `${base}-${i}`
-  const [created] = await db.insert(roadmap).values({ ...input, slug }).returning()
+  const termDates = defaultTermDates(input.term, level.key, await loadDeadlineTypes())
+  const [created] = await db.insert(roadmap).values({ ...input, degree: level.name, slug, termDates }).returning()
   await getOrCreateDraft(created!.id)
-  return created!
+  return { ...created!, program: chosen.name }
 }

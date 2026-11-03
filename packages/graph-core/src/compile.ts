@@ -2,6 +2,7 @@ import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers'
 import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render'
 import { HOLDER_TYPES } from './route'
 import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema'
+import { resolveDeadline, type ResolvedDeadline } from './terms'
 
 export type CompiledNode = {
   id: string
@@ -17,7 +18,7 @@ export type CompiledNode = {
   requirement: 'required' | 'some'
   appliesTo?: string
   checkedOn?: string
-  deadline?: { date: string; type: string; label: string }
+  deadline?: ResolvedDeadline
   conditionText?: string
   startLine?: LeadLineT
   endLine?: LeadLineT
@@ -55,20 +56,12 @@ export type CompileIssue = { kind: string; nodeId?: string; message: string }
 export type CompileResult = { graph: CompiledGraph; issues: CompileIssue[] }
 
 /**
- * Formats an ISO date such as 2026-12-01 as a short label such as Dec 1.
- */
-export function shortDate(iso: string): string {
-  const [, month, day] = iso.split('-').map(Number)
-  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  return `${names[(month ?? 1) - 1]} ${day}`
-}
-
-/**
  * Compiles a roadmap document into the flat graph served to readers: inline nodes are resolved,
  * disconnected nodes are held back, and the reading order is computed along route edges.
  * Block references are reported as issues until block expansion exists.
+ * A step's deadline takes its own date if it has one, otherwise the roadmap term's date for that kind of deadline (`termDates`).
  */
-export function compileRoadmap(input: unknown, knownTypes?: Set<string>): CompileResult {
+export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>): CompileResult {
   const doc: RoadmapDocT = migrateMarkers(parseRoadmapDoc(input))
   const issues: CompileIssue[] = []
   const nodes: CompiledNode[] = []
@@ -82,6 +75,10 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
       issues.push({ kind: 'unknown_type', nodeId: n.id, message: `Unknown node type ${n.typeKey}` })
     }
     const c = n.content
+    const deadline = resolveDeadline(c.deadline, termDates)
+    if (c.deadline && !deadline) {
+      issues.push({ kind: 'deadline_unresolved', nodeId: n.id, message: `No date for the ${c.deadline.type} deadline. Set the roadmap's term, or pick a date on the step.` })
+    }
     nodes.push({
       id: n.id,
       typeKey: n.typeKey,
@@ -96,7 +93,7 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
       requirement: c.requirement,
       appliesTo: c.appliesTo,
       checkedOn: c.checkedOn,
-      deadline: c.deadline ? { ...c.deadline, label: shortDate(c.deadline.date) } : undefined,
+      deadline,
       conditionText: c.conditionText,
       startLine: n.startLine,
       endLine: n.endLine,

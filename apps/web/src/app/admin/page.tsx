@@ -1,7 +1,8 @@
-import { Box, Button, Container, Flex, Heading, Table, Text } from '@chakra-ui/react'
+import { Box, Button, Flex, Heading, Table, Text } from '@chakra-ui/react'
+import { termLabel, type TermT } from '@ecm/graph-core'
 import NextLink from 'next/link'
 import { redirect } from 'next/navigation'
-import { AdminHeader } from '@/components/AdminHeader'
+import { AdminShell } from '@/components/AdminShell'
 import { NewRoadmapDialog } from '@/components/NewRoadmapDialog'
 import { graphql } from '@/gql'
 import { serverQuery } from '@/lib/server-api'
@@ -11,12 +12,23 @@ const AdminQuery = graphql(`
     viewer {
       email
     }
+    degreeLevels {
+      key
+      name
+      state
+    }
+    programs {
+      id
+      name
+      state
+    }
     adminRoadmaps {
       id
       slug
       title
       program
       degree
+      term
       isPublished
     }
   }
@@ -32,14 +44,12 @@ export default async function AdminPage() {
   if (!data?.viewer) redirect('/admin/login')
 
   return (
-    <>
-      <AdminHeader email={data.viewer.email} />
-      <Container maxW="1280px" px="0" pt="10">
+    <AdminShell email={data.viewer.email} current="Roadmaps">
         <Flex justify="space-between" align="center" mb="6">
           <Heading as="h1" fontSize="3xl" fontWeight="bold">Roadmaps</Heading>
           <Flex gap="3">
             <Button variant="outline" disabled>Import from template</Button>
-            <NewRoadmapDialog />
+            <NewRoadmapDialog levels={data.degreeLevels.filter((l) => l.state === 'active')} programs={data.programs.filter((p) => p.state === 'active')} />
           </Flex>
         </Flex>
         <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflow="hidden">
@@ -47,6 +57,7 @@ export default async function AdminPage() {
             <Table.Header>
               <Table.Row>
                 <Table.ColumnHeader pl="6" fontWeight="medium" color="gray.700">Roadmap</Table.ColumnHeader>
+                <Table.ColumnHeader fontWeight="medium" color="gray.700">Term</Table.ColumnHeader>
                 <Table.ColumnHeader fontWeight="medium" color="gray.700">Status</Table.ColumnHeader>
                 <Table.ColumnHeader fontWeight="medium" color="gray.700">Health</Table.ColumnHeader>
                 <Table.ColumnHeader />
@@ -56,6 +67,7 @@ export default async function AdminPage() {
               {data.adminRoadmaps.map((r) => (
                 <Table.Row key={r.id}>
                   <Table.Cell pl="6" fontWeight="semibold">{r.program}, {r.degree}</Table.Cell>
+                  <Table.Cell fontSize="sm" color="gray.700">{r.term ? termLabel(r.term as TermT) : 'Not set'}</Table.Cell>
                   <Table.Cell>
                     <Text as="span" bg={r.isPublished ? 'black' : 'transparent'} color={r.isPublished ? 'white' : 'black'} borderWidth="1px" borderColor="black" borderRadius="sm" px="2" py="0.5" fontSize="sm">
                       {r.isPublished ? 'Published' : 'Draft'}
@@ -79,7 +91,6 @@ export default async function AdminPage() {
             </Table.Body>
           </Table.Root>
         </Box>
-      </Container>
-    </>
+    </AdminShell>
   )
 }

@@ -345,8 +345,7 @@
         "links": [],
         "requirement": "required",
         "deadline": {
-          "date": "2027-02-01",
-          "type": "priority"
+          "type": "regular"
         },
         "rule": null
       }
@@ -565,7 +564,6 @@
         "links": [],
         "requirement": "required",
         "deadline": {
-          "date": "2026-12-01",
           "type": "priority"
         },
         "rule": null

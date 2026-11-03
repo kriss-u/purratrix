@@ -11,13 +11,32 @@ export const registryEntry = pgTable(
   (t) => [primaryKey({ columns: [t.kind, t.key] })],
 )
 
+/**
+ * A program (Computer Science, Biology, ...). Roadmaps point at one, so a name is typed once and spelled the same everywhere.
+ */
+export const program = pgTable('program', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: text('slug').notNull().unique('program_slug_key'),
+  name: text('name').notNull().unique('program_name_key'),
+  state: text('state').notNull().default('active'),
+  createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+})
+
 export const roadmap = pgTable('roadmap', {
   id: uuid('id').primaryKey().defaultRandom(),
   slug: text('slug').notNull().unique('roadmap_slug_key'),
   title: text('title').notNull(),
-  program: text('program').notNull(),
+  programId: uuid('program_id')
+    .notNull()
+    .references(() => program.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
   degree: text('degree').notNull(),
   context: jsonb('context').notNull().default({}),
+  /** The degree level (a registry key such as masters). It decides which default deadline rules the roadmap's term uses. */
+  degreeLevel: text('degree_level'),
+  /** The term the roadmap is for, such as { season: 'fall', year: 2027 }. Empty until one is chosen. */
+  term: jsonb('term'),
+  /** The date of each kind of deadline for the term, by deadline type. They start as the defaults for the term and can be edited. */
+  termDates: jsonb('term_dates').notNull().default({}),
   publishedVersionId: uuid('published_version_id'),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })

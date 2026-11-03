@@ -294,6 +294,15 @@ export function groupFor(nodes: FlowNode[], box: Box, exclude: Set<string>): Flo
 const LABEL_LINE = CONTAINER_TITLE_LINE
 
 /**
+ * The text of a step's deadline chip, for working out how much room the step takes. A step that follows the roadmap's term has no date of its own,
+ * and the layout does not know the term's dates, so it counts the chip as wide as a typical date (the widest are only a few pixels wider than the narrowest).
+ */
+function deadlineLabelOf(deadline: { date?: string } | undefined): string | undefined {
+  if (!deadline) return undefined
+  return deadline.date ? shortDate(deadline.date) : 'Sep 30'
+}
+
+/**
  * The area inside a group that its steps need, in the group's own coordinates (its top left corner is 0, 0). It covers every
  * step with what hangs off it (condition pill, deadline chip, start or end line), plus padding on each side and, in a labeled
  * group, a band at the top for the label. Returns nothing for a group with no steps.
@@ -305,7 +314,7 @@ export function groupNeeds(group: FlowNode, nodes: FlowNode[], registry: Registr
   const labeled = hasTitle(g, registry)
   const boxes = kids.map((k) => {
     const d = k.data as StepData
-    const e = nodeExtent({ w: d.w, h: d.h, conditionText: d.content.conditionText, deadlineLabel: d.content.deadline ? shortDate(d.content.deadline.date) : undefined, startLine: d.startLine, endLine: d.endLine })
+    const e = nodeExtent({ w: d.w, h: d.h, conditionText: d.content.conditionText, deadlineLabel: deadlineLabelOf(d.content.deadline), startLine: d.startLine, endLine: d.endLine })
     return { l: k.position.x - e.left, t: k.position.y - e.top, r: k.position.x + d.w + e.right, b: k.position.y + d.h + e.bottom }
   })
   // The title is part of what the group holds: it keeps its own inset from the left and top, wherever it has been left.
@@ -399,7 +408,7 @@ export function fitGroups(nodes: FlowNode[], registry: Registry): FlowNode[] {
  */
 export function reach(n: FlowNode): { top: number; right: number; bottom: number; left: number } {
   const d = n.data as StepData
-  return nodeExtent({ w: d.w, h: d.h, conditionText: d.content.conditionText, deadlineLabel: d.content.deadline ? shortDate(d.content.deadline.date) : undefined })
+  return nodeExtent({ w: d.w, h: d.h, conditionText: d.content.conditionText, deadlineLabel: deadlineLabelOf(d.content.deadline) })
 }
 
 /** A step's box together with its condition pill and deadline chip, in canvas coordinates. */

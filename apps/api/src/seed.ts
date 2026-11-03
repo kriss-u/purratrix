@@ -1,4 +1,7 @@
-import { db, registryEntry } from './db.js'
+import { and, isNull, sql } from 'drizzle-orm'
+import { db, registryEntry, roadmap } from './db.js'
+import { DEADLINE_TYPES } from './deadline-types.js'
+import { DEGREE_LEVELS } from './degree-levels.js'
 import { seedSampleRoadmap } from './seed-roadmap.js'
 
 const NODE_TYPES = [
@@ -37,15 +40,31 @@ async function seedRegistry(): Promise<void> {
     ...NODE_TYPES.map((spec) => ({ kind: 'node', key: spec.key, spec })),
     ...CONNECTORS.map((spec) => ({ kind: 'connector', key: spec.key, spec })),
     ...STATUSES.map((spec) => ({ kind: 'status', key: spec.key, spec })),
+    ...DEGREE_LEVELS.map((spec) => ({ kind: 'degree_level', key: spec.key, spec })),
+    ...DEADLINE_TYPES.map((spec) => ({ kind: 'deadline_type', key: spec.key, spec })),
   ]
   for (const row of rows) {
+    // Deadline rules and degree levels are edited in the admin, so seeding only adds the ones that are missing and never overwrites an edit.
+    const insert = db.insert(registryEntry).values(row)
+    if (row.kind === 'deadline_type' || row.kind === 'degree_level') await insert.onConflictDoNothing()
+    else await insert.onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec: row.spec } })
+  }
+}
+
+/**
+ * Gives roadmaps that have no degree level the one whose name matches their degree text (ignoring case), so older roadmaps pick up default deadlines.
+ * Roadmaps whose text matches no level are left alone; an editor sets their level in the editor's Term dialog.
+ */
+async function backfillDegreeLevels(): Promise<void> {
+  for (const level of DEGREE_LEVELS) {
     await db
-      .insert(registryEntry)
-      .values(row)
-      .onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec: row.spec } })
+      .update(roadmap)
+      .set({ degreeLevel: level.key })
+      .where(and(isNull(roadmap.degreeLevel), sql`lower(${roadmap.degree}) = lower(${level.name})`))
   }
 }
 
 await seedRegistry()
+await backfillDegreeLevels()
 await seedSampleRoadmap()
 await db.$client.end()

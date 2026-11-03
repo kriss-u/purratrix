@@ -191,7 +191,7 @@ export function MarkdownEditor({ label, hint, value, onChange }: { label: string
             fontSize="sm"
             color="gray.800"
             lineHeight="1.6"
-            css={{ ...markdownCss, '& .tiptap': { outline: 'none', minHeight: '9rem' }, '& .tiptap > *:first-child': { marginTop: 0 }, '& .tiptap > *:last-child': { marginBottom: 0 } }}
+            css={{ ...markdownCss, '& .tiptap': { outline: 'none', minHeight: '9rem' }, '& .tiptap > *:first-of-type': { marginTop: 0 }, '& .tiptap > *:last-child': { marginBottom: 0 } }}
           >
             <EditorContent editor={editor} />
           </Box>

@@ -1,7 +1,8 @@
-import { compileRoadmap, parseRoadmapDoc, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, defaultTermDates, parseRoadmapDoc, type RoadmapDocT, type TermT } from '@ecm/graph-core'
 import { readFileSync } from 'node:fs'
 import { eq, sql } from 'drizzle-orm'
-import { db, roadmap as roadmapTable, roadmapPublished, roadmapVersion } from './db.js'
+import { db, program, roadmap as roadmapTable, roadmapPublished, roadmapVersion } from './db.js'
+import { DEADLINE_TYPES } from './deadline-types.js'
 
 /**
  * Loads the sample Computer Science Bachelor's roadmap. It lives in `sample-roadmap.json`, laid out the way the editor's own auto-arrange and routing
@@ -18,18 +19,27 @@ export function buildDoc(): RoadmapDocT {
  */
 export async function seedSampleRoadmap(): Promise<void> {
   const doc = buildDoc()
-  const { graph, issues } = compileRoadmap(doc)
+  const term: TermT = { season: 'fall', year: 2027 }
+  const degreeLevel = 'bachelors_freshman'
+  const termDates = defaultTermDates(term, degreeLevel, DEADLINE_TYPES)
+  const { graph, issues } = compileRoadmap(doc, undefined, termDates)
   if (issues.length) throw new Error(`Sample roadmap has issues: ${JSON.stringify(issues)}`)
+
+  await db.insert(program).values({ slug: 'computer-science', name: 'Computer Science' }).onConflictDoNothing()
+  const [cs] = await db.select({ id: program.id }).from(program).where(eq(program.name, 'Computer Science')).limit(1)
 
   const [roadmap] = await db
     .insert(roadmapTable)
     .values({
       slug: 'computer-science-bachelors',
       title: 'Computer Science roadmap',
-      program: 'Computer Science',
+      programId: cs!.id,
       degree: "Bachelor's (freshman)",
+      degreeLevel,
+      term,
+      termDates,
     })
-    .onConflictDoUpdate({ target: roadmapTable.slug, set: { title: 'Computer Science roadmap' } })
+    .onConflictDoUpdate({ target: roadmapTable.slug, set: { title: 'Computer Science roadmap', degreeLevel, term, termDates } })
     .returning()
   await db.delete(roadmapVersion).where(eq(roadmapVersion.roadmapId, roadmap!.id))
   const [version] = await db

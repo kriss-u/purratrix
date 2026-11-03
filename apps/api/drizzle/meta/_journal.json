@@ -8,6 +8,34 @@
       "when": 1793656764807,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793747830174,
+      "tag": "0001_roadmap_term",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793748543251,
+      "tag": "0002_degree_levels",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793749115389,
+      "tag": "0003_programs",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793749124068,
+      "tag": "0004_program_required",
+      "breakpoints": true
     }
   ]
 }
