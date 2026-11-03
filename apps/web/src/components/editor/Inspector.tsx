@@ -1,8 +1,9 @@
 'use client'
 
 import { Badge, Box, Button, Checkbox, Field, Flex, Heading, IconButton, Input, Menu, NativeSelect, Portal, RadioGroup, Separator, Stack, Text, Textarea } from '@chakra-ui/react'
-import { renderNode, type CompileIssue, type CompiledNode, type ConnectorSpec, type Registry } from '@ecm/graph-core'
-import { useState } from 'react'
+import type { CompileIssue, ConnectorSpec, Registry } from '@ecm/graph-core'
+import { SidePicker, type Side } from './SidePicker'
+import { DeleteButton, GlueFields, LabelSidePicker, OrientationPicker, type GlueLead, type GlueStep } from './StageControls'
 import { CONTAINER_TYPES, OVERLAY_TYPES, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 type Props = {
@@ -217,78 +218,6 @@ function ConnectorStyleSelect({ value, onChange, connectors }: { value: string; 
   )
 }
 
-type Side = 'top' | 'right' | 'bottom' | 'left'
-const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
-
-/**
- * An isolated view of one step, drawn the way the editor draws it, with a dot on each side. Clicking a dot chooses
- * where the connector leaves or arrives, and a short stub in the connector's own style shows the choice.
- */
-function SidePicker({ label, node, registry, side, connector, arrow, onChange }: {
-  label: string
-  node: FlowNode
-  registry: Registry
-  side: Side
-  connector?: ConnectorSpec
-  arrow?: boolean
-  onChange: (side: Side) => void
-}) {
-  const [hover, setHover] = useState<Side | null>(null)
-  if (node.data.kind !== 'step') return null
-  const d = node.data
-  const PAD = 30
-  const MAX_W = 240
-  const MAX_H = 84
-  const scale = Math.min(1, MAX_W / d.w, MAX_H / d.h)
-  const w = d.w * scale
-  const h = d.h * scale
-  const compiled: CompiledNode = {
-    id: node.id, typeKey: d.typeKey, x: 0, y: 0, w: d.w, h: d.h,
-    title: d.content.title, why: d.content.why, links: d.content.links, requirement: d.content.requirement,
-    conditionText: undefined, titlePos: d.titlePos,
-  }
-  const markup = renderNode(compiled, registry.nodes[d.typeKey]).replace(' tabindex="0"', '').replace('role="button"', 'role="img"')
-  const pt: Record<Side, [number, number]> = {
-    top: [PAD + w / 2, PAD], right: [PAD + w, PAD + h / 2], bottom: [PAD + w / 2, PAD + h], left: [PAD, PAD + h / 2],
-  }
-  const out: Record<Side, [number, number]> = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] }
-  const [sx, sy] = pt[side]
-  const [ox, oy] = out[side]
-  const STUB = 22
-  const stubEnd: [number, number] = arrow ? [sx + ox * 3, sy + oy * 3] : [sx + ox * STUB, sy + oy * STUB]
-  const stubStart: [number, number] = arrow ? [sx + ox * STUB, sy + oy * STUB] : [sx, sy]
-  const color = connector?.color ?? '#2563EB'
-  return (
-    <Stack gap="1.5">
-      <Text fontSize="sm" fontWeight="medium">{label}</Text>
-      <Box borderWidth="1px" borderRadius="md" bg="bg.subtle" display="flex" justifyContent="center" py="1">
-        <svg width={w + PAD * 2} height={h + PAD * 2} viewBox={`0 0 ${w + PAD * 2} ${h + PAD * 2}`} role="group" aria-label={label} style={{ display: 'block', maxWidth: '100%' }}>
-          <g transform={`translate(${PAD} ${PAD}) scale(${scale})`} style={{ pointerEvents: 'none' }} dangerouslySetInnerHTML={{ __html: markup }} />
-          <defs>
-            <marker id={`pick-arrow-${node.id}-${label}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M0 0 L10 5 L0 10 z" fill={color} />
-            </marker>
-          </defs>
-          <line x1={stubStart[0]} y1={stubStart[1]} x2={stubEnd[0]} y2={stubEnd[1]} stroke={color} strokeWidth={connector ? Math.min(Math.max(connector.width, 1.5), 4) : 2} strokeDasharray={connector?.dash ?? undefined} strokeLinecap="round" markerEnd={arrow ? `url(#pick-arrow-${node.id}-${label})` : undefined} />
-          {SIDES.map((sd) => {
-            const [cx, cy] = pt[sd]
-            const on = sd === side
-            return (
-              <g key={sd} role="button" tabIndex={0} aria-label={`${label}: ${sd}`} aria-pressed={on} style={{ cursor: 'pointer', outline: 'none' }}
-                onClick={() => onChange(sd)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange(sd) } }}
-                onMouseEnter={() => setHover(sd)} onMouseLeave={() => setHover(null)}>
-                <circle cx={cx} cy={cy} r={12} fill="transparent" />
-                <circle cx={cx} cy={cy} r={on ? 6 : hover === sd ? 5.5 : 4.5} fill={on ? '#2563EB' : '#fff'} stroke={on || hover === sd ? '#2563EB' : '#71717a'} strokeWidth={2} />
-              </g>
-            )
-          })}
-        </svg>
-      </Box>
-    </Stack>
-  )
-}
-
 /**
  * Lists the problems the publish check would report for the current draft.
  */
@@ -323,7 +252,7 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
           const n = nodes.find((x) => x.id === id)
           if (!n || n.data.kind !== 'step') return null
           return (
-            <SidePicker label={kind === 'startLine' ? 'Attached to' : 'Leaves from'} node={n} registry={registry} side={line.side} connector={registry.connectors['lead']} arrow={kind === 'startLine'} onChange={(v) => onLine(id, kind, { ...line, side: v })} />
+            <SidePicker label={kind === 'startLine' ? 'Attached to' : 'Leaves from'} step={{ ...n.data, id: n.id }} registry={registry} side={line.side} connector={registry.connectors['lead']} arrow={kind === 'startLine'} onChange={(v) => onLine(id, kind, { ...line, side: v })} />
           )
         })()}
         <Flex align="center" gap="2">
@@ -355,7 +284,7 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
           const spec = registry.connectors[edge.data?.connectorKey ?? 'route']
           if (!n || n.data.kind !== 'step') return null
           return (
-            <SidePicker key={end} label={label} node={n} registry={registry} side={(side ?? 'right') as Side} connector={spec} arrow={end === 'target'} onChange={(v) => onEdgeSide(edge.id, end, v)} />
+            <SidePicker key={end} label={label} step={{ ...n.data, id: n.id }} registry={registry} side={(side ?? 'right') as Side} connector={spec} arrow={end === 'target'} onChange={(v) => onEdgeSide(edge.id, end, v)} />
           )
         })}
         <Text fontSize="xs" color="fg.muted">Drag any part of the line to move it sideways, or drag an end to a different step. Choosing a side here keeps it that way.</Text>
@@ -378,39 +307,32 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
       <Stack gap="3.5" p="6">
         <Heading as="h2" fontSize="lg" fontWeight="semibold">Stage divider</Heading>
         <TextField label="Label" value={d.label} onChange={(v) => onStage(node.id, { label: v })} />
-        <SelectField
-          label="Orientation"
-          value={d.orientation ?? 'vertical'}
-          onChange={(v) => onStage(node.id, { orientation: v as 'vertical' | 'horizontal' })}
-          options={[['vertical', 'Vertical'], ['horizontal', 'Horizontal']]}
-        />
-        <SelectField
-          label="Label position"
-          value={d.labelSide ?? ''}
-          onChange={(v) => onStage(node.id, { labelSide: (v || undefined) as StageData['labelSide'] })}
-          options={[['', `Automatic (${(d.orientation ?? 'vertical') === 'vertical' ? 'bottom' : 'left'})`], ['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right']]}
-        />
-        <SelectField
-          label="Glued to connector"
+        <OrientationPicker label={d.label} value={d.orientation ?? 'vertical'} onChange={(v) => onStage(node.id, { orientation: v })} />
+        <LabelSidePicker orientation={d.orientation ?? 'vertical'} label={d.label} value={d.labelSide} onChange={(v) => onStage(node.id, { labelSide: v })} />
+        <Flex align="center" gap="2">
+          <Text fontSize="sm" fontWeight="medium">Length</Text>
+          <Button size="xs" variant="outline" aria-label="Shorter" disabled={d.h <= 20} onClick={() => onStage(node.id, { h: Math.max(20, d.h - 10) })}>-</Button>
+          <Text fontSize="sm" minW="10" textAlign="center">{Math.round(d.h)}</Text>
+          <Button size="xs" variant="outline" aria-label="Longer" disabled={d.h >= 1000} onClick={() => onStage(node.id, { h: Math.min(1000, d.h + 10) })}>+</Button>
+        </Flex>
+        <GlueFields
+          key={node.id}
           value={d.connectorId ?? ''}
-          onChange={(v) => onStage(node.id, { connectorId: v || undefined, at: v ? 0.5 : undefined })}
-          options={[
-            ['', 'None (free)'],
-            ...edges.map((e): [string, string] => {
-              const title = (id: string) => (nodes.find((n) => n.id === id)?.data as StepData | undefined)?.content?.title || id
-              return [e.id, `${title(e.source)} to ${title(e.target)}`]
-            }),
-            // The start and end lines can have a stage glued to them as well.
-            ...nodes.flatMap((n): [string, string][] => {
-              if (n.data.kind !== 'step') return []
-              const s = n.data as StepData
-              const name = s.content.title || n.id
-              return [...(s.startLine ? [[`lead:start:${n.id}`, `Start line (${name})`] as [string, string]] : []), ...(s.endLine ? [[`lead:end:${n.id}`, `End line (${name})`] as [string, string]] : [])]
-            }),
-          ]}
+          onChange={(v) => onStage(node.id, { connectorId: v, at: v ? 0.5 : undefined })}
+          edges={edges.map((e) => ({ id: e.id, source: e.source, target: e.target }))}
+          steps={nodes.flatMap((n): GlueStep[] => (n.data.kind === 'step' && !CONTAINER_TYPES.includes(n.data.typeKey) ? [{ id: n.id, title: n.data.content.title || n.id, spec: registry.nodes[n.data.typeKey] }] : []))}
+          leads={nodes.flatMap((n): GlueLead[] => {
+            if (n.data.kind !== 'step') return []
+            const name = n.data.content.title || n.id
+            return [
+              ...(n.data.startLine ? [{ value: `lead:start:${n.id}`, name: `Start line (${name})` }] : []),
+              ...(n.data.endLine ? [{ value: `lead:end:${n.id}`, name: `End line (${name})` }] : []),
+            ]
+          })}
         />
         <Text fontSize="xs" color="fg.muted">A glued stage sits on its connector or start or end line, slides along it when dragged and follows it when steps move. Drop a stage near a connector to glue it.</Text>
-        <Button variant="outline" onClick={onDelete}>Delete stage</Button>
+        <Separator />
+        <DeleteButton label="Delete stage" onClick={onDelete} />
       </Stack>
     )
   }

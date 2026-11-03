@@ -2,6 +2,8 @@
 
 import { Box, Button, Dialog, Field, Flex, NativeSelect, Portal, Stack, Text } from '@chakra-ui/react'
 import { CONTAINER_TYPES } from './convert'
+import { SidePicker } from './SidePicker'
+import { useRegistry } from './RegistryContext'
 import { LEAD_MIN, leadRoom, type LeadLineT, type LeadSuggestion, type RoadmapDocT } from '@ecm/graph-core'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -18,6 +20,7 @@ const SIDES: [LeadLineT['side'], string][] = [
  * One row of the dialog: which step the line is on, which side of it, and how long it is.
  */
 function LineEditor({ title, hint, steps, value, onChange }: { title: string; hint: string; steps: RoadmapDocT['nodes']; value: LeadSuggestion | null; onChange: (v: LeadSuggestion | null) => void }) {
+  const registry = useRegistry()
   const node = steps.find((s) => s.id === value?.nodeId)
   const room = node && value ? leadRoom(node, value.line.side) : 400
   /** Changing the step or side can leave a line too long for the room beside the step, so the length is pulled back in. */
@@ -42,16 +45,10 @@ function LineEditor({ title, hint, steps, value, onChange }: { title: string; hi
         </NativeSelect.Root>
       </Field.Root>
       {value && (
-        <Flex gap="3" align="flex-end">
-          <Field.Root>
-            <Field.Label fontSize="sm">Side</Field.Label>
-            <NativeSelect.Root size="sm">
-              <NativeSelect.Field value={value.line.side} onChange={(e) => set(value.nodeId, { ...value.line, side: e.target.value as LeadLineT['side'] })}>
-                {SIDES.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-              </NativeSelect.Field>
-              <NativeSelect.Indicator />
-            </NativeSelect.Root>
-          </Field.Root>
+        <Stack gap="3">
+          {node && node.source === 'inline' && (
+            <SidePicker label="Side" step={node} registry={registry} side={value.line.side} connector={registry.connectors['lead']} arrow={title === 'Start'} onChange={(side) => set(value.nodeId, { ...value.line, side })} />
+          )}
           <Field.Root>
             <Field.Label fontSize="sm">Length</Field.Label>
             <Flex align="center" gap="1">
@@ -60,7 +57,7 @@ function LineEditor({ title, hint, steps, value, onChange }: { title: string; hi
               <Button size="xs" variant="outline" aria-label="Longer" disabled={value.line.length >= room} onClick={() => set(value.nodeId, { ...value.line, length: value.line.length + 10 })}>+</Button>
             </Flex>
           </Field.Root>
-        </Flex>
+        </Stack>
       )}
     </Stack>
   )

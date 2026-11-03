@@ -1,0 +1,81 @@
+'use client'
+
+import { Box, Stack, Text } from '@chakra-ui/react'
+import { renderNode, type CompiledNode, type ConnectorSpec, type Registry } from '@ecm/graph-core'
+import { useState } from 'react'
+
+export type Side = 'top' | 'right' | 'bottom' | 'left'
+
+/** What the picker needs to draw a step. Both the editor's nodes and the saved document's inline steps fit. */
+export type PickerStep = { id: string; typeKey: string; w: number; h: number; titlePos?: { x: number; y: number }; content: { title: string; why: string; links: { label: string; url: string }[]; requirement: 'required' | 'some' } }
+
+const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
+
+/**
+ * An isolated view of one step, drawn the way the editor draws it, with a dot on each side. Clicking a dot chooses
+ * where the connector leaves or arrives, and a short stub in the connector's own style shows the choice.
+ */
+export function SidePicker({ label, step, registry, side, connector, arrow, onChange }: {
+  label: string
+  step: PickerStep
+  registry: Registry
+  side: Side
+  connector?: ConnectorSpec
+  arrow?: boolean
+  onChange: (side: Side) => void
+}) {
+  const [hover, setHover] = useState<Side | null>(null)
+  const d = step
+  const PAD = 30
+  const MAX_W = 240
+  const MAX_H = 84
+  const scale = Math.min(1, MAX_W / d.w, MAX_H / d.h)
+  const w = d.w * scale
+  const h = d.h * scale
+  const compiled: CompiledNode = {
+    id: d.id, typeKey: d.typeKey, x: 0, y: 0, w: d.w, h: d.h,
+    title: d.content.title, why: d.content.why, links: d.content.links, requirement: d.content.requirement,
+    titlePos: d.titlePos,
+  }
+  const markup = renderNode(compiled, registry.nodes[d.typeKey]).replace(' tabindex="0"', '').replace('role="button"', 'role="img"')
+  const pt: Record<Side, [number, number]> = {
+    top: [PAD + w / 2, PAD], right: [PAD + w, PAD + h / 2], bottom: [PAD + w / 2, PAD + h], left: [PAD, PAD + h / 2],
+  }
+  const out: Record<Side, [number, number]> = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] }
+  const [sx, sy] = pt[side]
+  const [ox, oy] = out[side]
+  const STUB = 22
+  const stubEnd: [number, number] = arrow ? [sx + ox * 3, sy + oy * 3] : [sx + ox * STUB, sy + oy * STUB]
+  const stubStart: [number, number] = arrow ? [sx + ox * STUB, sy + oy * STUB] : [sx, sy]
+  const color = connector?.color ?? '#2563EB'
+  return (
+    <Stack gap="1.5">
+      <Text fontSize="sm" fontWeight="medium">{label}</Text>
+      <Box borderWidth="1px" borderRadius="md" bg="bg.subtle" display="flex" justifyContent="center" py="1">
+        <svg width={w + PAD * 2} height={h + PAD * 2} viewBox={`0 0 ${w + PAD * 2} ${h + PAD * 2}`} role="group" aria-label={label} style={{ display: 'block', maxWidth: '100%' }}>
+          <g transform={`translate(${PAD} ${PAD}) scale(${scale})`} style={{ pointerEvents: 'none' }} dangerouslySetInnerHTML={{ __html: markup }} />
+          <defs>
+            <marker id={`pick-arrow-${d.id}-${label}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill={color} />
+            </marker>
+          </defs>
+          <line x1={stubStart[0]} y1={stubStart[1]} x2={stubEnd[0]} y2={stubEnd[1]} stroke={color} strokeWidth={connector ? Math.min(Math.max(connector.width, 1.5), 4) : 2} strokeDasharray={connector?.dash ?? undefined} strokeLinecap="round" markerEnd={arrow ? `url(#pick-arrow-${d.id}-${label})` : undefined} />
+          {SIDES.map((sd) => {
+            const [cx, cy] = pt[sd]
+            const on = sd === side
+            return (
+              <g key={sd} role="button" tabIndex={0} aria-label={`${label}: ${sd}`} aria-pressed={on} style={{ cursor: 'pointer', outline: 'none' }}
+                onClick={() => onChange(sd)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange(sd) } }}
+                onMouseEnter={() => setHover(sd)} onMouseLeave={() => setHover(null)}>
+                <circle cx={cx} cy={cy} r={12} fill="transparent" />
+                <circle cx={cx} cy={cy} r={on ? 6 : hover === sd ? 5.5 : 4.5} fill={on ? '#2563EB' : '#fff'} stroke={on || hover === sd ? '#2563EB' : '#71717a'} strokeWidth={2} />
+              </g>
+            )
+          })}
+        </svg>
+      </Box>
+    </Stack>
+  )
+}
+
