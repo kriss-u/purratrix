@@ -6,7 +6,9 @@ type SideName = 'top' | 'right' | 'bottom' | 'left'
 export const HOLDER_TYPES = ['group_box', 'subroadmap_group']
 
 /** How far a connector keeps from a step it goes around, and how far it runs straight out of a step before turning. */
-const CLEARANCE = 12
+const CLEARANCE = 46
+/** Clearance kept around the two steps being joined; smaller, since the connector has to leave them. */
+const OWN_CLEARANCE = 12
 const STUB = 18
 /** How much farther than the two ends steps are looked at, and how much a bend costs compared with the same length of straight line. */
 const REACH = 240
@@ -41,6 +43,15 @@ export function pathHits(pts: Pt[], boxes: Box[], clear: number): boolean {
  * through (or the layout is too crowded to search), and the caller then draws the plain path.
  */
 export function routeAround(from: Pt, fromSide: SideName, to: Pt, toSide: SideName, a: Box, b: Box, others: Box[]): Pt[] | null {
+  // Roomy first, so a stage fits beside the connector, then tighter until a route exists.
+  for (const clearance of [CLEARANCE, 28, 12]) {
+    const route = routeWith(from, fromSide, to, toSide, a, b, others, clearance)
+    if (route) return route
+  }
+  return null
+}
+
+function routeWith(from: Pt, fromSide: SideName, to: Pt, toSide: SideName, a: Box, b: Box, others: Box[], clearance: number): Pt[] | null {
   const d1 = DIR[fromSide]
   const d2 = DIR[toSide]
   const start = { x: from.x + d1.x * STUB, y: from.y + d1.y * STUB }
@@ -53,7 +64,10 @@ export function routeAround(from: Pt, fromSide: SideName, to: Pt, toSide: SideNa
   }
   // Every step in reach, grown by the clearance. The route never enters the inside of one of these.
   const rects = [a, b, ...others]
-    .map((o) => ({ x0: o.x - CLEARANCE, y0: o.y - CLEARANCE, x1: o.x + o.w + CLEARANCE, y1: o.y + o.h + CLEARANCE }))
+    .map((o, i) => {
+      const c = i < 2 ? OWN_CLEARANCE : clearance
+      return { x0: o.x - c, y0: o.y - c, x1: o.x + o.w + c, y1: o.y + o.h + c }
+    })
     .filter((r) => r.x1 > region.x0 && r.x0 < region.x1 && r.y1 > region.y0 && r.y0 < region.y1)
   const inside = (p: Pt) => rects.some((r) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1)
   if (inside(start) || inside(end)) return null

@@ -1,4 +1,3 @@
-import { getSmoothStepPath, Position } from '@xyflow/system'
 import type { CompiledEdge, CompiledGraph, CompiledNode } from './compile'
 import { leadAnchor, leadEnd } from './markers'
 import { axisOfSide, orthogonalize, pathHits, routeAround } from './route'
@@ -239,10 +238,11 @@ export function defaultPolyline(from: Pt, fromSide: Side, to: Pt, toSide: Side):
   const ht = toSide === 'left' || toSide === 'right'
   let mid: Pt[]
   if (hs && ht) {
-    const cx = (from.x + to.x) / 2
+    // Both ends on the same side: the connector goes out past the nearer step and back, rather than along the steps' edges.
+    const cx = fromSide === toSide ? (fromSide === 'left' ? Math.min(from.x, to.x) - 24 : Math.max(from.x, to.x) + 24) : (from.x + to.x) / 2
     mid = [{ x: cx, y: from.y }, { x: cx, y: to.y }]
   } else if (!hs && !ht) {
-    const cy = (from.y + to.y) / 2
+    const cy = fromSide === toSide ? (fromSide === 'top' ? Math.min(from.y, to.y) - 24 : Math.max(from.y, to.y) + 24) : (from.y + to.y) / 2
     mid = [{ x: from.x, y: cy }, { x: to.x, y: cy }]
   } else if (hs) {
     mid = [{ x: to.x, y: from.y }]
@@ -339,16 +339,7 @@ export function edgePath(edge: CompiledEdge, a: CompiledNode, b: CompiledNode): 
   const to = sidePoint(b, targetSide)
   // Bend points are drawn as horizontal and vertical runs only: any that are not lined up get a corner.
   if (edge.via?.length) return roundedPath(orthogonalize([from, ...edge.via, to], axisOfSide(sourceSide), axisOfSide(targetSide)), 20)
-  const [path] = getSmoothStepPath({
-    sourceX: from.x,
-    sourceY: from.y,
-    sourcePosition: Position[(sourceSide[0]!.toUpperCase() + sourceSide.slice(1)) as 'Top' | 'Right' | 'Bottom' | 'Left'],
-    targetX: to.x,
-    targetY: to.y,
-    targetPosition: Position[(targetSide[0]!.toUpperCase() + targetSide.slice(1)) as 'Top' | 'Right' | 'Bottom' | 'Left'],
-    borderRadius: 20,
-  })
-  return path
+  return roundedPath(defaultPolyline(from, sourceSide, to, targetSide), 20)
 }
 
 /**

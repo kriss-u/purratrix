@@ -25,6 +25,10 @@ type Props = {
   /** The start or end line selected by clicking it, if any, and a way to remove it. */
   pickedLine: { id: string; kind: 'startLine' | 'endLine'; line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number } } | null
   onClearLine: () => void
+  /** Chooses which side of a step a connector leaves from or arrives at. Doing so makes the choice the author's own. */
+  onEdgeSide: (id: string, end: 'source' | 'target', side: 'top' | 'right' | 'bottom' | 'left') => void
+  /** Hands a connector back to automatic routing. */
+  onEdgeAuto: (id: string) => void
 }
 
 /**
@@ -185,7 +189,7 @@ function IssueList({ issues }: { issues: CompileIssue[] }) {
 /**
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check.
  */
-export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete, route, onPick, onLine, pickedLine, onClearLine }: Props) {
+export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
   if (pickedLine && !node && !edge) {
     const { id, kind, line } = pickedLine
     const label = kind === 'startLine' ? 'Start' : 'End'
@@ -220,6 +224,17 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
           onChange={(v) => onConnector(edge.id, v)}
           options={Object.values(registry.connectors).filter((c) => c.key !== 'stage_divider').map((c) => [c.key, c.name])}
         />
+        {([['source', 'Leaves from', edge.sourceHandle], ['target', 'Arrives at', edge.targetHandle]] as const).map(([end, label, side]) => (
+          <SelectField
+            key={end}
+            label={label}
+            value={side ?? 'right'}
+            onChange={(v) => onEdgeSide(edge.id, end, v as 'top' | 'right' | 'bottom' | 'left')}
+            options={[['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']]}
+          />
+        ))}
+        <Text fontSize="xs" color="fg.muted">Drag any part of the line to move it sideways, or drag an end to a different step. Choosing a side here keeps it that way.</Text>
+        <Button variant="outline" onClick={() => onEdgeAuto(edge.id)}>Route this connector automatically</Button>
         <Button variant="outline" onClick={onDelete}>Delete connector</Button>
       </Stack>
     )

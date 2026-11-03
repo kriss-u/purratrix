@@ -1,5 +1,5 @@
-import { axisOfSide, defaultPolyline, leadAnchor, leadEnd, orthogonalize, pathHits, routedPolyline, sidePoint, type Side, CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, connectorPolyline, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, shortDate, pointAlong, projectOnPolyline, stageAtPoint, stageCenter, type Registry } from '@ecm/graph-core'
-import { CONTAINER_TYPES, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
+import { measureText, stageGeometry, stageBounds, axisOfSide, defaultPolyline, leadAnchor, leadEnd, orthogonalize, pathHits, routedPolyline, sidePoint, type Side, CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, connectorPolyline, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, shortDate, pointAlong, projectOnPolyline, stageAtPoint, stageCenter, type Registry } from '@ecm/graph-core'
+import { CONTAINER_TYPES, stageAnchor, stageCorner, type StageSide, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 type Pt = { x: number; y: number }
 type Box = { x: number; y: number; w: number; h: number }
@@ -62,13 +62,170 @@ export function placeStages(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
     const d = n.data as StageData
     const poly = d.connectorId ? gluePath(d.connectorId, edges, byId) : undefined
     if (!poly) return n
-    const start = stageAtPoint({ h: d.h, orientation: d.orientation }, pointAlong(poly, d.at ?? 0.5))
-    const corner = stageCorner({ x: Math.round(start.x), y: Math.round(start.y) }, d.orientation)
-    if (corner.x === n.position.x && corner.y === n.position.y) return n
+    // A stage set to turn itself crosses its connector: upright where the connector runs sideways, across where it runs up or down.
+    const orientation = d.autoOrient ? (runsSideways(poly, d.at ?? 0.5) ? 'vertical' : 'horizontal') : d.orientation
+    const start = stageAtPoint({ h: d.h, orientation }, pointAlong(poly, d.at ?? 0.5))
+    const corner = stageCorner({ x: Math.round(start.x), y: Math.round(start.y) }, orientation)
+    const turned = (orientation ?? 'vertical') !== (d.orientation ?? 'vertical')
+    if (!turned && corner.x === n.position.x && corner.y === n.position.y) return n
     changed = true
-    return { ...n, position: corner }
+    // When the bar turns, its label goes back to the usual side for the new direction (below an upright bar, left of one lying across).
+    return { ...n, position: corner, data: turned ? { ...d, orientation, labelSide: undefined } : n.data }
   })
   return changed ? next : nodes
+}
+
+/**
+ * Moves every stage that turns itself (see autoOrient) along the connector it is glued to, and to a side for its label, until neither its bar nor its
+ * label touches a step or a group (a clear gap is kept), its label is off every line, and it is away from the bends of its connector. It never leaves its connector: only where along it, and which side the label is on, can change. The closest
+ * place to where it was is used, with the usual label side preferred. A stage that already has room is left exactly as it is, and one that cannot
+ * be placed clear anywhere along its connector keeps its place. Returns the same array when nothing needs to change.
+ */
+export function clearStages(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  // What a stage must keep off: every step and group on the canvas (a step inside a group is covered by the group).
+  const obstacles = nodes.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => absBox(n, byId))
+  // Clear space kept between a stage (bar and label) and any step or group, and between a stage and the bends of its connector.
+  const MARGIN = 14
+  const BEND_CLEAR = 48
+  // The lines the label must keep off as well: every connector and every start or end line.
+  const lines: Pt[][] = []
+  for (const e of edges) {
+    const p = polylineOf(e, byId)
+    if (p) lines.push(p)
+  }
+  for (const n of nodes) {
+    if (n.data.kind !== 'step') continue
+    for (const which of ['start', 'end'] as const) {
+      const p = gluePath(`lead:${which}:${n.id}`, edges, byId)
+      if (p) lines.push(p)
+    }
+  }
+  const hits = (b: { left: number; top: number; right: number; bottom: number }, margin: number) =>
+    obstacles.some((o) => b.left < o.x + o.w + margin && b.right > o.x - margin && b.top < o.y + o.h + margin && b.bottom > o.y - margin)
+  // Just the label's own box (the bar is meant to cross its connector, the label is not).
+  const labelHitsLine = (s: { label: string; x: number; y: number; h: number; orientation: 'vertical' | 'horizontal'; labelSide: StageSide }) => {
+    const g = stageGeometry(s)
+    const tw = measureText(s.label, 14, 500)
+    const x0 = g.label.anchor === 'start' ? g.label.x : g.label.anchor === 'middle' ? g.label.x - tw / 2 : g.label.x - tw
+    const box = { x: x0 - 3, y: g.label.y - 14, w: tw + 6, h: 20 }
+    return lines.some((p) => pathHits(p, [box], 0))
+  }
+  // The bar and the label are tested separately: the box around both has empty corners that steps may sit in (a label under a bar between two steps
+  // reaches past the bar over the steps' bottoms, but below them).
+  const partsHit = (s: { label: string; x: number; y: number; h: number; orientation: 'vertical' | 'horizontal'; labelSide: StageSide }, margin: number) => {
+    const g = stageGeometry(s)
+    const tw = measureText(s.label, 14, 500)
+    const x0 = g.label.anchor === 'start' ? g.label.x : g.label.anchor === 'middle' ? g.label.x - tw / 2 : g.label.x - tw
+    const label = { left: x0 - 3, top: g.label.y - 14, right: x0 + tw + 3, bottom: g.label.y + 6 }
+    const bar = { left: g.bar.x, top: g.bar.y, right: g.bar.x + g.bar.w, bottom: g.bar.y + g.bar.h }
+    return hits(bar, margin) || hits(label, margin)
+  }
+  const SIDES: StageSide[] = ['top', 'right', 'bottom', 'left']
+  let changed = false
+  const next = nodes.map((n) => {
+    if (n.data.kind !== 'stage') return n
+    const d = n.data as StageData
+    if (!d.autoOrient || !d.connectorId) return n
+    const raw = gluePath(d.connectorId, edges, byId)
+    if (!raw) return n
+    // Straight runs are whole: a point in the middle of one (where two segments meet in line) is dropped, so "the middle of a run" is the middle of the whole run.
+    const poly = raw.filter((p, i) => {
+      if (i === 0 || i === raw.length - 1) return true
+      const a = raw[i - 1]!
+      const b = raw[i + 1]!
+      return (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x) !== 0
+    })
+    // Where along the connector, and which way the bar then lies, depend on each other: the bar crosses whichever run it sits on.
+    const orientationAt = (t: number): 'vertical' | 'horizontal' => (runsSideways(poly, t) ? 'vertical' : 'horizontal')
+    const usualFor = (o: 'vertical' | 'horizontal'): StageSide => (o === 'vertical' ? 'bottom' : 'left')
+    const here = d.at ?? 0.5
+    const lens = poly.slice(1).map((p, i) => Math.hypot(p.x - poly[i]!.x, p.y - poly[i]!.y))
+    const total = lens.reduce((a, b) => a + b, 0)
+    if (total <= 0) return n
+    // Only real corners count as bends: a point in the middle of a straight run (where two segments meet in line) is not one.
+    const bends: number[] = []
+    lens.slice(0, -1).reduce((acc, len, i) => {
+      const p0 = poly[i]!
+      const p1 = poly[i + 1]!
+      const p2 = poly[i + 2]!
+      if ((p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x) !== 0) bends.push(acc + len)
+      return acc + len
+    }, 0)
+    const awayFromBends = (t: number, clear: number) => bends.every((b) => Math.abs(t * total - b) >= clear)
+    const fits = (t: number, side: StageSide, bendClear: number, h = d.h, margin = MARGIN) => {
+      const orientation = orientationAt(t)
+      const at = stageAtPoint({ h, orientation }, pointAlong(poly, t))
+      const s = { label: d.label, x: at.x, y: at.y, h, orientation, labelSide: side }
+      return awayFromBends(t, bendClear) && !partsHit(s, margin) && !labelHitsLine(s)
+    }
+    // The middle of each straight run, the run the stage is on first (so it goes to the middle of the stretch it was put on, between its bend and the
+    // step or the next bend), then the runs nearest to it.
+    const starts = lens.reduce<number[]>((acc, len, i) => (acc.push((acc[i] ?? 0) + len), acc), [0])
+    const middles = lens
+      .map((len, i) => ({ len, t0: starts[i]! / total, t1: (starts[i]! + len) / total, t: (starts[i]! + len / 2) / total }))
+      .filter((m) => m.len > 0)
+      .map((m) => ({ ...m, away: here < m.t0 ? m.t0 - here : here > m.t1 ? here - m.t1 : 0 }))
+      .sort((x, y) => x.away - y.away || Math.abs(x.t - here) - Math.abs(y.t - here))
+      .map((m) => m.t)
+    // Around the middles and then anywhere along the connector, nearest first.
+    const offsets = Array.from({ length: 24 }, (_, i) => (i + 1) * 0.02).flatMap((step) => [-step, step])
+    const around = (c: number) => [c, ...offsets.map((o) => c + o)]
+    const ts = [...middles.slice(0, 1).flatMap((m) => around(m).slice(0, 1)), ...middles.flatMap((m) => around(m).slice(0, 9)), ...around(here)].filter((t) => t >= 0.02 && t <= 0.98)
+    // The middle of a run comes first, with the usual room around the stage. Where a connector is too short for that (steps close together, a short start
+    // or end line), the room is cut down a little at a time, and then a shorter bar is tried, before the stage moves off the middle.
+    const heights = [d.h, ...[44, 30].filter((h) => h < d.h)]
+    const margins = [MARGIN, 8, 3]
+    const attempt = (t: number, bendClear: number, h: number, margin: number) => {
+      const orientation = orientationAt(t)
+      const usual = usualFor(orientation)
+      for (const side of [usual, ...SIDES.filter((x) => x !== usual)]) {
+        if (!fits(t, side, bendClear, h, margin)) continue
+        const labelSide = side === usual ? undefined : side
+        if (t === here && h === d.h && orientation === (d.orientation ?? 'vertical') && labelSide === d.labelSide) return n
+        changed = true
+        return { ...n, data: { ...d, at: t, h, orientation, labelSide } as StageData }
+      }
+      return undefined
+    }
+    // 1. The middles of the runs, nearest to the stage first: each is tried with less and less room before the next one is.
+    for (const t of middles) {
+      if (t < 0.02 || t > 0.98) continue
+      for (const bendClear of [BEND_CLEAR, BEND_CLEAR / 2]) {
+        for (const h of heights) {
+          for (const margin of margins) {
+            const done = attempt(t, bendClear, h, margin)
+            if (done) return done
+          }
+        }
+      }
+    }
+    // 2. Anywhere along the connector, nearest first, with the usual room and then less.
+    for (const bendClear of [BEND_CLEAR, BEND_CLEAR / 2]) {
+      for (const h of heights) {
+        for (const margin of margins) {
+          for (const t of ts) {
+            const done = attempt(t, bendClear, h, margin)
+            if (done) return done
+          }
+        }
+      }
+    }
+    return n
+  })
+  return changed ? next : nodes
+}
+
+/** Whether a path runs more sideways than up or down at the point `t` (0 to 1) of the way along it. */
+function runsSideways(poly: Pt[], t: number): boolean {
+  const lens = poly.slice(1).map((p, i) => Math.hypot(p.x - poly[i]!.x, p.y - poly[i]!.y))
+  const total = lens.reduce((a, b) => a + b, 0)
+  let left = Math.min(1, Math.max(0, t)) * total
+  for (let i = 0; i < lens.length; i++) {
+    if (left <= lens[i]! || i === lens.length - 1) return Math.abs(poly[i + 1]!.x - poly[i]!.x) >= Math.abs(poly[i + 1]!.y - poly[i]!.y)
+    left -= lens[i]!
+  }
+  return true
 }
 
 /**
@@ -240,13 +397,13 @@ export function fitGroups(nodes: FlowNode[], registry: Registry): FlowNode[] {
  * How far a step's drawing reaches beyond its own box: the condition pill and deadline chip are part of the step, so they count when
  * deciding whether it overlaps another step.
  */
-function reach(n: FlowNode): { top: number; right: number; bottom: number; left: number } {
+export function reach(n: FlowNode): { top: number; right: number; bottom: number; left: number } {
   const d = n.data as StepData
   return nodeExtent({ w: d.w, h: d.h, conditionText: d.content.conditionText, deadlineLabel: d.content.deadline ? shortDate(d.content.deadline.date) : undefined })
 }
 
 /** A step's box together with its condition pill and deadline chip, in canvas coordinates. */
-function fullBox(n: FlowNode, byId: Map<string, FlowNode>): Rect {
+export function fullBox(n: FlowNode, byId: Map<string, FlowNode>): Rect {
   const b = absBox(n, byId)
   const e = reach(n)
   return { x: b.x - e.left, y: b.y - e.top, w: b.w + e.left + e.right, h: b.h + e.top + e.bottom }
@@ -256,15 +413,16 @@ function fullBox(n: FlowNode, byId: Map<string, FlowNode>): Rect {
 const OVERLAP_GAP = 10
 
 type Rect = { x: number; y: number; w: number; h: number }
-const touches = (a: Rect, b: Rect, gap: number) => a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
+export const touches = (a: Rect, b: Rect, gap: number) => a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
 
 /**
  * Moves each of the given steps, groups included, to the closest spot where it does not overlap another one beside it. Steps in a
  * group are only checked against the other steps in that group. A step on the open canvas is checked against the other steps and
  * groups there (so it cannot half sit on a group it is not in), and a group against the other groups and steps there. Steps and
- * groups that were not moved are never touched, and a node that already has room is left where it is.
+ * groups that were not moved are never touched, and a node that does not overlap anything is left exactly where it is, however close it is. A node
+ * that does overlap is moved to the nearest spot that leaves a small gap.
  */
-export function resolveOverlaps(nodes: FlowNode[], ids: string[]): FlowNode[] {
+export function resolveOverlaps(nodes: FlowNode[], ids: string[], gap = OVERLAP_GAP, detect = 0): FlowNode[] {
   let result = nodes
   for (const id of ids) {
     const byId = new Map(result.map((n) => [n.id, n]))
@@ -275,18 +433,19 @@ export function resolveOverlaps(nodes: FlowNode[], ids: string[]): FlowNode[] {
     const beside = result.filter((o) => o.id !== id && o.data.kind === 'step' && (o.parentId ?? null) === (n.parentId ?? null))
     // A step on the canvas also avoids groups; inside a group only plain steps matter.
     const obstacles = beside.filter((o) => (n.parentId ? !isContainer(o) : true)).map((o) => fullBox(o, byId))
-    if (!obstacles.some((o) => touches(self, o, OVERLAP_GAP))) continue
+    // Only a real overlap moves a step. One that is merely close to another stays where it was put (that is how a step is nudged sideways).
+    if (!obstacles.some((o) => touches(self, o, detect))) continue
 
     // Candidate positions line the node up against one side of an obstacle, keeping its other coordinate (or lining up on that axis too).
-    const xs = [self.x, ...obstacles.flatMap((o) => [o.x - OVERLAP_GAP - self.w, o.x + o.w + OVERLAP_GAP])]
-    const ys = [self.y, ...obstacles.flatMap((o) => [o.y - OVERLAP_GAP - self.h, o.y + o.h + OVERLAP_GAP])]
+    const xs = [self.x, ...obstacles.flatMap((o) => [o.x - gap - self.w, o.x + o.w + gap])]
+    const ys = [self.y, ...obstacles.flatMap((o) => [o.y - gap - self.h, o.y + o.h + gap])]
     let best: { x: number; y: number; dist: number } | undefined
     for (const x of xs) {
       for (const y of ys) {
         const dist = Math.hypot(x - self.x, y - self.y)
         if (best && dist >= best.dist) continue
         const cand = { ...self, x, y }
-        if (!obstacles.some((o) => touches(cand, o, OVERLAP_GAP))) best = { x, y, dist }
+        if (!obstacles.some((o) => touches(cand, o, gap))) best = { x, y, dist }
       }
     }
     if (!best) continue
@@ -335,12 +494,49 @@ export function autoRoute(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
       const others = keepClearOf(nodes, byId, e.source, e.target)
       const routed = routedPolyline(sidePoint(a, ss as Side), ss as Side, sidePoint(b, ts as Side), ts as Side, a, b, others)
       via = routed ? routed.slice(1, -1) : undefined
+      // A plain path with a jog in the middle must not run along the border of a step or group: the jog is moved to where it is clear of every border.
+      if (!via) {
+        const plain = defaultPolyline(sidePoint(a, ss as Side), ss as Side, sidePoint(b, ts as Side), ts as Side)
+        via = clearJog(plain, nodes.filter((n) => n.data.kind === 'step').map((n) => absBox(n, byId)))
+      }
     }
     if (same(via, e.data?.via) && !!via?.length === !!e.data?.viaAuto) return e
     changed = true
     return { ...e, data: { ...e.data!, via: via?.length ? via : undefined, viaAuto: via?.length ? true : undefined } }
   })
   return changed ? next : edges
+}
+
+/**
+ * For a path with one jog in the middle (four points), the bend points that put the jog at the clearest place between its two ends: at least 10 away
+ * from the border of any step or group the jog would run beside, and as near the middle as that allows. Nothing when the path has no jog or its jog is already clear.
+ */
+function clearJog(path: Pt[], boxes: Rect[]): Pt[] | undefined {
+  if (path.length !== 4) return undefined
+  const [p0, p1, p2, p3] = path as [Pt, Pt, Pt, Pt]
+  const vertical = p1.x === p2.x
+  const horizontal = p1.y === p2.y
+  if (!vertical && !horizontal) return undefined
+  const along = (p: Pt) => (vertical ? p.x : p.y)
+  const across = (p: Pt) => (vertical ? p.y : p.x)
+  const lo = Math.min(along(p0), along(p3))
+  const hi = Math.max(along(p0), along(p3))
+  const runLo = Math.min(across(p1), across(p2))
+  const runHi = Math.max(across(p1), across(p2))
+  // The borders (as positions along the axis) of the boxes the jog's run passes beside.
+  const lines = boxes.flatMap((b) => {
+    const from = vertical ? b.y : b.x
+    const to = vertical ? b.y + b.h : b.x + b.w
+    if (to < runLo - 10 || from > runHi + 10) return []
+    return vertical ? [b.x, b.x + b.w] : [b.y, b.y + b.h]
+  })
+  const ok = (v: number) => lines.every((l) => Math.abs(l - v) >= 10)
+  const mid = along(p1)
+  if (ok(mid)) return undefined
+  let best: number | undefined
+  for (let v = Math.ceil(lo + 10); v <= hi - 10; v += 2) if (ok(v) && (best === undefined || Math.abs(v - mid) < Math.abs(best - mid))) best = v
+  if (best === undefined) return undefined
+  return vertical ? [{ x: best, y: p1.y }, { x: best, y: p2.y }] : [{ x: p1.x, y: best }, { x: p2.x, y: best }]
 }
 
 /**
@@ -370,6 +566,45 @@ export function squareUpBends(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] 
   return changed ? next : edges
 }
 
+/** Whether a path leaves its first side and arrives at its last side straight on: along the direction the side faces, not along the step's edge. */
+export function meetsSquare(path: Pt[], from: Side, to: Side): boolean {
+  const out: Record<Side, Pt> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
+  const sign = (v: number) => Math.sign(v)
+  const first = path.length > 1 ? { x: sign(path[1]!.x - path[0]!.x), y: sign(path[1]!.y - path[0]!.y) } : undefined
+  const n = path.length
+  const last = n > 1 ? { x: sign(path[n - 2]!.x - path[n - 1]!.x), y: sign(path[n - 2]!.y - path[n - 1]!.y) } : undefined
+  return !!first && !!last && first.x === out[from].x && first.y === out[from].y && last.x === out[to].x && last.y === out[to].y
+}
+
+/** Whether two paths of horizontal and vertical runs touch without crossing: they share a point, run along each other, or one ends on the other. */
+export function touching(p: Pt[], q: Pt[]): boolean {
+  for (let i = 1; i < p.length; i++) {
+    for (let j = 1; j < q.length; j++) {
+      const a0 = p[i - 1]!, a1 = p[i]!, b0 = q[j - 1]!, b1 = q[j]!
+      const meet = Math.max(a0.x, a1.x) >= Math.min(b0.x, b1.x) && Math.min(a0.x, a1.x) <= Math.max(b0.x, b1.x) && Math.max(a0.y, a1.y) >= Math.min(b0.y, b1.y) && Math.min(a0.y, a1.y) <= Math.max(b0.y, b1.y)
+      if (!meet) continue
+      // A proper crossing is counted by `crossings`, not here.
+      if (crossings([a0, a1], [b0, b1]) === 0) return true
+    }
+  }
+  return false
+}
+
+/** How many times two paths of horizontal and vertical runs properly cross each other (touching at an end does not count). */
+export function crossings(p: Pt[], q: Pt[]): number {
+  let n = 0
+  for (let i = 1; i < p.length; i++) {
+    for (let j = 1; j < q.length; j++) {
+      const a0 = p[i - 1]!, a1 = p[i]!, b0 = q[j - 1]!, b1 = q[j]!
+      const aH = a0.y === a1.y
+      if (aH === (b0.y === b1.y)) continue
+      const [h0, h1, v0, v1] = aH ? [a0, a1, b0, b1] : [b0, b1, a0, a1]
+      if (v0.x > Math.min(h0.x, h1.x) && v0.x < Math.max(h0.x, h1.x) && h0.y > Math.min(v0.y, v1.y) && h0.y < Math.max(v0.y, v1.y)) n++
+    }
+  }
+  return n
+}
+
 /**
  * Moves each connector's ends to the sides of its steps that suit it best, so connectors do not pile onto the same connection point.
  *
@@ -385,7 +620,10 @@ export function autoSides(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
   const OUT: Record<Side, Pt> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
   const USED = 60
   const AWAY = 80
-  const BLOCKED = 150
+  const BEND = 40
+  const TOUCH = 350
+  const THROUGH = 5000
+  const CROSS = 400
 
   // How many connectors already leave or arrive at each side of each step.
   const used = new Map<string, number>()
@@ -394,6 +632,8 @@ export function autoSides(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
   }
   const usage = (id: string, side: Side) => used.get(`${id}:${side}`) ?? 0
 
+  // The paths already fixed (by hand, or chosen earlier in this pass): a new connector avoids crossing them.
+  const fixed: Pt[][] = []
   type Job = { edge: FlowEdge; a: Rect; b: Rect; near: number; clear: Rect[] }
   const jobs: Job[] = []
   for (const e of edges) {
@@ -403,6 +643,8 @@ export function autoSides(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
     if (!auto) {
       take(e.source, e.sourceHandle)
       take(e.target, e.targetHandle)
+      const p = polylineOf(e, byId)
+      if (p) fixed.push(p)
       continue
     }
     const ra = absBox(a!, byId)
@@ -413,19 +655,40 @@ export function autoSides(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
   jobs.sort((p, q) => p.near - q.near)
 
   const chosen = new Map<string, { s: Side; t: Side }>()
-  for (const { edge, a, b, clear } of jobs) {
+  const chosenPath = new Map<string, Pt[]>()
+  const manualPaths = [...fixed]
+  // Several passes: each later one looks at each connector again with every other connector's path known, so crossings the first pass could not see are removed.
+  for (const { edge, a, b, clear } of [...jobs, ...jobs, ...jobs, ...jobs]) {
+    const previous = chosen.get(edge.id)
+    if (previous) {
+      take(edge.source, previous.s, -1)
+      take(edge.target, previous.t, -1)
+      chosenPath.delete(edge.id)
+    }
+    fixed.length = 0
+    fixed.push(...manualPaths, ...chosenPath.values())
     let best: { s: Side; t: Side; cost: number } | undefined
     for (const s of SIDES) {
       for (const t of SIDES) {
         const pa = sidePoint(a, s)
         const pb = sidePoint(b, t)
-        let cost = Math.abs(pa.x - pb.x) + Math.abs(pa.y - pb.y)
+        // The path it would really take, around whatever is in its way.
+        const path = (clear.length ? routedPolyline(pa, s, pb, t, a, b, clear) : null) ?? defaultPolyline(pa, s, pb, t)
+        // A connector to a note or callout is kept short: a long way round to the note is worse than a note close to its step, so its length counts for more.
+        const lengthWeight = (edge.data?.connectorKey ?? 'route') === 'route' ? 1 : 3
+        let cost = lengthWeight * path.slice(1).reduce((sum, p, i) => sum + Math.abs(p.x - path[i]!.x) + Math.abs(p.y - path[i]!.y), 0) + BEND * Math.max(0, path.length - 2)
         // Leaving a step away from the other one, or arriving from behind, makes the connector double back.
         if ((pb.x - pa.x) * OUT[s].x + (pb.y - pa.y) * OUT[s].y < 0) cost += AWAY
         if ((pa.x - pb.x) * OUT[t].x + (pa.y - pb.y) * OUT[t].y < 0) cost += AWAY
         cost += USED * (usage(edge.source, s) + usage(edge.target, t))
-        // A pair whose plain path would run through or behind a step or group is a poor choice when another pair has a clear way.
-        if (clear.length && pathHits(defaultPolyline(pa, s, pb, t), clear, 8)) cost += BLOCKED
+        // A connector never runs through a step or group: a pair with no way around is the last resort.
+        if (clear.length && pathHits(path, clear, 8)) cost += THROUGH
+        // A connector meets a step square on (at 90 degrees) and never runs along its border: it must leave and arrive in the direction its side faces.
+        if (!meetsSquare(path, s, t)) cost += THROUGH
+        // Crossing another connector is avoided; when it cannot be, the pair that crosses the fewest wins.
+        cost += CROSS * fixed.reduce((n, other) => n + crossings(path, other), 0)
+        // Two connectors that touch (sharing a point or running along each other) are avoided in the same way, one cost per connector touched.
+        cost += TOUCH * fixed.reduce((n, other) => n + (touching(path, other) ? 1 : 0), 0)
         // Keep what it has when two choices are as good, so connectors do not flicker between sides.
         if (edge.sourceHandle === s && edge.targetHandle === t) cost -= 1
         if (!best || cost < best.cost) best = { s, t, cost }
@@ -434,6 +697,11 @@ export function autoSides(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
     if (!best) continue
     take(edge.source, best.s)
     take(edge.target, best.t)
+    {
+      const pa = sidePoint(a, best.s)
+      const pb = sidePoint(b, best.t)
+      chosenPath.set(edge.id, (clear.length ? routedPolyline(pa, best.s, pb, best.t, a, b, clear) : null) ?? defaultPolyline(pa, best.s, pb, best.t))
+    }
     chosen.set(edge.id, { s: best.s, t: best.t })
   }
 

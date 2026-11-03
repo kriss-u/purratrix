@@ -28,9 +28,10 @@ import { Swatch } from '../Legend'
 import { Logo } from '../Logo'
 import { previewChannel } from '../PreviewLive'
 import { CONTAINER_TYPES, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
-import { BackIcon, ChevronDownIcon, CursorIcon, HandIcon, RedoIcon, RevertIcon, UndoIcon } from './icons'
+import { BackIcon, BalancedIcon, ChevronDownIcon, CompactIcon, ComfortableIcon, CursorIcon, GridIcon, HandIcon, RedoIcon, RevertIcon, RouteIcon, UndoIcon } from './icons'
 import { RouteEdge } from './edges'
-import { absBox, autoRoute, autoSides, fitGroups, isManual, squareUpBends, GLUE_REACH, groupAfterDrop, nearestConnector, placeStages, pushForLabels, resolveOverlaps, slideStage, UNGLUE_DISTANCE } from './layout'
+import { arrangeLayout, DENSITIES, type Density } from './arrange'
+import { absBox, autoRoute, autoSides, clearStages, fitGroups, isManual, squareUpBends, GLUE_REACH, groupAfterDrop, nearestConnector, placeStages, pushForLabels, resolveOverlaps, slideStage, UNGLUE_DISTANCE } from './layout'
 import { StartEndDialog, type StartEnd } from './StartEndDialog'
 import { Inspector } from './Inspector'
 import { PaletteSwatch } from './PaletteSwatch'
@@ -167,6 +168,8 @@ function newId(prefix: string): string {
 /**
  * A compact icon button for the floating toolbar. `active` marks the current tool.
  */
+const DENSITY_ICON: Record<Density, React.ReactNode> = { compact: <CompactIcon />, balanced: <BalancedIcon />, comfortable: <ComfortableIcon /> }
+
 function ToolButton({ label, onClick, disabled, active, children }: { label: string; onClick?: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode }) {
   return (
     <Button size="xs" variant="ghost" minW="7" h="7" px="1.5" onClick={onClick} disabled={disabled} title={label} aria-label={label} aria-pressed={active} bg={active ? 'bg.muted' : undefined}>
@@ -226,6 +229,8 @@ function EditorInner(props: EditorProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initial.edges)
 
+  const [snap, setSnap] = useState(true)
+
   /**
    * Passes node changes on. A connector's bend points were drawn for the old position of its steps, so moving a step clears them.
    */
@@ -261,6 +266,21 @@ function EditorInner(props: EditorProps) {
       const changes = incoming.map((c) => {
         if (c.type !== 'position' || !c.position) return c
         const node = all.find((n) => n.id === c.id)
+        // Snapping to the grid works on a step's centre, not its corner: steps differ in height and width, so with corners on the grid two steps side by side
+        // would have centres that differ by a few pixels and the connector between them could not be straight. With centres on the grid, steps lined up
+        // by eye are lined up exactly.
+        if (snap && node && node.data.kind === 'step' && c.dragging) {
+          const d = node.data as StepData
+          const parent = node.parentId ? all.find((p) => p.id === node.parentId) : undefined
+          const ox = parent?.position.x ?? 0
+          const oy = parent?.position.y ?? 0
+          const cx = Math.round((c.position.x + ox + d.w / 2) / 10) * 10
+          const cy = Math.round((c.position.y + oy + d.h / 2) / 10) * 10
+          return { ...c, position: { x: Math.round(cx - d.w / 2 - ox), y: Math.round(cy - d.h / 2 - oy) } }
+        }
+        if (snap && node && node.data.kind === 'stage' && c.dragging && !(node.data as StageData).connectorId) {
+          return { ...c, position: { x: Math.round(c.position.x / 10) * 10, y: Math.round(c.position.y / 10) * 10 } }
+        }
         if (!node || node.data.kind !== 'stage') return c
         const glued = !!(node.data as StageData).connectorId
         if (!c.dragging) {
@@ -289,7 +309,8 @@ function EditorInner(props: EditorProps) {
         setNodes((ns) =>
           ns.map((n) => {
             if (unglued.has(n.id)) return { ...n, data: { ...n.data, connectorId: undefined, at: undefined } as StageData }
-            return slid.has(n.id) ? { ...n, data: { ...n.data, at: slid.get(n.id) } as StageData } : n
+            // Dragging a stage along its connector is the author's own placing, so the automatic placing stops for it.
+            return slid.has(n.id) ? { ...n, data: { ...n.data, at: slid.get(n.id), autoOrient: false } as StageData } : n
           }),
         )
       // A connector's bend points were drawn for the old position of its steps, so moving a step clears them.
@@ -301,7 +322,7 @@ function EditorInner(props: EditorProps) {
           : es,
       )
     },
-    [rf, onNodesChange, setNodes, setEdges],
+    [rf, onNodesChange, setNodes, setEdges, snap],
   )
   // While a stage is dragged near a connector: which one it would glue to, and where, shown as feedback.
   const [glueHint, setGlueHint] = useState<{ connectorId: string; point: { x: number; y: number } } | null>(null)
@@ -311,7 +332,6 @@ function EditorInner(props: EditorProps) {
   const [leaveHint, setLeaveHint] = useState<{ x: number; y: number } | null>(null)
   // True while a connection is being dragged out of a point, so every point on every step shows as a place to drop it.
   const [connecting, setConnecting] = useState(false)
-  const [snap, setSnap] = useState(true)
   // Select is the default. Hand is picked from the tool menu (or H); holding Space pans temporarily in either tool.
   const [tool, setTool] = useState<'select' | 'hand'>('select')
   const [status, setStatus] = useState<SaveStatus>('saved')
@@ -619,7 +639,8 @@ function EditorInner(props: EditorProps) {
         ns.map((n) => {
           if (n.id !== id || n.data.kind !== 'stage') return n
           const before = n.data.orientation ?? 'vertical'
-          const data = { ...n.data, ...patch }
+          // Turning the bar by hand takes over from the automatic turning.
+          const data = { ...n.data, ...patch, ...(patch.orientation !== undefined || patch.labelSide !== undefined || patch.at !== undefined ? { autoOrient: false } : {}) }
           // Turning the bar the other way keeps its start point where it was.
           const position = (data.orientation ?? 'vertical') === before ? n.position : stageCorner(stageAnchor(n.position, before), data.orientation)
           return { ...n, position, data }
@@ -627,6 +648,14 @@ function EditorInner(props: EditorProps) {
       ),
     [setNodes],
   )
+
+  /**
+   * Hands every connector back to automatic routing: the bends and connection points set by hand are thrown away, and each connector picks the
+   * sides that suit it and goes around whatever is in its way. It can be undone like any other change.
+   */
+  const routeAllConnectors = useCallback(() => {
+    setEdges((es) => es.map((e) => ({ ...e, data: { ...e.data!, via: undefined, viaAuto: undefined, pinned: undefined } })))
+  }, [setEdges])
 
   const setParent = useCallback(
     (id: string, parentId: string | null) =>
@@ -898,6 +927,62 @@ function EditorInner(props: EditorProps) {
     setSettleTick((t) => t + 1)
   }, [])
 
+  // How much room the arrangement leaves; the last choice is remembered in this browser.
+  const [density, setDensity] = useState<Density>(() => {
+    try {
+      const v = localStorage.getItem('ecm-arrange-density')
+      return v === 'compact' || v === 'comfortable' ? v : 'balanced'
+    } catch {
+      return 'balanced'
+    }
+  })
+
+  /**
+   * Tidies the layout without moving anything far: the steps on the route are lined up in rows in route order with even gaps, and the groups and
+   * notes joined to them are placed under them (see arrangeLayout). Stages that are not glued to a connector are glued to the nearest route one
+   * first, so they travel with the arrangement. Bends and connection points set by hand are discarded, since the steps have moved, and then every
+   * connector is routed again. It can be undone like any other change.
+   */
+  const chooseDensity = useCallback((d: Density) => {
+    setDensity(d)
+    try {
+      localStorage.setItem('ecm-arrange-density', d)
+    } catch {}
+  }, [])
+
+  const arrangeAll = useCallback((density: Density) => {
+    const placed = arrangeLayout(nodes, edges, base.current.rootNodeId, density, registry)
+    if (placed.length === 0) return
+    const at = new Map(placed.map((p) => [p.id, p]))
+    const routeEdges = edges.filter((x) => (x.data?.connectorKey ?? 'route') === 'route')
+    setNodes((ns) =>
+      ns.map((n) => {
+        if (n.data.kind === 'stage') {
+          const d = n.data as StageData
+          // A stage already glued to a connector stays on it; one that is not is glued to the nearest route connector. Either way it is set to turn
+          // itself to cross the connector, since which way the connector runs there changes with the new arrangement.
+          if (d.connectorId) return { ...n, data: { ...d, autoOrient: true } as StageData }
+          const hit = nearestConnector(ns, routeEdges, n, 400)
+          return hit ? { ...n, data: { ...d, connectorId: hit.connectorId, at: hit.at, autoOrient: true } as StageData } : n
+        }
+        const p = at.get(n.id)
+        const moved = p ? { ...n, position: { x: p.x, y: p.y } } : n
+        // The end line reaches past everything on the canvas, so nothing ends up beyond the end of the route.
+        const sd = moved.data as StepData
+        if (sd.endLine?.side === 'bottom' && !moved.parentId) {
+          const bottomOf = (m: FlowNode) => (at.get(m.id)?.y ?? m.position.y) + (m.data as StepData).h
+          const lowest = Math.max(...ns.filter((m) => m.data.kind === 'step' && !m.parentId).map(bottomOf))
+          const length = Math.min(400, Math.max(60, Math.ceil((lowest + 30 - bottomOf(n)) / 10) * 10))
+          return { ...moved, data: { ...sd, endLine: { ...sd.endLine, length } } as StepData }
+        }
+        return moved
+      }),
+    )
+    setEdges((es) => es.map((x) => ({ ...x, data: { ...x.data!, via: undefined, viaAuto: undefined, pinned: undefined } })))
+    settle(...nodes.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => n.id))
+  }, [nodes, edges, setNodes, setEdges, settle])
+
+
   // While a step is being dragged, groups are left as they are, so a step can be pulled out of its group (a group that kept growing to hold it
   // would never let it go). They settle on release. Resizing is different: a group follows a step that is resized, live.
   const [dragging, setDragging] = useState(false)
@@ -933,10 +1018,12 @@ function EditorInner(props: EditorProps) {
       next = fitGroups(resolveOverlaps(next, [...toSettle.current]), registry)
       toSettle.current.clear()
     }
-    if (next !== nodes) setNodes(next)
     // Connectors follow: each end moves to the side of its step that faces the other step.
     // ...and each connector's bend points are worked out (to go around steps in its way) and kept, so they are saved with the roadmap.
     const routed = squareUpBends(next, autoRoute(next, autoSides(next, edges)))
+    // Stages set to look after themselves (by auto-arrange) are kept off steps, labels and bends of the connectors as they now are.
+    if (!dragging) next = placeStages(clearStages(next, routed), routed)
+    if (next !== nodes) setNodes(next)
     if (routed !== edges) setEdges(routed)
   }, [nodes, edges, registry, setNodes, setEdges, settleTick, dragging])
 
@@ -1092,6 +1179,19 @@ function EditorInner(props: EditorProps) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [selectedLine, markLine])
+
+  /** Chooses the side of a step a connector leaves from or arrives at. The connector keeps that choice, and its bends are worked out again. */
+  const setEdgeSide = useCallback(
+    (id: string, end: 'source' | 'target', side: 'top' | 'right' | 'bottom' | 'left') =>
+      setEdges((es) => es.map((e) => (e.id === id ? { ...e, [end === 'source' ? 'sourceHandle' : 'targetHandle']: side, data: { ...e.data!, via: undefined, viaAuto: undefined, pinned: true } } : e))),
+    [setEdges],
+  )
+
+  /** Hands one connector back to automatic routing: its bends and chosen sides are dropped. */
+  const autoEdge = useCallback(
+    (id: string) => setEdges((es) => es.map((e) => (e.id === id ? { ...e, data: { ...e.data!, via: undefined, viaAuto: undefined, pinned: undefined } } : e))),
+    [setEdges],
+  )
 
   /** Sets how a step's start or end line leaves it (the side and the length). */
   const setLine = useCallback(
@@ -1289,8 +1389,6 @@ function EditorInner(props: EditorProps) {
               onNodeMouseLeave={() => setHoverNode(null)}
               onPaneClick={() => setSelectedLine(null)}
               connectionMode={ConnectionMode.Loose}
-              snapToGrid={snap}
-              snapGrid={[10, 10]}
               elevateNodesOnSelect={false}
               elevateEdgesOnSelect
               defaultEdgeOptions={{ interactionWidth: 20 }}
@@ -1418,12 +1516,14 @@ function EditorInner(props: EditorProps) {
               aria-label="Canvas tools"
             >
               <Menu.Root positioning={{ placement: 'top-start' }} onSelect={(d) => setTool(d.value as 'select' | 'hand')}>
-                <Menu.Trigger asChild>
-                  <Button size="xs" variant="ghost" h="7" px="1.5" gap="1" title="Tools" aria-label="Tools">
+                <Flex align="center">
+                  <Button size="xs" variant="ghost" h="7" minW="7" px="1.5" title={tool === 'select' ? 'Select tool (click for the hand tool)' : 'Hand tool (click for the select tool)'} aria-label="Switch tool" onClick={() => setTool(tool === 'select' ? 'hand' : 'select')}>
                     {tool === 'select' ? <CursorIcon /> : <HandIcon />}
-                    <ChevronDownIcon />
                   </Button>
-                </Menu.Trigger>
+                  <Menu.Trigger asChild>
+                    <Button size="xs" variant="ghost" h="7" minW="4" w="4" px="0" title="More tools" aria-label="More tools"><ChevronDownIcon /></Button>
+                  </Menu.Trigger>
+                </Flex>
                 <Portal>
                   <Menu.Positioner>
                     <Menu.Content minW="44">
@@ -1438,24 +1538,49 @@ function EditorInner(props: EditorProps) {
               <ToolButton label="Redo (Ctrl/Cmd+Shift+Z)" onClick={redo} disabled={histSize.redo === 0}><RedoIcon /></ToolButton>
               <ToolButton label="Discard changes since the last save" onClick={revertToSaved} disabled={!canRevert}><RevertIcon /></ToolButton>
               <Separator orientation="vertical" h="4" mx="0.5" />
-              <Menu.Root positioning={{ placement: 'top-end' }}>
-                <Menu.Trigger asChild>
-                  <Button size="xs" variant="ghost" h="7" px="2" gap="1" title="View options" aria-label="View options">
-                    {Math.round(zoom * 100)}%
-                    <ChevronDownIcon />
+              <ToolButton label={snap ? 'Snap to grid: on (click to turn off)' : 'Snap to grid: off (click to turn on)'} onClick={() => setSnap(!snap)} active={snap}><GridIcon /></ToolButton>
+              <Menu.Root positioning={{ placement: 'top-start' }} onSelect={(d) => chooseDensity(d.value as Density)}>
+                <Flex align="center">
+                  <Button size="xs" variant="ghost" h="7" minW="7" px="1.5" disabled={nodes.length === 0} title={`Auto-arrange the steps (${DENSITIES.find((d) => d.key === density)!.name})`} aria-label="Auto-arrange the steps" onClick={() => arrangeAll(density)}>
+                    {DENSITY_ICON[density]}
                   </Button>
-                </Menu.Trigger>
+                  <Menu.Trigger asChild>
+                    <Button size="xs" variant="ghost" h="7" minW="4" w="4" px="0" disabled={nodes.length === 0} title="Choose the spacing" aria-label="Choose the spacing"><ChevronDownIcon /></Button>
+                  </Menu.Trigger>
+                </Flex>
+                <Portal>
+                  <Menu.Positioner>
+                    <Menu.Content minW="64">
+                      {DENSITIES.map((d) => (
+                        <Menu.Item key={d.key} value={d.key}>
+                          {DENSITY_ICON[d.key]}
+                          <Box>
+                            <Text fontWeight={density === d.key ? '700' : '500'}>{d.name}</Text>
+                            <Text fontSize="xs" color="fg.muted">{d.hint}</Text>
+                          </Box>
+                        </Menu.Item>
+                      ))}
+                    </Menu.Content>
+                  </Menu.Positioner>
+                </Portal>
+              </Menu.Root>
+              <ToolButton label="Auto-route all connectors" onClick={routeAllConnectors} disabled={edges.length === 0}><RouteIcon /></ToolButton>
+              <Separator orientation="vertical" h="4" mx="0.5" />
+              <Menu.Root positioning={{ placement: 'top-end' }}>
+                <Flex align="center">
+                  <Button size="xs" variant="ghost" h="7" px="2" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => fitAll(200)}>
+                    {Math.round(zoom * 100)}%
+                  </Button>
+                  <Menu.Trigger asChild>
+                    <Button size="xs" variant="ghost" h="7" minW="4" w="4" px="0" title="View options" aria-label="View options"><ChevronDownIcon /></Button>
+                  </Menu.Trigger>
+                </Flex>
                 <Portal>
                   <Menu.Positioner>
                     <Menu.Content minW="48">
                       <Menu.Item value="zoom-in" onSelect={() => void rf.zoomIn({ duration: 150 })}>Zoom in</Menu.Item>
                       <Menu.Item value="zoom-out" onSelect={() => void rf.zoomOut({ duration: 150 })}>Zoom out</Menu.Item>
                       <Menu.Item value="fit" onSelect={() => fitAll(200)}>Zoom to fit</Menu.Item>
-                      <Menu.Separator />
-                      <Menu.CheckboxItem value="snap" checked={snap} onCheckedChange={setSnap}>
-                        Snap to grid
-                        <Menu.ItemIndicator />
-                      </Menu.CheckboxItem>
                     </Menu.Content>
                   </Menu.Positioner>
                 </Portal>
@@ -1478,6 +1603,8 @@ function EditorInner(props: EditorProps) {
               onDelete={deleteSelected}
               route={{ hasStart, hasEnd, hasSteps, start: startMark?.startLine && { id: startMark.id, line: startMark.startLine }, end: endMark?.endLine && { id: endMark.id, line: endMark.endLine } }}
               onLine={setLine}
+              onEdgeSide={setEdgeSide}
+              onEdgeAuto={autoEdge}
               pickedLine={selectedLine && (() => { const n = doc.nodes.find((x) => x.id === selectedLine.id); const line = n?.[selectedLine.kind]; return line ? { ...selectedLine, line } : null })()}
               onClearLine={() => { if (selectedLine) markLine(selectedLine.kind, null); setSelectedLine(null) }}
               onPick={setPick}

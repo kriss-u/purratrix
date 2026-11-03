@@ -72,3 +72,46 @@ export const ChevronDownIcon = () => (
     <path d="m6 9 6 6 6-6" />
   </svg>
 )
+export const RouteIcon = () => (
+  <Svg>
+    <circle cx="5" cy="5" r="2" />
+    <circle cx="19" cy="19" r="2" />
+    <path d="M7 5h6a3 3 0 0 1 3 3v3a3 3 0 0 0 3 3v0" />
+    <path d="M16 11v5a3 3 0 0 0 3 3" />
+  </Svg>
+)
+export const ArrangeIcon = () => (
+  <Svg>
+    <rect x="3" y="3" width="7" height="5" rx="1" />
+    <rect x="14" y="3" width="7" height="5" rx="1" />
+    <rect x="3" y="16" width="7" height="5" rx="1" />
+    <rect x="14" y="16" width="7" height="5" rx="1" />
+    <path d="M10 5.5h4M6.5 8v8M17.5 8v8" />
+  </Svg>
+)
+
+/** Density icons for auto-arrange: three bars packed close, evenly spaced, and spread wide, each between two rules. */
+export const CompactIcon = () => (
+  <Svg>
+    <path d="M4 3h16M4 21h16" />
+    <rect x="6" y="7.5" width="12" height="2.5" rx="0.5" />
+    <rect x="6" y="10.75" width="12" height="2.5" rx="0.5" />
+    <rect x="6" y="14" width="12" height="2.5" rx="0.5" />
+  </Svg>
+)
+export const BalancedIcon = () => (
+  <Svg>
+    <path d="M4 3h16M4 21h16" />
+    <rect x="6" y="6.5" width="12" height="2.5" rx="0.5" />
+    <rect x="6" y="10.75" width="12" height="2.5" rx="0.5" />
+    <rect x="6" y="15" width="12" height="2.5" rx="0.5" />
+  </Svg>
+)
+export const ComfortableIcon = () => (
+  <Svg>
+    <path d="M4 3h16M4 21h16" />
+    <rect x="6" y="5.5" width="12" height="2.5" rx="0.5" />
+    <rect x="6" y="10.75" width="12" height="2.5" rx="0.5" />
+    <rect x="6" y="16" width="12" height="2.5" rx="0.5" />
+  </Svg>
+)

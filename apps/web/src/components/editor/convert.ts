@@ -26,7 +26,7 @@ export type StepData = {
 export type StageSide = 'top' | 'right' | 'bottom' | 'left'
 
 /** A stage divider. `h` is the bar's length whichever way it runs; `labelSide` is empty for the default (below a vertical bar, left of a horizontal one). */
-export type StageData = { kind: 'stage'; label: string; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: StageSide; connectorId?: string; at?: number }
+export type StageData = { kind: 'stage'; label: string; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: StageSide; connectorId?: string; at?: number; /** The bar is turned to cross its connector whichever way the connector runs there. Set by auto-arrange; turning the stage by hand switches it off. */ autoOrient?: boolean }
 
 /**
  * Where a stage's top left corner sits for an anchor point (the top of a vertical bar, the left end of a horizontal one).
