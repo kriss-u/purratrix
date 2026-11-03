@@ -24,7 +24,7 @@ function gridStyle(v: View): React.CSSProperties {
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
  * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry }: { graph: CompiledGraph; registry: Registry }) {
+export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)' }: { graph: CompiledGraph; registry: Registry; height?: string }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
@@ -117,7 +117,7 @@ export function RoadmapViewer({ graph, registry }: { graph: CompiledGraph; regis
         <Box
           ref={frame}
           overflow="hidden"
-          h="min(75vh, 900px)"
+          h={height}
           cursor="grab"
           userSelect="none"
           bg="#fafafa"

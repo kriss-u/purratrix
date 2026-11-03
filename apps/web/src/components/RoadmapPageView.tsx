@@ -1,8 +1,7 @@
 import { Badge, Box, Button, Container, Flex, Heading, Text } from '@chakra-ui/react'
 import type { CompiledGraph, Registry } from '@ecm/graph-core'
 import type { ReactNode } from 'react'
-import { Legend } from '@/components/Legend'
-import { RoadmapViewer } from '@/components/RoadmapViewer'
+import { RoadmapGraphPanel } from '@/components/RoadmapGraphPanel'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 
@@ -91,19 +90,8 @@ export function RoadmapPageView({ roadmap, registry: reg, top }: { roadmap: Road
             </Box>
           </Box>
 
-          <Box flex="1" minW="0" bg="#EFF6FF" borderRadius="xl" p="6">
-            <Heading as="h2" fontSize="2xl" fontWeight="bold" mb="4">
-              {roadmap.degree}
-            </Heading>
-            {/* The legend sits beside the map on a wide screen and below it on a narrow one, so it takes little room. */}
-            <Flex gap="5" align="flex-start" direction={{ base: 'column', xl: 'row' }}>
-              <Box flex="1" minW="0" w="full">
-                <RoadmapViewer graph={graph} registry={reg} />
-              </Box>
-              <Box w={{ base: 'full', xl: '300px' }} flexShrink={0} position={{ xl: 'sticky' }} top={{ xl: '4' }} maxH={{ xl: 'calc(100vh - 32px)' }} overflowY={{ xl: 'auto' }}>
-                <Legend registry={reg} />
-              </Box>
-            </Flex>
+          <Box flex="1" minW="0">
+            <RoadmapGraphPanel graph={graph} registry={reg} />
           </Box>
         </Flex>
       </Container>

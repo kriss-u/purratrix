@@ -97,7 +97,7 @@ function Heading({ children }: { children: React.ReactNode }) {
  * reader can meet on the map: the kinds of step, the marks on a step (condition and deadline), the start and end lines, the stage divider and
  * the connectors. It is derived from the site-wide registry, so every roadmap shows the same one and a new type appears without a change here.
  */
-export function Legend({ registry }: { registry: Registry }) {
+export function Legend({ registry, bare = false }: { registry: Registry; bare?: boolean }) {
   // Condition and deadline are marks on a step, not steps of their own, so they have their own column below.
   const MARKS = new Set(['condition', 'deadline'])
   const ORDER = ['key_step', 'sub_step', 'optional', 'anytime', 'recommended', 'alternative', 'callout', 'milestone', 'group_box', 'subroadmap_group']
@@ -111,10 +111,12 @@ export function Legend({ registry }: { registry: Registry }) {
   const connectors = Object.values(registry.connectors).filter((c) => c.key !== 'lead' && c.key !== 'stage_divider')
   const divider = registry.connectors['stage_divider']
   return (
-    <Box bg="white" borderRadius="lg" p="4" aria-label="Legend" role="group">
-      <Text fontWeight="semibold" mb="3">
-        Legend
-      </Text>
+    <Box bg={bare ? undefined : 'white'} borderRadius={bare ? undefined : 'lg'} p={bare ? '0' : '4'} aria-label="Legend" role="group">
+      {!bare && (
+        <Text fontWeight="semibold" mb="3">
+          Legend
+        </Text>
+      )}
       {steps.length === 0 && (
         <Text fontSize="sm" color="fg.muted">
           The legend is not available right now.

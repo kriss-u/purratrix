@@ -70,24 +70,16 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
         <Text fontSize="lg" fontWeight="semibold">{draft.program}, {draft.degree}</Text>
         <Badge variant="outline" colorPalette="gray">Draft</Badge>
         <Badge colorPalette="gray" variant="solid">Preview mode</Badge>
+        {issues.length > 0 && (
+          <Badge colorPalette="red" variant="subtle" title="Open the editor to see what to fix before publishing">
+            {issues.length} problem{issues.length === 1 ? '' : 's'} to fix
+          </Badge>
+        )}
         <Box flex="1" />
         <Button asChild size="sm" variant="outline">
           <NextLink href={editorHref}>Back to editor</NextLink>
         </Button>
       </Flex>
-      <Box px="6" py="4">
-        <Flex align="center" gap="4" bg="bg.muted" borderWidth="1px" borderColor="border.muted" borderRadius="lg" pl="5" pr="4" py="4">
-          <Text flex="1" fontWeight="medium">
-            {draft.isPublished
-              ? 'Preview of your draft as a guest. Visitors still see the published version until you publish.'
-              : 'Preview of your draft as a guest. Nothing is published yet, so visitors cannot see this roadmap.'}
-            {issues.length > 0 && ` ${issues.length} problem${issues.length === 1 ? '' : 's'} to fix before publishing.`}
-          </Text>
-          <Button asChild size="sm" variant="outline">
-            <NextLink href={editorHref}>Back to editor</NextLink>
-          </Button>
-        </Flex>
-      </Box>
     </>
   )
 
