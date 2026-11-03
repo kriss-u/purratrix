@@ -1,4 +1,4 @@
-import { axisOfSide, defaultPolyline, orthogonalize, pathHits, routedPolyline, sidePoint, type Side, CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, connectorPolyline, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, shortDate, pointAlong, projectOnPolyline, stageAtPoint, stageCenter, type Registry } from '@ecm/graph-core'
+import { axisOfSide, defaultPolyline, leadAnchor, leadEnd, orthogonalize, pathHits, routedPolyline, sidePoint, type Side, CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, connectorPolyline, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, shortDate, pointAlong, projectOnPolyline, stageAtPoint, stageCenter, type Registry } from '@ecm/graph-core'
 import { CONTAINER_TYPES, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 type Pt = { x: number; y: number }
@@ -35,6 +35,22 @@ function polylineOf(edge: FlowEdge | undefined, byId: Map<string, FlowNode>): Pt
 }
 
 /**
+ * The path a stage can be glued to: a connector (by its id), or a start or end line (by "lead:start:<step id>" or "lead:end:<step id>").
+ */
+function gluePath(id: string, edges: FlowEdge[], byId: Map<string, FlowNode>): Pt[] | undefined {
+  if (id.startsWith('lead:')) {
+    const [, which, nodeId] = id.split(':')
+    const n = nodeId ? byId.get(nodeId) : undefined
+    if (!n || n.data.kind !== 'step') return undefined
+    const line = (n.data as StepData)[which === 'start' ? 'startLine' : 'endLine']
+    if (!line) return undefined
+    const box = absBox(n, byId)
+    return [leadAnchor(box, line.side), leadEnd(box, line)]
+  }
+  return polylineOf(edges.find((e) => e.id === id), byId)
+}
+
+/**
  * Puts every stage that is glued to a connector on it, so the stage follows when steps or the connector move.
  * Returns the same array when nothing needs to move.
  */
@@ -44,7 +60,7 @@ export function placeStages(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
   const next = nodes.map((n) => {
     if (n.data.kind !== 'stage') return n
     const d = n.data as StageData
-    const poly = d.connectorId ? polylineOf(edges.find((e) => e.id === d.connectorId), byId) : undefined
+    const poly = d.connectorId ? gluePath(d.connectorId, edges, byId) : undefined
     if (!poly) return n
     const start = stageAtPoint({ h: d.h, orientation: d.orientation }, pointAlong(poly, d.at ?? 0.5))
     const corner = stageCorner({ x: Math.round(start.x), y: Math.round(start.y) }, d.orientation)
@@ -61,7 +77,7 @@ export function placeStages(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
 export function slideStage(nodes: FlowNode[], edges: FlowEdge[], stage: FlowNode, corner: Pt): { corner: Pt; at: number; point: Pt; dist: number } | undefined {
   const d = stage.data as StageData
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  const poly = d.connectorId ? polylineOf(edges.find((e) => e.id === d.connectorId), byId) : undefined
+  const poly = d.connectorId ? gluePath(d.connectorId, edges, byId) : undefined
   if (!poly) return undefined
   const start = stageAnchor(corner, d.orientation)
   const hit = projectOnPolyline(poly, stageCenter({ ...start, h: d.h, orientation: d.orientation }))
@@ -83,6 +99,17 @@ export function nearestConnector(nodes: FlowNode[], edges: FlowEdge[], stage: Fl
     if (!poly) continue
     const hit = projectOnPolyline(poly, center)
     if (hit.dist <= reach && (!best || hit.dist < best.dist)) best = { connectorId: e.id, at: hit.t, point: hit.point, dist: hit.dist }
+  }
+  // Start and end lines can be glued to as well.
+  for (const n of nodes) {
+    if (n.data.kind !== 'step') continue
+    for (const which of ['start', 'end'] as const) {
+      const id = `lead:${which}:${n.id}`
+      const poly = gluePath(id, edges, byId)
+      if (!poly) continue
+      const hit = projectOnPolyline(poly, center)
+      if (hit.dist <= reach && (!best || hit.dist < best.dist)) best = { connectorId: id, at: hit.t, point: hit.point, dist: hit.dist }
+    }
   }
   return best && { connectorId: best.connectorId, at: best.at, point: best.point }
 }

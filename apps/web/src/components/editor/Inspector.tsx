@@ -17,11 +17,14 @@ type Props = {
   onParent: (id: string, parentId: string | null) => void
   onConnector: (id: string, key: string) => void
   onDelete: () => void
-  /** Marks a step as the start or the end of the route (or, with null, clears that mark). */
-  onMark: (kind: 'startLine' | 'endLine', nodeId: string | null) => void
   /** Where the route stands, and a way to start picking the start or the end on the canvas. */
-  route: { hasStart: boolean; hasEnd: boolean; hasSteps: boolean }
+  route: { hasStart: boolean; hasEnd: boolean; hasSteps: boolean; start?: { id: string; line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number } }; end?: { id: string; line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number } } }
   onPick: (kind: 'startLine' | 'endLine') => void
+  /** Changes the side or length of the start or end line on a step. */
+  onLine: (id: string, kind: 'startLine' | 'endLine', line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number }) => void
+  /** The start or end line selected by clicking it, if any, and a way to remove it. */
+  pickedLine: { id: string; kind: 'startLine' | 'endLine'; line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number } } | null
+  onClearLine: () => void
 }
 
 /**
@@ -182,7 +185,31 @@ function IssueList({ issues }: { issues: CompileIssue[] }) {
 /**
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check.
  */
-export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete, onMark, route, onPick }: Props) {
+export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete, route, onPick, onLine, pickedLine, onClearLine }: Props) {
+  if (pickedLine && !node && !edge) {
+    const { id, kind, line } = pickedLine
+    const label = kind === 'startLine' ? 'Start' : 'End'
+    return (
+      <Stack gap="3.5" p="6">
+        <Heading as="h2" fontSize="lg" fontWeight="semibold">{label} line</Heading>
+        <Text fontSize="sm" color="fg.muted">Where the route {kind === 'startLine' ? 'begins' : 'finishes'}. Drag the circle at its end to change its length.</Text>
+        <SelectField
+          label="Leaves from"
+          value={line.side}
+          onChange={(v) => onLine(id, kind, { ...line, side: v as typeof line.side })}
+          options={[['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']]}
+        />
+        <Flex align="center" gap="2">
+          <Text fontSize="sm" fontWeight="medium">Length</Text>
+          <Button size="xs" variant="outline" aria-label="Shorter" disabled={line.length <= 20} onClick={() => onLine(id, kind, { ...line, length: Math.max(20, line.length - 10) })}>-</Button>
+          <Text fontSize="sm" minW="10" textAlign="center">{line.length}</Text>
+          <Button size="xs" variant="outline" aria-label="Longer" disabled={line.length >= 400} onClick={() => onLine(id, kind, { ...line, length: Math.min(400, line.length + 10) })}>+</Button>
+        </Flex>
+        <Button variant="outline" onClick={onClearLine}>Remove the {label.toLowerCase()} mark</Button>
+      </Stack>
+    )
+  }
+
   if (edge) {
     return (
       <Stack gap="3.5" p="6">
@@ -226,9 +253,16 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
               const title = (id: string) => (nodes.find((n) => n.id === id)?.data as StepData | undefined)?.content?.title || id
               return [e.id, `${title(e.source)} to ${title(e.target)}`]
             }),
+            // The start and end lines can have a stage glued to them as well.
+            ...nodes.flatMap((n): [string, string][] => {
+              if (n.data.kind !== 'step') return []
+              const s = n.data as StepData
+              const name = s.content.title || n.id
+              return [...(s.startLine ? [[`lead:start:${n.id}`, `Start line (${name})`] as [string, string]] : []), ...(s.endLine ? [[`lead:end:${n.id}`, `End line (${name})`] as [string, string]] : [])]
+            }),
           ]}
         />
-        <Text fontSize="xs" color="fg.muted">A glued stage sits on its connector, slides along it when dragged and follows it when steps move. Drop a stage near a connector to glue it.</Text>
+        <Text fontSize="xs" color="fg.muted">A glued stage sits on its connector or start or end line, slides along it when dragged and follows it when steps move. Drop a stage near a connector to glue it.</Text>
         <Button variant="outline" onClick={onDelete}>Delete stage</Button>
       </Stack>
     )
@@ -321,35 +355,6 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
                 </Button>
               </Stack>
             </Box>
-            <Box>
-              <Text fontSize="sm" fontWeight="semibold" mb="2">Where the route starts and ends</Text>
-              {(['startLine', 'endLine'] as const).map((kind) => {
-                const line = d[kind]
-                const label = kind === 'startLine' ? 'Start' : 'End'
-                return (
-                  <Stack key={kind} gap="2" mb="3">
-                    <Button size="sm" variant={line ? 'solid' : 'outline'} alignSelf="flex-start" onClick={() => onMark(kind, line ? null : node.id)}>
-                      {line ? `${label} of the route (click to clear)` : `Mark as the ${label.toLowerCase()}`}
-                    </Button>
-                    {line && (
-                      <Flex gap="2" align="flex-end">
-                        <SelectField
-                          label="Line leaves from"
-                          value={line.side}
-                          onChange={(v) => onStep(node.id, { [kind]: { ...line, side: v as typeof line.side } })}
-                          options={[['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']]}
-                        />
-                        <Flex align="center" gap="1" pb="1">
-                          <Button size="xs" variant="outline" aria-label="Shorter" disabled={line.length <= 20} onClick={() => onStep(node.id, { [kind]: { ...line, length: Math.max(20, line.length - 10) } })}>-</Button>
-                          <Text fontSize="sm" minW="10" textAlign="center">{line.length}</Text>
-                          <Button size="xs" variant="outline" aria-label="Longer" disabled={line.length >= 400} onClick={() => onStep(node.id, { [kind]: { ...line, length: Math.min(400, line.length + 10) } })}>+</Button>
-                        </Flex>
-                      </Flex>
-                    )}
-                  </Stack>
-                )
-              })}
-            </Box>
             <Checkbox.Root checked={d.anytime} onCheckedChange={(e) => onStep(node.id, { anytime: !!e.checked })}>
               <Checkbox.HiddenInput />
               <Checkbox.Control />
@@ -389,14 +394,27 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
         <Box borderWidth="1px" borderColor="border.muted" borderRadius="md" p="3">
           <Text fontSize="sm" fontWeight="semibold" mb="2">Start and end of the route</Text>
           <Stack gap="2">
-            {([['startLine', 'Start', route.hasStart], ['endLine', 'End', route.hasEnd]] as const).map(([kind, label, done]) => (
-              <Flex key={kind} align="center" justify="space-between" gap="2">
-                <Text fontSize="sm" color={done ? 'fg' : 'fg.muted'}>{label}: {done ? 'marked' : 'not marked yet'}</Text>
-                <Button size="xs" variant="outline" onClick={() => onPick(kind)}>{done ? 'Pick another' : 'Pick a step'}</Button>
-              </Flex>
+            {([['startLine', 'Start', route.start], ['endLine', 'End', route.end]] as const).map(([kind, label, mark]) => (
+              <Stack key={kind} gap="1.5">
+                <Flex align="center" justify="space-between" gap="2">
+                  <Text fontSize="sm" color={mark ? 'fg' : 'fg.muted'}>{label}: {mark ? 'marked' : 'not marked yet'}</Text>
+                  <Button size="xs" variant="outline" onClick={() => onPick(kind)}>{mark ? 'Pick another' : 'Pick a step'}</Button>
+                </Flex>
+                {mark && (
+                  <Flex align="center" gap="2">
+                    <Text fontSize="xs" color="fg.muted">Leaves from</Text>
+                    <NativeSelect.Root size="xs" w="auto">
+                      <NativeSelect.Field value={mark.line.side} onChange={(e) => onLine(mark.id, kind, { ...mark.line, side: e.target.value as typeof mark.line.side })}>
+                        {([['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']] as const).map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+                      </NativeSelect.Field>
+                      <NativeSelect.Indicator />
+                    </NativeSelect.Root>
+                  </Flex>
+                )}
+              </Stack>
             ))}
           </Stack>
-          <Text fontSize="xs" color="fg.muted" mt="2">You can also select any step and mark it in its panel. You will be asked when you publish if they are not marked.</Text>
+          <Text fontSize="xs" color="fg.muted" mt="2">Drag the circle at the end of a line to change its length. You will be asked when you publish if they are not marked.</Text>
         </Box>
       )}
       <Text fontSize="sm" color="fg.muted">

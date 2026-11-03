@@ -992,9 +992,13 @@ function EditorInner(props: EditorProps) {
   const hasStart = doc.nodes.some((n) => n.startLine)
   const hasEnd = doc.nodes.some((n) => n.endLine)
   const hasSteps = doc.nodes.some((n) => !CONTAINER_TYPES.includes(n.typeKey))
+  const startMark = doc.nodes.find((n) => n.startLine)
+  const endMark = doc.nodes.find((n) => n.endLine)
 
   // Marking where the route starts and ends: the canvas guides you (a message at the top), and while picking, clicking a step marks it.
   const [pick, setPick] = useState<'startLine' | 'endLine' | null>(null)
+  // A start or end line selected by clicking it, like a connector: it shows its own panel and can be removed with Delete.
+  const [selectedLine, setSelectedLine] = useState<{ id: string; kind: 'startLine' | 'endLine' } | null>(null)
 
   /**
    * Marks a step as the start or the end of the route (there is only one of each, so any other step loses its mark), or clears the mark.
@@ -1010,6 +1014,52 @@ function EditorInner(props: EditorProps) {
           const side = kind === 'startLine' ? 'top' : 'bottom'
           const box = absBox(n, byId)
           return { ...n, data: { ...n.data, [kind]: (n.data as StepData)[kind] ?? { side, length: Math.min(60, leadRoom(box, side)) } } }
+        })
+      }),
+    [setNodes],
+  )
+
+  /** Selects a start or end line, and deselects everything else (as clicking a connector does). */
+  const selectLine = useCallback(
+    (id: string, kind: 'startLine' | 'endLine') => {
+      setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)))
+      setEdges((es) => es.map((x) => (x.selected ? { ...x, selected: false } : x)))
+      setSelectedLine({ id, kind })
+    },
+    [setNodes, setEdges],
+  )
+
+  // Selecting anything else lets go of the line; Delete or Backspace clears the selected line's mark.
+  useEffect(() => {
+    if (selectedCount > 0 || selectedEdges.length > 0) setSelectedLine(null)
+  }, [selectedCount, selectedEdges.length])
+  useEffect(() => {
+    if (!selectedLine) return
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        markLine(selectedLine.kind, null)
+        setSelectedLine(null)
+      } else if (e.key === 'Escape') {
+        setSelectedLine(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedLine, markLine])
+
+  /** Sets how a step's start or end line leaves it (the side and the length). */
+  const setLine = useCallback(
+    (id: string, kind: 'startLine' | 'endLine', line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number }) =>
+      setNodes((ns) => {
+        const byId = new Map(ns.map((n) => [n.id, n]))
+        return ns.map((n) => {
+          if (n.id !== id || n.data.kind !== 'step') return n
+          // A line can never run off the top or left of the canvas, so it is shortened if a new side has less room.
+          const length = Math.min(line.length, leadRoom(absBox(n, byId), line.side))
+          return { ...n, data: { ...n.data, [kind]: { ...line, length } } }
         })
       }),
     [setNodes],
@@ -1063,8 +1113,8 @@ function EditorInner(props: EditorProps) {
 
   // What the nodes can ask for: renaming a step's title or a stage's label in place.
   const nodeActions = useMemo(
-    () => ({ rename: (id: string, title: string) => patchContent(id, { title }), renameStage: (id: string, label: string) => patchStage(id, { label }), resizeNode, resizeEnd: (id: string) => settle(id), resizeStage, snap }),
-    [patchContent, patchStage, resizeNode, settle, resizeStage, snap],
+    () => ({ rename: (id: string, title: string) => patchContent(id, { title }), renameStage: (id: string, label: string) => patchStage(id, { label }), resizeNode, resizeEnd: (id: string) => settle(id), resizeStage, setLine, selectedLine, selectLine, snap }),
+    [patchContent, patchStage, resizeNode, settle, resizeStage, setLine, selectedLine, selectLine, snap],
   )
 
   const issues = serverIssues && status === 'saved' ? serverIssues : local.issues
@@ -1173,6 +1223,7 @@ function EditorInner(props: EditorProps) {
               onNodesDelete={onNodesDelete}
               onNodeDragStop={onNodeDragStop}
               onNodeClick={onNodeClick}
+              onPaneClick={() => setSelectedLine(null)}
               connectionMode={ConnectionMode.Loose}
               snapToGrid={snap}
               snapGrid={[10, 10]}
@@ -1216,6 +1267,23 @@ function EditorInner(props: EditorProps) {
                 </Text>
                 <Button size="xs" variant="outline" onClick={() => setPick(null)}>Cancel</Button>
               </Flex>
+            )}
+            {glueHint?.connectorId.startsWith('lead:') && (
+              // Start and end lines are not connectors, so the spot a stage would glue to is marked here.
+              <Box
+                position="absolute"
+                left={`${glueHint.point.x * zoom + vx}px`}
+                top={`${glueHint.point.y * zoom + vy}px`}
+                w="10px"
+                h="10px"
+                transform="translate(-50%, -50%)"
+                bg="white"
+                borderWidth="2px"
+                borderColor="blue.600"
+                borderRadius="full"
+                zIndex={7}
+                pointerEvents="none"
+              />
             )}
             {dropHint && (
               <Box
@@ -1336,8 +1404,10 @@ function EditorInner(props: EditorProps) {
               onParent={setParent}
               onConnector={setConnector}
               onDelete={deleteSelected}
-              onMark={markLine}
-              route={{ hasStart, hasEnd, hasSteps }}
+              route={{ hasStart, hasEnd, hasSteps, start: startMark?.startLine && { id: startMark.id, line: startMark.startLine }, end: endMark?.endLine && { id: endMark.id, line: endMark.endLine } }}
+              onLine={setLine}
+              pickedLine={selectedLine && (() => { const n = doc.nodes.find((x) => x.id === selectedLine.id); const line = n?.[selectedLine.kind]; return line ? { ...selectedLine, line } : null })()}
+              onClearLine={() => { if (selectedLine) markLine(selectedLine.kind, null); setSelectedLine(null) }}
               onPick={setPick}
             />
           </Box>

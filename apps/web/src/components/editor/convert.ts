@@ -170,12 +170,19 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
   }
 
   const edgeIds = new Set(edges.map((e) => e.id))
+  // A stage glued to a start or end line stays glued only while that line exists.
+  const glueOk = (id: string) => {
+    if (!id.startsWith('lead:')) return edgeIds.has(id)
+    const [, which, nodeId] = id.split(':')
+    const n = nodes.find((x) => x.id === nodeId)
+    return !!n && n.data.kind === 'step' && !!(n.data as StepData)[which === 'start' ? 'startLine' : 'endLine']
+  }
   const stages = nodes
     .filter((n) => n.data.kind === 'stage')
     .map((n) => {
       const d = n.data as StageData
       const a = stageAnchor(n.position, d.orientation)
-      return { id: n.id.replace('stage:', ''), label: d.label, x: Math.round(a.x), y: Math.round(a.y), h: d.h, orientation: d.orientation ?? ('vertical' as const), labelSide: d.labelSide, ...(d.connectorId && edgeIds.has(d.connectorId) ? { connectorId: d.connectorId, at: d.at } : {}) }
+      return { id: n.id.replace('stage:', ''), label: d.label, x: Math.round(a.x), y: Math.round(a.y), h: d.h, orientation: d.orientation ?? ('vertical' as const), labelSide: d.labelSide, ...(d.connectorId && glueOk(d.connectorId) ? { connectorId: d.connectorId, at: d.at } : {}) }
     })
     .sort((a, b) => a.x - b.x)
 

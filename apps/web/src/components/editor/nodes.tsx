@@ -1,7 +1,7 @@
 'use client'
 
 import { Handle, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
-import { hasDrawnIcon, plainWeight, leadAnchor, leadEnd, minNodeHeight, nodeExtent, renderNode, shortDate, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
+import { hasDrawnIcon, plainWeight, leadAnchor, leadEnd, leadRoom, minNodeHeight, nodeExtent, renderNode, shortDate, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { StageData, StepData } from './convert'
 import { useMeasureVersion } from '@/lib/measure'
@@ -17,6 +17,11 @@ type NodeActions = {
   resizeEnd: (id: string) => void
   /** Drags one end of a stage divider to a point on the canvas. `n`/`s` are the top and bottom of a vertical bar, `w`/`e` the left and right of a horizontal one. */
   resizeStage: (id: string, end: 'n' | 's' | 'w' | 'e', point: { x: number; y: number }) => void
+  /** Sets how a step's start or end line leaves it: the side and the length. */
+  setLine: (id: string, kind: 'startLine' | 'endLine', line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number }) => void
+  /** The start or end line that is selected (by clicking it), and a way to select one. */
+  selectedLine: { id: string; kind: 'startLine' | 'endLine' } | null
+  selectLine: (id: string, kind: 'startLine' | 'endLine') => void
   snap: boolean
 }
 const NodeActionsContext = createContext<NodeActions | null>(null)
@@ -249,6 +254,34 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  /**
+   * Drags the far end of a start or end line to make it longer or shorter. It only moves along the line, so the side never changes; it snaps to
+   * the grid, is never shorter than 20, and never runs off the top or left of the canvas.
+   */
+  const startLineResize = (e: React.PointerEvent, kind: 'startLine' | 'endLine') => {
+    const line = data[kind]
+    if (!actions || !line) return
+    e.stopPropagation()
+    e.preventDefault()
+    const abs = rf.getInternalNode(id)?.internals.positionAbsolute ?? { x: 0, y: 0 }
+    const local = { x: 0, y: 0, w: data.w, h: data.h }
+    const anchor = leadAnchor(local, line.side)
+    const dir = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }[line.side]
+    const room = leadRoom({ x: abs.x, y: abs.y, w: data.w, h: data.h }, line.side)
+    const move = (ev: PointerEvent) => {
+      const p = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY })
+      const along = (p.x - abs.x - anchor.x) * dir.x + (p.y - abs.y - anchor.y) * dir.y
+      const length = Math.min(room, Math.max(20, actions.snap ? Math.round(along / 10) * 10 : Math.round(along)))
+      actions.setLine(id, kind, { side: line.side, length })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
   // The step's box with what hangs off it (condition pill, deadline chip): hover and selection outline all of it, since they are part of the step.
   const ext = useMemo(
     () => nodeExtent({ w: data.w, h: data.h, conditionText: data.content.conditionText, deadlineLabel: data.content.deadline ? shortDate(data.content.deadline.date) : undefined }),
@@ -290,20 +323,65 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
         setEditing(true)
       }}
       className={`step-node${editing ? ' editing' : ''}${data.flag ? ' flagged' : ''}${data.dropTarget ? ' drop-target' : ''}`} style={{ width: data.w, height: data.h }} >
-      {[data.startLine, data.endLine].map((line, i) => {
+      {(['startLine', 'endLine'] as const).map((kind) => {
+        const line = data[kind]
         if (!line) return null
         const box = { x: 0, y: 0, w: data.w, h: data.h }
         const a = leadAnchor(box, line.side)
         const b = leadEnd(box, line)
+        const picked = actions?.selectedLine?.id === id && actions.selectedLine.kind === kind
+        const d = `M${a.x} ${a.y}L${b.x} ${b.y}`
         return (
-          <svg key={i} width="1" height="1" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} aria-hidden>
-            <path d={`M${a.x} ${a.y}L${b.x} ${b.y}`} fill="none" stroke="#2563EB" strokeWidth={3} strokeDasharray="8 7" strokeLinecap="round" />
-            <text x={b.x + (line.side === 'left' ? -6 : line.side === 'right' ? 6 : 8)} y={b.y + (line.side === 'top' ? -4 : line.side === 'bottom' ? 14 : 4)} textAnchor={line.side === 'left' ? 'end' : 'start'} style={{ fontSize: 11, fontWeight: 500 }} fill="#2563EB">
-              {line === data.startLine ? 'Start' : 'End'}
+          <svg key={kind} width="1" height="1" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} aria-hidden>
+            <path d={d} fill="none" stroke="#2563EB" strokeWidth={picked ? 4.5 : 3} strokeDasharray="8 7" strokeLinecap="round" />
+            {/* A wide invisible band over the line, so it can be hovered and clicked like a connector. */}
+            {actions && (
+              <path
+                d={d}
+                className="nopan nodrag lead-hit"
+                fill="none"
+                stroke="transparent"
+                strokeWidth={16}
+                style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
+                onPointerDown={(e) => {
+                  e.stopPropagation()
+                  actions.selectLine(id, kind)
+                }}
+                // The click must not reach the step, or React Flow would select the step and let go of the line.
+                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+              />
+            )}
+            <text x={b.x + (line.side === 'left' ? -6 : line.side === 'right' ? 6 : 8)} y={b.y + (line.side === 'top' ? -4 : line.side === 'bottom' ? 14 : 4)} textAnchor={line.side === 'left' ? 'end' : 'start'} style={{ fontSize: 11, fontWeight: 500, pointerEvents: 'none' }} fill="#2563EB">
+              {kind === 'startLine' ? 'Start' : 'End'}
             </text>
           </svg>
         )
       })}
+      {actions && !editing &&
+        (['startLine', 'endLine'] as const).map((kind) => {
+          const line = data[kind]
+          if (!line) return null
+          // Shown while the step is hovered or selected, and for as long as the line itself is the selected thing.
+          const picked = actions.selectedLine?.id === id && actions.selectedLine.kind === kind
+          if (!(selected || hovered || picked)) return null
+          const b = leadEnd({ x: 0, y: 0, w: data.w, h: data.h }, line)
+          const vertical = line.side === 'top' || line.side === 'bottom'
+          return (
+            <div
+              key={kind}
+              className="nopan nodrag lead-end"
+              style={{ left: b.x, top: b.y, cursor: vertical ? 'ns-resize' : 'ew-resize' }}
+              title={`Drag to change the length of the ${kind === 'startLine' ? 'start' : 'end'} line`}
+              onPointerDown={(e) => {
+                actions.selectLine(id, kind)
+                startLineResize(e, kind)
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+            />
+          )
+        })}
       <div className="step-bbox" style={{ left: -ext.left, top: -ext.top, width: data.w + ext.left + ext.right, height: data.h + ext.top + ext.bottom }} />
       <svg width={data.w} height={data.h} viewBox={`0 0 ${data.w} ${data.h}`} style={{ overflow: 'visible', display: 'block' }} dangerouslySetInnerHTML={{ __html: markup }} />
       {editing && spec && (

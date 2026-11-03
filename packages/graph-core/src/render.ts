@@ -600,11 +600,17 @@ export function stageGeometry(stage: StageLike): {
 /**
  * The right and bottom edge a stage needs, including its label, so the canvas is big enough to show it.
  */
-export function stageBounds(stage: StageLike): { right: number; bottom: number } {
+export function stageBounds(stage: StageLike): { left: number; top: number; right: number; bottom: number } {
   const g = stageGeometry(stage)
   const textW = measureText(stage.label, STAGE_FONT, SMALL_WEIGHT)
+  const labelLeft = g.label.anchor === 'start' ? g.label.x : g.label.anchor === 'middle' ? g.label.x - textW / 2 : g.label.x - textW
   const labelRight = g.label.anchor === 'start' ? g.label.x + textW : g.label.anchor === 'middle' ? g.label.x + textW / 2 : g.label.x
-  return { right: Math.max(g.bar.x + g.bar.w, labelRight), bottom: Math.max(g.bar.y + g.bar.h, g.label.y + 8) }
+  return {
+    left: Math.min(g.bar.x, labelLeft),
+    top: Math.min(g.bar.y, g.label.y - 14),
+    right: Math.max(g.bar.x + g.bar.w, labelRight),
+    bottom: Math.max(g.bar.y + g.bar.h, g.label.y + 8),
+  }
 }
 
 /**
@@ -615,7 +621,7 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const out: string[] = []
   out.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${graph.width} ${graph.height}" width="${graph.width}" height="${graph.height}" role="img" aria-label="Roadmap graph" font-family="${FONT}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${graph.originX ?? 0} ${graph.originY ?? 0} ${graph.width} ${graph.height}" width="${graph.width}" height="${graph.height}" role="img" aria-label="Roadmap graph" font-family="${FONT}">`,
   )
 
   const containers = graph.nodes.filter((n) => registry.nodes[n.typeKey]?.shape === 'container' || registry.nodes[n.typeKey]?.shape === 'group')

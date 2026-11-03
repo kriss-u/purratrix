@@ -8,8 +8,6 @@ type Side = LeadLineT['side']
 export const LEAD_DEFAULT = 60
 export const LEAD_MIN = 20
 export const LEAD_MAX = 400
-/** Space kept between a line's far end and the top or left edge of the canvas. */
-const MARGIN = 12
 
 const DIRS: Record<Side, { x: number; y: number }> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
 
@@ -32,11 +30,11 @@ export function leadEnd(node: Box, line: LeadLineT): { x: number; y: number } {
 }
 
 /**
- * The longest a line can be on this side without running off the top or left of the canvas.
+ * The longest a start or end line can be. It is no longer held back by the top or left of the canvas: the map's drawing area grows to take in
+ * anything that sticks out that way, so a line can be as long as the limit on any side.
  */
-export function leadRoom(node: Box, side: Side): number {
-  const room = side === 'top' ? node.y - MARGIN : side === 'left' ? node.x - MARGIN : LEAD_MAX
-  return Math.max(LEAD_MIN, Math.min(LEAD_MAX, Math.floor(room / 10) * 10))
+export function leadRoom(_node: Box, _side: Side): number {
+  return LEAD_MAX
 }
 
 /**

@@ -1,5 +1,6 @@
-import { leadEnd, migrateMarkers, routeChain } from './markers'
-import { connectorPolyline, pointAlong, stageAtPoint, stageBounds } from './render'
+import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers'
+import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render'
+import { HOLDER_TYPES } from './route'
 import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema'
 
 export type CompiledNode = {
@@ -42,6 +43,9 @@ export type CompiledGraph = {
   heldBack: string[]
   width: number
   height: number
+  /** The top left of the drawing area. It is 0, 0 unless something sticks out above or to the left of the canvas, which then still shows. */
+  originX?: number
+  originY?: number
 }
 
 export type CompileIssue = { kind: string; nodeId?: string; message: string }
@@ -125,6 +129,11 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
   const anytimeIds = new Set(doc.nodes.filter((n) => n.anytime).map((n) => n.id))
   const heldBack = nodes.filter((n) => !reachable.has(n.id) && !anytimeIds.has(n.id)).map((n) => n.id)
   heldBack.forEach((id) => issues.push({ kind: 'disconnected', nodeId: id, message: 'Node is not on the route' }))
+  // A roadmap with steps in it but no marked start or end is unhealthy: readers cannot tell where the route begins or finishes.
+  if (nodes.some((n) => !HOLDER_TYPES.includes(n.typeKey))) {
+    if (!nodes.some((n) => n.startLine)) issues.push({ kind: 'no_start', message: 'No start is marked. Mark the step where the route begins.' })
+    if (!nodes.some((n) => n.endLine)) issues.push({ kind: 'no_end', message: 'No end is marked. Mark the step where the route finishes.' })
+  }
   const visible = nodes.filter((n) => !heldBack.includes(n.id))
   const visibleIds = new Set(visible.map((n) => n.id))
   const edges = doc.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
@@ -134,6 +143,16 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
 
   // A stage glued to a connector sits on it, wherever the steps have been moved to. Its saved position is used if the connector is gone.
   const stages = doc.stages.map((s) => {
+    // A stage is glued to a connector (its id) or to a start or end line ("lead:start:<step id>" or "lead:end:<step id>").
+    if (s.connectorId?.startsWith('lead:')) {
+      const [, which, nodeId] = s.connectorId.split(':')
+      const node = doc.nodes.find((n) => n.id === nodeId)
+      const line = which === 'start' ? node?.startLine : which === 'end' ? node?.endLine : undefined
+      if (!node || !line) return s
+      const along = pointAlong([leadAnchor(node, line.side), leadEnd(node, line)], s.at ?? 0.5)
+      const at = stageAtPoint(s, along)
+      return { ...s, x: Math.round(at.x), y: Math.round(at.y) }
+    }
     const edge = s.connectorId ? doc.edges.find((e) => e.id === s.connectorId) : undefined
     const a = edge && doc.nodes.find((n) => n.id === edge.source)
     const b = edge && doc.nodes.find((n) => n.id === edge.target)
@@ -146,11 +165,19 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
   const viaY = edges.flatMap((e) => (e.via ?? []).map((p) => p.y))
   // Start and end lines stick out of their steps, so the canvas has to cover their far ends too.
   const leadEnds = visible.flatMap((n) => [n.startLine, n.endLine].flatMap((l) => (l ? [leadEnd(n, l)] : [])))
-  const width = Math.max(0, ...visible.map((n) => n.x + n.w), ...leadEnds.map((p) => p.x), ...stages.map((s) => stageBounds(s).right), ...viaX) + 40
-  const height = Math.max(0, ...visible.map((n) => n.y + n.h), ...leadEnds.map((p) => p.y), ...stages.map((s) => stageBounds(s).bottom), ...viaY) + 40
+  const reach = visible.map((n) => ({ n, e: nodeExtent({ w: n.w, h: n.h, conditionText: n.conditionText, deadlineLabel: n.deadline?.label }) }))
+  // The drawing area starts at 0, 0 unless something sticks out above or to the left, in which case it starts a little before that.
+  const minX = Math.min(0, ...reach.map(({ n, e }) => n.x - e.left), ...leadEnds.map((p) => p.x), ...stages.map((s) => stageBounds(s).left), ...viaX)
+  const minY = Math.min(0, ...reach.map(({ n, e }) => n.y - e.top), ...leadEnds.map((p) => p.y), ...stages.map((s) => stageBounds(s).top), ...viaY)
+  const originX = minX < 0 ? Math.floor(minX - 20) : 0
+  const originY = minY < 0 ? Math.floor(minY - 20) : 0
+  const right = Math.max(0, ...reach.map(({ n, e }) => n.x + n.w + e.right), ...leadEnds.map((p) => p.x), ...stages.map((s) => stageBounds(s).right), ...viaX) + 40
+  const bottom = Math.max(0, ...reach.map(({ n, e }) => n.y + n.h + e.bottom), ...leadEnds.map((p) => p.y), ...stages.map((s) => stageBounds(s).bottom), ...viaY) + 40
+  const width = right - originX
+  const height = bottom - originY
 
   return {
-    graph: { stages, nodes: visible, edges, route, heldBack, width, height },
+    graph: { stages, nodes: visible, edges, route, heldBack, width, height, originX, originY },
     issues,
   }
 }
