@@ -30,7 +30,7 @@ import { previewChannel } from '../PreviewLive'
 import { CONTAINER_TYPES, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 import { BackIcon, BalancedIcon, ChevronDownIcon, CompactIcon, ComfortableIcon, CursorIcon, GridIcon, HandIcon, RedoIcon, RevertIcon, RouteIcon, UndoIcon } from './icons'
 import { RouteEdge } from './edges'
-import { arrangeLayout, DENSITIES, type Density } from './arrange'
+import { arrangeLayout, distributeGroupItems, DENSITIES, type Density } from './arrange'
 import { absBox, autoRoute, autoSides, clearStages, fitGroups, isManual, squareUpBends, GLUE_REACH, groupAfterDrop, nearestConnector, placeStages, pushForLabels, resolveOverlaps, slideStage, UNGLUE_DISTANCE } from './layout'
 import { StartEndDialog, type StartEnd } from './StartEndDialog'
 import { Inspector } from './Inspector'
@@ -982,6 +982,13 @@ function EditorInner(props: EditorProps) {
     settle(...nodes.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => n.id))
   }, [nodes, edges, setNodes, setEdges, settle])
 
+  /** Spreads the steps inside one group or sub-roadmap evenly, using the chosen spacing preset. Can be undone. */
+  const distributeGroup = useCallback((groupId: string) => {
+    const next = distributeGroupItems(nodes, density, registry, groupId)
+    if (next === nodes) return
+    setNodes(next)
+    settle(groupId)
+  }, [nodes, density, registry, setNodes, settle])
 
   // While a step is being dragged, groups are left as they are, so a step can be pulled out of its group (a group that kept growing to hold it
   // would never let it go). They settle on release. Resizing is different: a group follows a step that is resized, live.
@@ -1601,6 +1608,7 @@ function EditorInner(props: EditorProps) {
               onParent={setParent}
               onConnector={setConnector}
               onDelete={deleteSelected}
+              onDistribute={distributeGroup}
               route={{ hasStart, hasEnd, hasSteps, start: startMark?.startLine && { id: startMark.id, line: startMark.startLine }, end: endMark?.endLine && { id: endMark.id, line: endMark.endLine } }}
               onLine={setLine}
               onEdgeSide={setEdgeSide}

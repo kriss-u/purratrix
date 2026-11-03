@@ -17,6 +17,8 @@ type Props = {
   onParent: (id: string, parentId: string | null) => void
   onConnector: (id: string, key: string) => void
   onDelete: () => void
+  /** Spreads the steps inside a group or sub-roadmap evenly. */
+  onDistribute: (id: string) => void
   /** Where the route stands, and a way to start picking the start or the end on the canvas. */
   route: { hasStart: boolean; hasEnd: boolean; hasSteps: boolean; start?: { id: string; line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number } }; end?: { id: string; line: { side: 'top' | 'right' | 'bottom' | 'left'; length: number } } }
   onPick: (kind: 'startLine' | 'endLine') => void
@@ -189,7 +191,7 @@ function IssueList({ issues }: { issues: CompileIssue[] }) {
 /**
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check.
  */
-export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
+export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete, onDistribute, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
   if (pickedLine && !node && !edge) {
     const { id, kind, line } = pickedLine
     const label = kind === 'startLine' ? 'Start' : 'End'
@@ -311,6 +313,14 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
           <Checkbox.Control />
           <Checkbox.Label fontSize="sm">{isContainer ? 'Fit to the steps inside' : 'Fit width to the title (no wrapping)'}</Checkbox.Label>
         </Checkbox.Root>
+        {isContainer && (
+          <Box>
+            <Button size="sm" variant="outline" onClick={() => onDistribute(node.id)} disabled={nodes.filter((n) => n.parentId === node.id && n.data.kind === 'step').length < 2}>
+              Distribute content evenly
+            </Button>
+            <Text fontSize="xs" color="fg.muted" mt="1.5">Keeps the order of the steps inside and puts the same space between each.</Text>
+          </Box>
+        )}
         {!isContainer && <Text fontSize="xs" color="fg.muted" mt="-2">Resizing the shape by hand turns this off, and the title wraps.</Text>}
         {!isContainer && (
           <>

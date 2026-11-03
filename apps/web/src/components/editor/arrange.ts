@@ -134,7 +134,10 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
       const s = size(byId.get(id)!)
       const target = anchorOf.get(id)?.inside
       // Level with the step it points at inside the group (so the connector between them is straight).
-      const y = target ? g.y + target.position.y + (target.data as StepData).h / 2 - s.h / 2 : g.y
+      // It never reaches above the top or below the bottom of the group, though: when lining up would push it past either, it sits at the group's
+      // highest (or lowest) point instead, and the connector bends rather than going straight.
+      const level = target ? g.y + target.position.y + (target.data as StepData).h / 2 - s.h / 2 : g.y
+      const y = s.h >= g.h ? g.y : Math.min(Math.max(level, g.y), g.y + g.h - s.h)
       const inColumn = (x: number) => !!reserved && x < reserved.x1 && x + s.w > reserved.x0
       // Whether the spot is clear of what has been placed (the group itself and the step it hangs under are not in the way).
       const clear = (x: number, useColumn = true) =>
@@ -174,7 +177,8 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
         return b.x < area.x + area.w && b.x + b.w > area.x && b.y < area.y + area.h && b.y + b.h > area.y
       })
       if (blocked) continue
-      let y = host.y + host.h / 2 - total / 2
+      // Centred on the step, but never higher than its top: what is taller than the step starts level with the step's top.
+      let y = Math.max(host.y, host.y + host.h / 2 - total / 2)
       for (const id of ids) {
         const s = size(byId.get(id)!)
         pos.set(id, { x: Math.round(side > 0 ? x : x + w - s.w), y })
@@ -211,7 +215,8 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
       if (i === row.length - 1 && r + 1 < rows.length) {
         // The last step of a row: its notes go beside it, away from the row, so the connector down to the next row is clear.
         const stack = own.reduce((sum, note) => sum + size(byId.get(note)!).h, 0) + GAP_NOTE * (own.length - 1)
-        let y = host.y + host.h / 2 - stack / 2
+        // Centred on the step, but never higher than its top: what is taller than the step starts level with the step's top.
+        let y = Math.max(host.y, host.y + host.h / 2 - stack / 2)
         for (const note of own) {
           const s = size(byId.get(note)!)
           pos.set(note, { x: Math.round(dir > 0 ? host.x + host.w + GAP_CONNECTED : host.x - GAP_CONNECTED - s.w), y })
@@ -221,6 +226,7 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
         }
       } else if (r === rows.length - 1 && placeBeside(host, own, dir)) {
         // On the last row, a note goes beside its step when there is room within the width the layout already has, so nothing hangs below the end of the route.
+        for (const note of own) placeSatellites(note, dir)
       } else {
         deepest = Math.max(deepest, hangUnder(host, own))
       }
@@ -267,13 +273,13 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
  * space between each and the next (the preset's inner spacing, counting any condition pill or deadline chip), lined up on the left (or the top), and
  * the group is then made to fit them again.
  */
-function distributeGroupItems(nodes: FlowNode[], density: Density, registry?: Registry): FlowNode[] {
+export function distributeGroupItems(nodes: FlowNode[], density: Density, registry?: Registry, only?: string): FlowNode[] {
   const inner = DENSITIES.find((d) => d.key === density)!.inner
   const children = new Map<string, FlowNode[]>()
   for (const n of nodes) if (n.parentId && n.data.kind === 'step') children.set(n.parentId, [...(children.get(n.parentId) ?? []), n])
   const moved = new Map<string, { x: number; y: number }>()
-  for (const [, kids] of children) {
-    if (kids.length < 2) continue
+  for (const [groupId, kids] of children) {
+    if (kids.length < 2 || (only && groupId !== only)) continue
     const size = (n: FlowNode) => ({ w: (n.data as StepData).w, h: (n.data as StepData).h })
     const centreY = kids.map((k) => k.position.y + size(k).h / 2)
     const row = Math.max(...centreY) - Math.min(...centreY) <= 40
