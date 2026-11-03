@@ -131,3 +131,60 @@ export function routeAround(from: Pt, fromSide: SideName, to: Pt, toSide: SideNa
   })
   return path
 }
+
+export type Axis = 'h' | 'v'
+
+/** The direction a connector runs when it leaves or arrives at a side of a step: sideways for the left and right, up and down for the top and bottom. */
+export const axisOfSide = (s: SideName): Axis => (s === 'left' || s === 'right' ? 'h' : 'v')
+
+/**
+ * Turns a path into one made only of horizontal and vertical runs. Wherever two neighbouring points are not lined up (so the line between
+ * them would be slanted), a corner is added: the first run leaves the step the way its side faces, the last arrives the way its side faces, and
+ * the runs in between alternate. Points already lined up are kept, and points left in the middle of a straight run are dropped.
+ */
+export function orthogonalize(pts: Pt[], fromAxis: Axis, toAxis: Axis): Pt[] {
+  if (pts.length < 2) return pts
+  const out: Pt[] = [pts[0]!]
+  // The direction of the run just drawn.
+  let prev: Axis | null = null
+  const push = (q: Pt) => {
+    const p = out[out.length - 1]!
+    if (p.x === q.x && p.y === q.y) return
+    prev = p.y === q.y ? 'h' : 'v'
+    out.push(q)
+  }
+  for (let i = 1; i < pts.length; i++) {
+    const p = out[out.length - 1]!
+    const q = pts[i]!
+    if (p.x === q.x || p.y === q.y) {
+      push(q)
+      continue
+    }
+    const first = out.length === 1
+    const last = i === pts.length - 1
+    if (first && last && fromAxis === toAxis) {
+      // Both ends face the same way but are not in line: a step in the middle.
+      if (fromAxis === 'h') {
+        const cx = (p.x + q.x) / 2
+        push({ x: cx, y: p.y })
+        push({ x: cx, y: q.y })
+      } else {
+        const cy = (p.y + q.y) / 2
+        push({ x: p.x, y: cy })
+        push({ x: q.x, y: cy })
+      }
+      push(q)
+      continue
+    }
+    const lead: Axis = first ? fromAxis : prev === 'h' ? 'v' : 'h'
+    const corner: Pt = last && !first ? (toAxis === 'h' ? { x: p.x, y: q.y } : { x: q.x, y: p.y }) : lead === 'h' ? { x: q.x, y: p.y } : { x: p.x, y: q.y }
+    push(corner)
+    push(q)
+  }
+  return out.filter((p, i, all) => {
+    if (i === 0 || i === all.length - 1) return true
+    const a = all[i - 1]!
+    const b = all[i + 1]!
+    return !((a.x === p.x && p.x === b.x) || (a.y === p.y && p.y === b.y))
+  })
+}

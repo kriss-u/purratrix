@@ -20,7 +20,7 @@ import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Badge, Box, Button, Dialog, Flex, Menu, Portal, Separator, Stack, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { compileRoadmap, fitNodeWidth, LEGACY_MARKER_TYPES, leadEnd, migrateMarkers, minNodeHeight, parseRoadmapDoc, suggestLines, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, fitNodeWidth, LEGACY_MARKER_TYPES, leadEnd, leadRoom, migrateMarkers, minNodeHeight, parseRoadmapDoc, suggestLines, RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
 import NextLink from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { graphql } from '@/gql'
@@ -30,7 +30,7 @@ import { previewChannel } from '../PreviewLive'
 import { CONTAINER_TYPES, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 import { BackIcon, ChevronDownIcon, CursorIcon, HandIcon, RedoIcon, RevertIcon, UndoIcon } from './icons'
 import { RouteEdge } from './edges'
-import { absBox, autoRoute, autoSides, fitGroups, isManual, GLUE_REACH, groupAfterDrop, nearestConnector, placeStages, pushForLabels, resolveOverlaps, slideStage, UNGLUE_DISTANCE } from './layout'
+import { absBox, autoRoute, autoSides, fitGroups, isManual, squareUpBends, GLUE_REACH, groupAfterDrop, nearestConnector, placeStages, pushForLabels, resolveOverlaps, slideStage, UNGLUE_DISTANCE } from './layout'
 import { StartEndDialog, type StartEnd } from './StartEndDialog'
 import { Inspector } from './Inspector'
 import { PaletteSwatch } from './PaletteSwatch'
@@ -42,6 +42,14 @@ const SaveDraftMutation = graphql(`
     saveDraft(roadmapId: $roadmapId, doc: $doc, baseRev: $baseRev) {
       rev
       issues
+    }
+  }
+`)
+
+const DiscardMutation = graphql(`
+  mutation DiscardDraft($roadmapId: ID!) {
+    discardDraft(roadmapId: $roadmapId) {
+      rev
     }
   }
 `)
@@ -279,6 +287,10 @@ function EditorInner(props: EditorProps) {
 
   const [saveDraft] = useMutation(SaveDraftMutation)
   const [publishRoadmap, publishState] = useMutation(PublishMutation)
+  const [discardDraftMutation, discardState] = useMutation(DiscardMutation)
+  // Asking before the draft is thrown away, and set while it is, so the editor stops saving over the reset.
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const discarding = useRef(false)
 
   const revRef = useRef(props.rev)
   const lastSaved = useRef(JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc)))
@@ -332,6 +344,7 @@ function EditorInner(props: EditorProps) {
    */
   const save = useCallback((): Promise<void> => {
     queue.current = queue.current.then(async () => {
+      if (discarding.current) return
       const json = latestJson.current
       if (json === lastSaved.current) return
       if (!RoadmapDoc.safeParse(JSON.parse(json)).success) {
@@ -749,6 +762,32 @@ function EditorInner(props: EditorProps) {
   }, [rf, nodes, edges])
 
   /**
+   * Throws the draft away and goes back to the published version: waits for any save in flight, resets the draft on the server, tells open
+   * preview tabs, and reloads so the editor starts again from the published roadmap.
+   */
+  const discardDraft = useCallback(async () => {
+    discarding.current = true
+    await queue.current
+    let failure = ''
+    const result = await discardDraftMutation({ variables: { roadmapId } }).catch((error: unknown) => {
+      failure = error instanceof Error ? error.message : String(error)
+      return null
+    })
+    if (!result?.data?.discardDraft) {
+      discarding.current = false
+      setConfirmDiscard(false)
+      // The server's own message is shown, so a missing mutation (an API that has not been restarted) or a rejected reset can be told apart from a bad connection.
+      return setBanner({ tone: 'error', text: `Could not discard the draft${failure ? `: ${failure}` : '. Check your connection and try again.'}` })
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(previewChannel(roadmapId))
+      channel.postMessage({ rev: result.data.discardDraft.rev })
+      channel.close()
+    }
+    window.location.reload()
+  }, [discardDraftMutation, roadmapId])
+
+  /**
    * Saves pending changes, then publishes. Held back nodes ask for a confirmation first.
    */
   const publish = useCallback(
@@ -854,7 +893,7 @@ function EditorInner(props: EditorProps) {
     if (next !== nodes) setNodes(next)
     // Connectors follow: each end moves to the side of its step that faces the other step.
     // ...and each connector's bend points are worked out (to go around steps in its way) and kept, so they are saved with the roadmap.
-    const routed = autoRoute(next, autoSides(next, edges))
+    const routed = squareUpBends(next, autoRoute(next, autoSides(next, edges)))
     if (routed !== edges) setEdges(routed)
   }, [nodes, edges, registry, setNodes, setEdges, settleTick, dragging])
 
@@ -950,6 +989,48 @@ function EditorInner(props: EditorProps) {
   const [ends, setEnds] = useState<{ suggestion: StartEnd; thenPublish: boolean } | null>(null)
   const [publishAfterEnds, setPublishAfterEnds] = useState(false)
   const hasEnds = doc.nodes.some((n) => n.startLine) && doc.nodes.some((n) => n.endLine)
+  const hasStart = doc.nodes.some((n) => n.startLine)
+  const hasEnd = doc.nodes.some((n) => n.endLine)
+  const hasSteps = doc.nodes.some((n) => !CONTAINER_TYPES.includes(n.typeKey))
+
+  // Marking where the route starts and ends: the canvas guides you (a message at the top), and while picking, clicking a step marks it.
+  const [pick, setPick] = useState<'startLine' | 'endLine' | null>(null)
+
+  /**
+   * Marks a step as the start or the end of the route (there is only one of each, so any other step loses its mark), or clears the mark.
+   * A new mark starts above the step for a start and below it for an end.
+   */
+  const markLine = useCallback(
+    (kind: 'startLine' | 'endLine', nodeId: string | null) =>
+      setNodes((ns) => {
+        const byId = new Map(ns.map((n) => [n.id, n]))
+        return ns.map((n) => {
+          if (n.data.kind !== 'step') return n
+          if (n.id !== nodeId) return (n.data as StepData)[kind] ? { ...n, data: { ...n.data, [kind]: undefined } } : n
+          const side = kind === 'startLine' ? 'top' : 'bottom'
+          const box = absBox(n, byId)
+          return { ...n, data: { ...n.data, [kind]: (n.data as StepData)[kind] ?? { side, length: Math.min(60, leadRoom(box, side)) } } }
+        })
+      }),
+    [setNodes],
+  )
+
+  useEffect(() => {
+    if (!pick) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPick(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pick])
+
+  /** In pick mode, clicking a step marks it; after the start is marked, the end is asked for next. */
+  const onNodeClick = useCallback(
+    (_: unknown, node: FlowNode) => {
+      if (!pick || node.data.kind !== 'step' || CONTAINER_TYPES.includes((node.data as StepData).typeKey)) return
+      markLine(pick, node.id)
+      setPick(pick === 'startLine' && !doc.nodes.some((n) => n.endLine && n.id !== node.id) ? 'endLine' : null)
+    },
+    [pick, markLine, doc],
+  )
 
   const openEnds = useCallback(
     (thenPublish: boolean) => {
@@ -1008,9 +1089,11 @@ function EditorInner(props: EditorProps) {
           <Button size="sm" variant="outline" onClick={() => void openPreview()} disabled={status === 'conflict'}>
             Preview
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => openEnds(false)}>
-            Start and end
-          </Button>
+          {published && (
+            <Button size="sm" variant="ghost" onClick={() => setConfirmDiscard(true)} disabled={status === 'conflict'} title="Throw away your changes and go back to the published version">
+              Discard draft
+            </Button>
+          )}
           <Button size="sm" loading={publishState.loading} onClick={() => (hasEnds ? void publish(false) : openEnds(true))} disabled={status === 'conflict'}>
             Publish
           </Button>
@@ -1070,7 +1153,7 @@ function EditorInner(props: EditorProps) {
               if (r) setGhost({ x: e.clientX - r.left, y: e.clientY - r.top })
             }}
             onMouseLeave={() => setGhost(null)}
-            css={armed ? { '& .react-flow__pane, & .react-flow__node, & .react-flow__edge': { cursor: 'crosshair !important' } } : undefined}
+            css={armed || pick ? { '& .react-flow__pane, & .react-flow__node, & .react-flow__edge': { cursor: 'crosshair !important' } } : undefined}
           >
             <ReactFlow
               nodes={displayNodes}
@@ -1089,6 +1172,7 @@ function EditorInner(props: EditorProps) {
               reconnectRadius={reconnectRadiusFor(zoom)}
               onNodesDelete={onNodesDelete}
               onNodeDragStop={onNodeDragStop}
+              onNodeClick={onNodeClick}
               connectionMode={ConnectionMode.Loose}
               snapToGrid={snap}
               snapGrid={[10, 10]}
@@ -1106,6 +1190,33 @@ function EditorInner(props: EditorProps) {
             >
               <Background gap={10} size={1.4} color="#c9c9d1" />
             </ReactFlow>
+            {pick && (
+              // Only while you are picking, because you asked to: it is never shown on its own, since the roadmap may still be a work in progress.
+              <Flex
+                position="absolute"
+                top="3"
+                left="50%"
+                transform="translateX(-50%)"
+                zIndex={6}
+                align="center"
+                gap="3"
+                maxW="90%"
+                px="4"
+                py="2.5"
+                bg="bg.panel"
+                borderWidth="1px"
+                borderColor="blue.500"
+                borderRadius="lg"
+                boxShadow="lg"
+                role="status"
+              >
+                <Box w="2" h="2" borderRadius="full" bg="blue.500" flexShrink={0} />
+                <Text fontSize="sm" fontWeight="medium">
+                  {pick === 'startLine' ? 'Click the step where the route starts.' : 'Click the step where the route ends.'}
+                </Text>
+                <Button size="xs" variant="outline" onClick={() => setPick(null)}>Cancel</Button>
+              </Flex>
+            )}
             {dropHint && (
               <Box
                 position="absolute"
@@ -1225,6 +1336,9 @@ function EditorInner(props: EditorProps) {
               onParent={setParent}
               onConnector={setConnector}
               onDelete={deleteSelected}
+              onMark={markLine}
+              route={{ hasStart, hasEnd, hasSteps }}
+              onPick={setPick}
             />
           </Box>
         </Flex>
@@ -1238,6 +1352,28 @@ function EditorInner(props: EditorProps) {
         onCancel={() => setEnds(null)}
         onConfirm={applyEnds}
       />
+
+      <Dialog.Root open={confirmDiscard} onOpenChange={(e) => !e.open && !discardState.loading && setConfirmDiscard(false)} role="alertdialog">
+        <Portal>
+          <Dialog.Backdrop />
+          <Dialog.Positioner>
+            <Dialog.Content>
+              <Dialog.Header>
+                <Dialog.Title>Discard this draft?</Dialog.Title>
+              </Dialog.Header>
+              <Dialog.Body>
+                <Text>
+                  Everything you changed since the last publish is thrown away, and the draft goes back to the version readers see now. This cannot be undone.
+                </Text>
+              </Dialog.Body>
+              <Dialog.Footer>
+                <Button variant="outline" onClick={() => setConfirmDiscard(false)} disabled={discardState.loading}>Keep editing</Button>
+                <Button colorPalette="red" loading={discardState.loading} onClick={() => void discardDraft()}>Discard draft</Button>
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Portal>
+      </Dialog.Root>
 
       <Dialog.Root open={confirm !== null} onOpenChange={(e) => !e.open && setConfirm(null)} role="alertdialog">
         <Portal>

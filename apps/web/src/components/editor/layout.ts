@@ -1,4 +1,4 @@
-import { edgeSides, routedPolyline, sidePoint, type Side, CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, connectorPolyline, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, shortDate, pointAlong, projectOnPolyline, stageAtPoint, stageCenter, type Registry } from '@ecm/graph-core'
+import { axisOfSide, defaultPolyline, orthogonalize, pathHits, routedPolyline, sidePoint, type Side, CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, connectorPolyline, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, shortDate, pointAlong, projectOnPolyline, stageAtPoint, stageCenter, type Registry } from '@ecm/graph-core'
 import { CONTAINER_TYPES, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 type Pt = { x: number; y: number }
@@ -133,7 +133,7 @@ export function groupNeeds(group: FlowNode, nodes: FlowNode[], registry: Registr
   // The label wraps to the group's width, so the band is as tall as its lines at that width.
   const labelW = labeled ? containerLabelWidth(g.content.title) + (tx - 14) : 0
   const width = Math.max(x1 - x0, labelW)
-  const band = labeled ? ty + containerLabelLines(g.content.title, width, 500, tx) * LABEL_LINE + 12 : padding
+  const band = labeled ? ty + containerLabelLines(g.content.title, width, undefined, tx) * LABEL_LINE + 12 : padding
   let y0 = Math.min(...boxes.map((b) => b.t)) - Math.max(band, padding)
   if (labeled) {
     x0 = Math.min(x0, tx - 14)
@@ -152,7 +152,7 @@ export function pushForLabels(nodes: FlowNode[], registry: Registry): FlowNode[]
   for (const group of nodes) {
     const g = group.data as StepData
     if (!isContainer(group) || !hasTitle(g, registry)) continue
-    const lines = containerLabelLines(g.content.title, g.w, 500, g.titlePos?.x ?? 14)
+    const lines = containerLabelLines(g.content.title, g.w, undefined, g.titlePos?.x ?? 14)
     if (g.labelLines === lines) continue
     const hasKids = result.some((n) => n.parentId === group.id)
     const delta = g.labelLines !== undefined && hasKids ? (lines - g.labelLines) * LABEL_LINE : 0
@@ -209,6 +209,22 @@ export function fitGroups(nodes: FlowNode[], registry: Registry): FlowNode[] {
   return result
 }
 
+/**
+ * How far a step's drawing reaches beyond its own box: the condition pill and deadline chip are part of the step, so they count when
+ * deciding whether it overlaps another step.
+ */
+function reach(n: FlowNode): { top: number; right: number; bottom: number; left: number } {
+  const d = n.data as StepData
+  return nodeExtent({ w: d.w, h: d.h, conditionText: d.content.conditionText, deadlineLabel: d.content.deadline ? shortDate(d.content.deadline.date) : undefined })
+}
+
+/** A step's box together with its condition pill and deadline chip, in canvas coordinates. */
+function fullBox(n: FlowNode, byId: Map<string, FlowNode>): Rect {
+  const b = absBox(n, byId)
+  const e = reach(n)
+  return { x: b.x - e.left, y: b.y - e.top, w: b.w + e.left + e.right, h: b.h + e.top + e.bottom }
+}
+
 /** The space kept between two steps that were pushed apart. */
 const OVERLAP_GAP = 10
 
@@ -227,10 +243,11 @@ export function resolveOverlaps(nodes: FlowNode[], ids: string[]): FlowNode[] {
     const byId = new Map(result.map((n) => [n.id, n]))
     const n = byId.get(id)
     if (!n || n.data.kind !== 'step') continue
-    const self = absBox(n, byId)
+    const self = fullBox(n, byId)
+    const ext = reach(n)
     const beside = result.filter((o) => o.id !== id && o.data.kind === 'step' && (o.parentId ?? null) === (n.parentId ?? null))
     // A step on the canvas also avoids groups; inside a group only plain steps matter.
-    const obstacles = beside.filter((o) => (n.parentId ? !isContainer(o) : true)).map((o) => absBox(o, byId))
+    const obstacles = beside.filter((o) => (n.parentId ? !isContainer(o) : true)).map((o) => fullBox(o, byId))
     if (!obstacles.some((o) => touches(self, o, OVERLAP_GAP))) continue
 
     // Candidate positions line the node up against one side of an obstacle, keeping its other coordinate (or lining up on that axis too).
@@ -247,10 +264,22 @@ export function resolveOverlaps(nodes: FlowNode[], ids: string[]): FlowNode[] {
     }
     if (!best) continue
     const parent = n.parentId ? byId.get(n.parentId) : undefined
-    const position = { x: Math.round(best.x - (parent?.position.x ?? 0)), y: Math.round(best.y - (parent?.position.y ?? 0)) }
+    // The candidate was worked out for the box with its pill and chip; the step itself sits inside that box.
+    const position = { x: Math.round(best.x + ext.left - (parent?.position.x ?? 0)), y: Math.round(best.y + ext.top - (parent?.position.y ?? 0)) }
     result = result.map((m) => (m.id === id ? { ...m, position } : m))
   }
   return result
+}
+
+/**
+ * What a connector between two steps has to keep clear of: every other step and every group, except the groups the two steps are in (the
+ * connector has to enter those). A group at one end of the connector is one of the two steps, so it is not an obstacle either.
+ */
+function keepClearOf(nodes: FlowNode[], byId: Map<string, FlowNode>, aId: string, bId: string): Rect[] {
+  const a = byId.get(aId)
+  const b = byId.get(bId)
+  const inside = new Set([a?.parentId, b?.parentId].filter((p): p is string => !!p))
+  return nodes.filter((n) => n.data.kind === 'step' && n.id !== aId && n.id !== bId && !inside.has(n.id)).map((n) => absBox(n, byId))
 }
 
 /** A connector whose bend points were placed by hand. The editor never changes those. */
@@ -263,7 +292,7 @@ export const isManual = (e: FlowEdge) => !!e.data?.via?.length && !e.data.viaAut
  */
 export function autoRoute(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  const steps = nodes.filter((n) => n.data.kind === 'step' && !isContainer(n))
+  const steps = nodes.filter((n) => n.data.kind === 'step')
   const boxes = new Map(steps.map((n) => [n.id, absBox(n, byId)]))
   const SIDES: string[] = ['top', 'right', 'bottom', 'left']
   const same = (p?: Pt[], q?: Pt[]) => (p?.length ?? 0) === (q?.length ?? 0) && (p ?? []).every((pt, i) => pt.x === q![i]!.x && pt.y === q![i]!.y)
@@ -276,7 +305,7 @@ export function autoRoute(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
     const ts = e.targetHandle
     let via: Pt[] | undefined
     if (a && b && ss && ts && SIDES.includes(ss) && SIDES.includes(ts)) {
-      const others = steps.filter((n) => n.id !== e.source && n.id !== e.target).map((n) => boxes.get(n.id)!)
+      const others = keepClearOf(nodes, byId, e.source, e.target)
       const routed = routedPolyline(sidePoint(a, ss as Side), ss as Side, sidePoint(b, ts as Side), ts as Side, a, b, others)
       via = routed ? routed.slice(1, -1) : undefined
     }
@@ -288,21 +317,105 @@ export function autoRoute(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
 }
 
 /**
- * Moves each connector's ends to the sides of its steps that face each other, so it stays tidy when steps are moved or resized.
- * Connectors with bend points, or whose ends the author picked by hand, keep their sides. Returns the same array when nothing changes.
+ * Makes sure every connector with bend points is made only of horizontal and vertical runs: a bend point that is out of line (because a step
+ * was moved, resized or reshaped after the connector was bent) gets a corner, and the corrected points are what is kept and saved. Returns the
+ * same array when nothing needs to change.
+ */
+export function squareUpBends(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const SIDES: string[] = ['top', 'right', 'bottom', 'left']
+  const same = (p: Pt[], q: Pt[]) => p.length === q.length && p.every((pt, i) => pt.x === q[i]!.x && pt.y === q[i]!.y)
+  let changed = false
+  const next = edges.map((e) => {
+    const via = e.data?.via
+    const a = byId.get(e.source)
+    const b = byId.get(e.target)
+    const ss = e.sourceHandle
+    const ts = e.targetHandle
+    if (!via?.length || !a || !b || a.data.kind !== 'step' || b.data.kind !== 'step' || !ss || !ts || !SIDES.includes(ss) || !SIDES.includes(ts)) return e
+    const from = sidePoint(absBox(a, byId), ss as Side)
+    const to = sidePoint(absBox(b, byId), ts as Side)
+    const fixed = orthogonalize([from, ...via, to], axisOfSide(ss as Side), axisOfSide(ts as Side)).slice(1, -1)
+    if (same(fixed, via)) return e
+    changed = true
+    return { ...e, data: { ...e.data!, via: fixed.length ? fixed : undefined, viaAuto: fixed.length ? e.data!.viaAuto : undefined } }
+  })
+  return changed ? next : edges
+}
+
+/**
+ * Moves each connector's ends to the sides of its steps that suit it best, so connectors do not pile onto the same connection point.
+ *
+ * Every connector tries each pair of sides (one on each step) and scores it: the shorter the way between the two points the better; leaving
+ * a step in the direction away from the other one costs extra; and a side already used by another connector on that step costs extra, so the
+ * next connector takes the next closest side instead (the right and the bottom, say, for a step that is down and to the right). Connectors
+ * are settled closest first, and the sides of connectors that are bent or chosen by hand count as taken. Returns the same array when
+ * nothing changes.
  */
 export function autoSides(nodes: FlowNode[], edges: FlowEdge[]): FlowEdge[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  let changed = false
-  const next = edges.map((e) => {
-    if (isManual(e) || e.data?.pinned || e.source === e.target) return e
+  const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
+  const OUT: Record<Side, Pt> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
+  const USED = 60
+  const AWAY = 80
+  const BLOCKED = 150
+
+  // How many connectors already leave or arrive at each side of each step.
+  const used = new Map<string, number>()
+  const take = (id: string, side: string | null | undefined, by = 1) => {
+    if (side) used.set(`${id}:${side}`, (used.get(`${id}:${side}`) ?? 0) + by)
+  }
+  const usage = (id: string, side: Side) => used.get(`${id}:${side}`) ?? 0
+
+  type Job = { edge: FlowEdge; a: Rect; b: Rect; near: number; clear: Rect[] }
+  const jobs: Job[] = []
+  for (const e of edges) {
     const a = byId.get(e.source)
     const b = byId.get(e.target)
-    if (!a || !b || a.data.kind !== 'step' || b.data.kind !== 'step') return e
-    const [s, t] = edgeSides({}, absBox(a, byId), absBox(b, byId))
-    if (e.sourceHandle === s && e.targetHandle === t) return e
+    const auto = !(isManual(e) || e.data?.pinned || e.source === e.target) && a?.data.kind === 'step' && b?.data.kind === 'step'
+    if (!auto) {
+      take(e.source, e.sourceHandle)
+      take(e.target, e.targetHandle)
+      continue
+    }
+    const ra = absBox(a!, byId)
+    const rb = absBox(b!, byId)
+    jobs.push({ edge: e, a: ra, b: rb, near: Math.hypot(ra.x + ra.w / 2 - (rb.x + rb.w / 2), ra.y + ra.h / 2 - (rb.y + rb.h / 2)), clear: keepClearOf(nodes, byId, e.source, e.target) })
+  }
+  // Closest connectors first: they get the best sides.
+  jobs.sort((p, q) => p.near - q.near)
+
+  const chosen = new Map<string, { s: Side; t: Side }>()
+  for (const { edge, a, b, clear } of jobs) {
+    let best: { s: Side; t: Side; cost: number } | undefined
+    for (const s of SIDES) {
+      for (const t of SIDES) {
+        const pa = sidePoint(a, s)
+        const pb = sidePoint(b, t)
+        let cost = Math.abs(pa.x - pb.x) + Math.abs(pa.y - pb.y)
+        // Leaving a step away from the other one, or arriving from behind, makes the connector double back.
+        if ((pb.x - pa.x) * OUT[s].x + (pb.y - pa.y) * OUT[s].y < 0) cost += AWAY
+        if ((pa.x - pb.x) * OUT[t].x + (pa.y - pb.y) * OUT[t].y < 0) cost += AWAY
+        cost += USED * (usage(edge.source, s) + usage(edge.target, t))
+        // A pair whose plain path would run through or behind a step or group is a poor choice when another pair has a clear way.
+        if (clear.length && pathHits(defaultPolyline(pa, s, pb, t), clear, 8)) cost += BLOCKED
+        // Keep what it has when two choices are as good, so connectors do not flicker between sides.
+        if (edge.sourceHandle === s && edge.targetHandle === t) cost -= 1
+        if (!best || cost < best.cost) best = { s, t, cost }
+      }
+    }
+    if (!best) continue
+    take(edge.source, best.s)
+    take(edge.target, best.t)
+    chosen.set(edge.id, { s: best.s, t: best.t })
+  }
+
+  let changed = false
+  const next = edges.map((e) => {
+    const c = chosen.get(e.id)
+    if (!c || (e.sourceHandle === c.s && e.targetHandle === c.t)) return e
     changed = true
-    return { ...e, sourceHandle: s, targetHandle: t }
+    return { ...e, sourceHandle: c.s, targetHandle: c.t }
   })
   return changed ? next : edges
 }

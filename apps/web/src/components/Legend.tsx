@@ -35,7 +35,7 @@ export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?:
       const fs = fontSize ?? 14
       const lines = wrapText(label ?? spec.name, w - 28, fs, 600)
       lines.forEach((line, i) => {
-        markup += `<text x="${w / 2}" y="${h / 2 + (i - (lines.length - 1) / 2) * fs * 1.4 + fs * 0.36}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="#52525b">${line}</text>`
+        markup += `<text x="${w / 2}" y="${h / 2 + (i - (lines.length - 1) / 2) * fs * 1.4 + fs * 0.36}" text-anchor="middle" style="font-size:${fs}px;font-weight:600" fill="#52525b">${line}</text>`
       })
     }
   }

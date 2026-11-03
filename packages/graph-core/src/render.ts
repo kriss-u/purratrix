@@ -1,7 +1,7 @@
 import { getSmoothStepPath, Position } from '@xyflow/system'
 import type { CompiledEdge, CompiledGraph, CompiledNode } from './compile'
 import { leadAnchor, leadEnd } from './markers'
-import { pathHits, routeAround } from './route'
+import { axisOfSide, orthogonalize, pathHits, routeAround } from './route'
 import type { LeadLineT } from './schema'
 
 export type NodeSpec = {
@@ -32,6 +32,22 @@ export type Registry = {
 }
 
 const FONT = "'IBM Plex Sans', system-ui, sans-serif"
+
+/**
+ * The font of a piece of drawn text, as an inline style. It is a style, not attributes, because a page's own CSS (a reset that gives every element
+ * `font: inherit`, for one) beats attributes and would quietly draw the text at some other size and weight. Inline styles win over such rules.
+ */
+/**
+ * Text in the map is drawn in plain IBM Plex Sans (regular), not bold, whatever weight a node type asks for. The small text on pills, chips and
+ * stage labels is a touch heavier (medium) so it stays readable at its size.
+ */
+export const PLAIN_WEIGHT = 400
+export const SMALL_WEIGHT = 500
+export const plainWeight = (w: number) => Math.min(w, PLAIN_WEIGHT)
+
+// In the app the font is loaded under a name of the framework's own, exposed as --font-plex, so that is tried first; the plain name is for anywhere else (an exported file).
+const FONT_VAR = "var(--font-plex, 'IBM Plex Sans'), system-ui, sans-serif"
+const textStyle = (size: number, weight: number | string) => `style="font-family:${FONT_VAR};font-size:${size}px;font-weight:${weight}"`
 
 /**
  * Escapes text for safe inclusion in SVG markup.
@@ -241,7 +257,7 @@ export function connectorPolyline(edge: { sourceHandle?: string | null; targetHa
   const [ss, ts] = edgeSides(edge, a, b)
   const from = sidePoint(a, ss)
   const to = sidePoint(b, ts)
-  if (edge.via?.length) return [from, ...edge.via, to]
+  if (edge.via?.length) return orthogonalize([from, ...edge.via, to], axisOfSide(ss), axisOfSide(ts))
   return defaultPolyline(from, ss, to, ts)
 }
 
@@ -319,7 +335,8 @@ export function edgePath(edge: CompiledEdge, a: CompiledNode, b: CompiledNode): 
   const [sourceSide, targetSide] = edgeSides(edge, a, b)
   const from = sidePoint(a, sourceSide)
   const to = sidePoint(b, targetSide)
-  if (edge.via?.length) return roundedPath([from, ...edge.via, to], 20)
+  // Bend points are drawn as horizontal and vertical runs only: any that are not lined up get a corner.
+  if (edge.via?.length) return roundedPath(orthogonalize([from, ...edge.via, to], axisOfSide(sourceSide), axisOfSide(targetSide)), 20)
   const [path] = getSmoothStepPath({
     sourceX: from.x,
     sourceY: from.y,
@@ -363,7 +380,7 @@ function isCentered(spec: NodeSpec): boolean {
 export function minNodeHeight(title: string, w: number, spec: NodeSpec | undefined): number {
   if (!spec || spec.shape === 'group' || spec.shape === 'container') return 0
   const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
-  const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, spec.weight)
+  const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, plainWeight(spec.weight))
   // Lines are NODE_LINE apart, but only the first and last add glyph height (about 12px) to the block.
   return Math.max(32, Math.ceil((lines.length - 1) * NODE_LINE + 12 + PAD_Y * 2))
 }
@@ -385,7 +402,7 @@ export const FIT_SAFETY = 1.06
 export function fitNodeWidth(title: string, spec: NodeSpec | undefined, minW: number): number {
   if (!spec || spec.shape === 'group' || spec.shape === 'container') return minW
   const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
-  const text = measureText(title, NODE_FONT, spec.weight) * FIT_SAFETY
+  const text = measureText(title, NODE_FONT, plainWeight(spec.weight)) * FIT_SAFETY
   return Math.min(MAX_FIT_WIDTH, Math.max(minW, Math.ceil(text + PAD_X * 2 + iconSpace)))
 }
 
@@ -396,7 +413,7 @@ export const CONTAINER_TITLE_LINE = NODE_LINE
 /**
  * The narrowest a container can be and still wrap its title: its longest word plus padding.
  */
-export function containerLabelMinWidth(title: string, weight = 500): number {
+export function containerLabelMinWidth(title: string, weight = PLAIN_WEIGHT): number {
   const longest = Math.max(0, ...title.split(/\s+/).map((w) => measureText(w, NODE_FONT, weight)))
   return Math.ceil(longest * FIT_SAFETY + PAD_X * 2)
 }
@@ -407,14 +424,14 @@ export const CONTAINER_LABEL_MAX_WIDTH = 320
 /**
  * The width a container needs to show its title on one line, up to the limit.
  */
-export function containerLabelWidth(title: string, weight = 500): number {
+export function containerLabelWidth(title: string, weight = PLAIN_WEIGHT): number {
   return Math.min(CONTAINER_LABEL_MAX_WIDTH, Math.ceil(measureText(title, NODE_FONT, weight) * FIT_SAFETY + PAD_X * 2))
 }
 
 /**
  * How many lines a container's title takes at a given container width, so the space above its steps can make room.
  */
-export function containerLabelLines(title: string, w: number, weight = 500, titleX = PAD_X): number {
+export function containerLabelLines(title: string, w: number, weight = PLAIN_WEIGHT, titleX = PAD_X): number {
   return title.trim() ? wrapText(title, w - titleX - PAD_X, NODE_FONT, weight).length : 1
 }
 
@@ -427,13 +444,13 @@ export function conditionPill(label: string, maxWidth: number): { markup: string
   // The text is measured with a rough table, so the pill is cut a little roomier than the measurement says to keep the text inside it.
   const room = 1.1
   const padX = 14
-  const lines = wrapText(label, (Math.max(maxWidth, 60) - padX * 2) / room, fontSize, 600)
-  const tw = Math.max(...lines.map((l) => measureText(l, fontSize, 600))) * room
+  const lines = wrapText(label, (Math.max(maxWidth, 60) - padX * 2) / room, fontSize, SMALL_WEIGHT)
+  const tw = Math.max(...lines.map((l) => measureText(l, fontSize, SMALL_WEIGHT))) * room
   const w = Math.ceil(tw + padX * 2)
   const h = Math.max(24, lines.length * 14 + 10)
   const rx = Math.min(12, h / 2)
   const text = lines
-    .map((l, i) => `<text x="${w / 2}" y="${h / 2 - ((lines.length - 1) * 14) / 2 + i * 14 + 4}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="600" fill="#000">${esc(l)}</text>`)
+    .map((l, i) => `<text x="${w / 2}" y="${h / 2 - ((lines.length - 1) * 14) / 2 + i * 14 + 4}" text-anchor="middle" ${textStyle(fontSize, SMALL_WEIGHT)} fill="#000">${esc(l)}</text>`)
     .join('')
   return { markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" fill="#fff" stroke="#000" stroke-width="1.4"/>${text}`, w, h }
 }
@@ -444,7 +461,7 @@ export function conditionPill(label: string, maxWidth: number): { markup: string
 export function deadlineChip(label: string): { markup: string; w: number; h: number } {
   const fontSize = 11
   // Measured text gets a little extra room, as in the condition pill, so the date never touches the end of the chip.
-  const tw = measureText(label, fontSize, 600) * 1.1
+  const tw = measureText(label, fontSize, SMALL_WEIGHT) * 1.1
   const padX = 12
   const iconW = 8
   const gap = 6
@@ -452,7 +469,7 @@ export function deadlineChip(label: string): { markup: string; w: number; h: num
   const h = 24
   // Red with a white ring: it stands out on a black, yellow or white step alike, where a plain black chip disappeared on dark ones.
   return {
-    markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="${h / 2}" fill="${DEADLINE_COLOR}" stroke="#fff" stroke-width="2"/>${iconSvg('diamond', padX + iconW / 2, h / 2, '#fff')}<text x="${padX + iconW + gap}" y="${h / 2 + 4}" font-family="${FONT}" font-size="${fontSize}" font-weight="600" fill="#fff">${esc(label)}</text>`,
+    markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="${h / 2}" fill="${DEADLINE_COLOR}" stroke="#fff" stroke-width="2"/>${iconSvg('diamond', padX + iconW / 2, h / 2, '#fff')}<text x="${padX + iconW + gap}" y="${h / 2 + 4}" ${textStyle(fontSize, SMALL_WEIGHT)} fill="#fff">${esc(label)}</text>`,
     w,
     h,
   }
@@ -498,6 +515,7 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
     borderWidth: 1, radius: 8, text: '#000', weight: 500, icon: null, meaning: '',
   }
   const { x, y, w, h } = node
+  const weight = plainWeight(s.weight)
   const isContainer = s.shape === 'container'
   const dash = s.shape === 'dashed_box' ? ' stroke-dasharray="6 4"' : ''
   const radius = s.shape === 'pill' ? h / 2 : s.radius
@@ -516,26 +534,26 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
       // The group's title is drawn like any other node's text: same size, weight and wrapping, left aligned at its own position (by default the top left), inside the group.
       const tx = node.titlePos?.x ?? PAD_X
       const ty = node.titlePos?.y ?? CONTAINER_TITLE_TOP
-      wrapText(node.title, w - tx - PAD_X, fontSize, s.weight).forEach((line, i) => {
-        parts.push(`<text class="rm-title" x="${x + tx}" y="${y + ty + (5 * fontSize) / NODE_FONT + lineHeight / 2 + i * lineHeight}" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
+      wrapText(node.title, w - tx - PAD_X, fontSize, weight).forEach((line, i) => {
+        parts.push(`<text class="rm-title" x="${x + tx}" y="${y + ty + (5 * fontSize) / NODE_FONT + lineHeight / 2 + i * lineHeight}" ${textStyle(fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
       })
     }
   } else {
-    const lines = wrapText(node.title, w - PAD_X * 2 - iconSpace, fontSize, s.weight)
+    const lines = wrapText(node.title, w - PAD_X * 2 - iconSpace, fontSize, weight)
     const startY = y + h / 2 - ((lines.length - 1) * lineHeight) / 2 + (5 * fontSize) / NODE_FONT
-    const widest = Math.max(...lines.map((l) => measureText(l, fontSize, s.weight)))
+    const widest = Math.max(...lines.map((l) => measureText(l, fontSize, weight)))
     if (isCentered(s)) {
       // Icon and text are one block, centered in the shape.
       const blockW = iconSpace + widest
       const left = x + (w - blockW) / 2
       if (iconSpace) parts.push(iconSvg(s.icon, left + 10, y + h / 2, s.text))
       lines.forEach((line, i) => {
-        parts.push(`<text class="rm-title" x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
+        parts.push(`<text class="rm-title" x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" ${textStyle(fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
       })
     } else {
       if (iconSpace) parts.push(iconSvg(s.icon, x + 24, y + h / 2, s.text))
       lines.forEach((line, i) => {
-        parts.push(`<text class="rm-title" x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" font-family="${FONT}" font-size="${fontSize}" font-weight="${s.weight}" fill="${s.text}">${esc(line)}</text>`)
+        parts.push(`<text class="rm-title" x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" ${textStyle(fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
       })
     }
   }
@@ -584,7 +602,7 @@ export function stageGeometry(stage: StageLike): {
  */
 export function stageBounds(stage: StageLike): { right: number; bottom: number } {
   const g = stageGeometry(stage)
-  const textW = measureText(stage.label, STAGE_FONT, 600)
+  const textW = measureText(stage.label, STAGE_FONT, SMALL_WEIGHT)
   const labelRight = g.label.anchor === 'start' ? g.label.x + textW : g.label.anchor === 'middle' ? g.label.x + textW / 2 : g.label.x
   return { right: Math.max(g.bar.x + g.bar.w, labelRight), bottom: Math.max(g.bar.y + g.bar.h, g.label.y + 8) }
 }
@@ -608,7 +626,7 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
   for (const stage of graph.stages) {
     const g = stageGeometry(stage)
     out.push(`<rect x="${g.bar.x}" y="${g.bar.y}" width="${g.bar.w}" height="${g.bar.h}" fill="${dividerSpec?.color ?? '#000'}"/>`)
-    out.push(`<text x="${g.label.x}" y="${g.label.y}" text-anchor="${g.label.anchor}" font-family="${FONT}" font-size="14" font-weight="600" fill="#000">${esc(stage.label)}</text>`)
+    out.push(`<text x="${g.label.x}" y="${g.label.y}" text-anchor="${g.label.anchor}" ${textStyle(14, SMALL_WEIGHT)} fill="#000">${esc(stage.label)}</text>`)
   }
 
   for (const edge of graph.edges) {

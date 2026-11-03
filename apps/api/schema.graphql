@@ -1,3 +1,8 @@
+type DiscardDraftResult {
+  doc: JSON!
+  rev: Int!
+}
+
 type Draft {
   degree: String!
   doc: JSON!
@@ -14,6 +19,7 @@ scalar JSON
 
 type Mutation {
   createRoadmap(degree: String!, program: String!, title: String!): RoadmapSummary!
+  discardDraft(roadmapId: ID!): DiscardDraftResult!
   publishRoadmap(confirmHeldBack: Boolean, roadmapId: ID!): PublishResult!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
   signIn(email: String!, password: String!): Viewer!

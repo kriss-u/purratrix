@@ -1,7 +1,7 @@
 'use client'
 
 import { BaseEdge, getSmoothStepPath, useReactFlow, type EdgeProps } from '@xyflow/react'
-import { defaultPolyline, roundedPath, type Side } from '@ecm/graph-core'
+import { axisOfSide, defaultPolyline, orthogonalize, roundedPath, type Side } from '@ecm/graph-core'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { FlowEdge, FlowNode } from './convert'
 
@@ -21,10 +21,11 @@ export function RouteEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositi
   const to = { x: targetX, y: targetY }
   const via = data?.via ?? []
   // The bend points are kept on the connector, whether placed by hand or worked out around steps in the way (see autoRoute).
-  const pts = via.length ? [from, ...via, to] : defaultPolyline(from, sourcePosition as Side, to, targetPosition as Side)
+  // Always horizontal and vertical runs: a bend point that is out of line gets a corner.
+  const pts = via.length ? orthogonalize([from, ...via, to], axisOfSide(sourcePosition as Side), axisOfSide(targetPosition as Side)) : defaultPolyline(from, sourcePosition as Side, to, targetPosition as Side)
   const path = via.length ? roundedPath(pts, 20) : getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 20 })[0]
   // The bend points as they would be saved: the inside of the polyline.
-  const interior = via.length ? via : pts.slice(1, -1)
+  const interior = pts.slice(1, -1)
 
   // Moving a segment by hand makes the bend points the author's own, so they are not worked out again.
   const setVia = (v: Pt[]) => rf.updateEdgeData(id, { via: v.length ? v : undefined, viaAuto: undefined })

@@ -17,6 +17,11 @@ type Props = {
   onParent: (id: string, parentId: string | null) => void
   onConnector: (id: string, key: string) => void
   onDelete: () => void
+  /** Marks a step as the start or the end of the route (or, with null, clears that mark). */
+  onMark: (kind: 'startLine' | 'endLine', nodeId: string | null) => void
+  /** Where the route stands, and a way to start picking the start or the end on the canvas. */
+  route: { hasStart: boolean; hasEnd: boolean; hasSteps: boolean }
+  onPick: (kind: 'startLine' | 'endLine') => void
 }
 
 /**
@@ -177,7 +182,7 @@ function IssueList({ issues }: { issues: CompileIssue[] }) {
 /**
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check.
  */
-export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete }: Props) {
+export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete, onMark, route, onPick }: Props) {
   if (edge) {
     return (
       <Stack gap="3.5" p="6">
@@ -316,6 +321,35 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
                 </Button>
               </Stack>
             </Box>
+            <Box>
+              <Text fontSize="sm" fontWeight="semibold" mb="2">Where the route starts and ends</Text>
+              {(['startLine', 'endLine'] as const).map((kind) => {
+                const line = d[kind]
+                const label = kind === 'startLine' ? 'Start' : 'End'
+                return (
+                  <Stack key={kind} gap="2" mb="3">
+                    <Button size="sm" variant={line ? 'solid' : 'outline'} alignSelf="flex-start" onClick={() => onMark(kind, line ? null : node.id)}>
+                      {line ? `${label} of the route (click to clear)` : `Mark as the ${label.toLowerCase()}`}
+                    </Button>
+                    {line && (
+                      <Flex gap="2" align="flex-end">
+                        <SelectField
+                          label="Line leaves from"
+                          value={line.side}
+                          onChange={(v) => onStep(node.id, { [kind]: { ...line, side: v as typeof line.side } })}
+                          options={[['top', 'Top'], ['right', 'Right'], ['bottom', 'Bottom'], ['left', 'Left']]}
+                        />
+                        <Flex align="center" gap="1" pb="1">
+                          <Button size="xs" variant="outline" aria-label="Shorter" disabled={line.length <= 20} onClick={() => onStep(node.id, { [kind]: { ...line, length: Math.max(20, line.length - 10) } })}>-</Button>
+                          <Text fontSize="sm" minW="10" textAlign="center">{line.length}</Text>
+                          <Button size="xs" variant="outline" aria-label="Longer" disabled={line.length >= 400} onClick={() => onStep(node.id, { [kind]: { ...line, length: Math.min(400, line.length + 10) } })}>+</Button>
+                        </Flex>
+                      </Flex>
+                    )}
+                  </Stack>
+                )
+              })}
+            </Box>
             <Checkbox.Root checked={d.anytime} onCheckedChange={(e) => onStep(node.id, { anytime: !!e.checked })}>
               <Checkbox.HiddenInput />
               <Checkbox.Control />
@@ -351,9 +385,22 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
       <Text fontSize="sm" color="fg.muted">
         Select a step, a stage or a connector to edit it. Drag from a dot on a step to another step to connect them.
       </Text>
+      {route.hasSteps && (
+        <Box borderWidth="1px" borderColor="border.muted" borderRadius="md" p="3">
+          <Text fontSize="sm" fontWeight="semibold" mb="2">Start and end of the route</Text>
+          <Stack gap="2">
+            {([['startLine', 'Start', route.hasStart], ['endLine', 'End', route.hasEnd]] as const).map(([kind, label, done]) => (
+              <Flex key={kind} align="center" justify="space-between" gap="2">
+                <Text fontSize="sm" color={done ? 'fg' : 'fg.muted'}>{label}: {done ? 'marked' : 'not marked yet'}</Text>
+                <Button size="xs" variant="outline" onClick={() => onPick(kind)}>{done ? 'Pick another' : 'Pick a step'}</Button>
+              </Flex>
+            ))}
+          </Stack>
+          <Text fontSize="xs" color="fg.muted" mt="2">You can also select any step and mark it in its panel. You will be asked when you publish if they are not marked.</Text>
+        </Box>
+      )}
       <Text fontSize="sm" color="fg.muted">
-        Where the route starts and ends is chosen when you publish, or any time from "Start and end" at the top. Steps not connected to the
-        route are flagged "Not on the route".
+        Steps not connected to the route are flagged "Not on the route".
       </Text>
     </Stack>
   )

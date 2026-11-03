@@ -5,8 +5,9 @@
 /* Hidden points must not block the side resize strip underneath them. */
 .step-node .react-flow__handle:not(.show) { pointer-events: none !important; }
 [data-connecting="true"] .step-node .react-flow__handle { pointer-events: all !important; }
-.react-flow__node:hover .step-node { outline: 1px solid #2563eb; outline-offset: 0; }
-.react-flow__node.selected .step-node { outline: 2px solid #2563eb; outline-offset: 0; }
+.step-bbox { position: absolute; pointer-events: none; box-sizing: border-box; border: 1px solid transparent; }
+.react-flow__node:hover .step-bbox { border-color: #2563eb; }
+.react-flow__node.selected .step-bbox { border: 2px solid #2563eb; }
 .step-node.flagged { outline: 2px dashed #b91c1c; outline-offset: 3px; }
 .flag-label { position: absolute; left: 0; bottom: -22px; font-size: 11px; font-weight: 600; color: #991b1b; background: #fef2f2; border: 1px solid #b91c1c; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
 .stage-node { position: relative; cursor: grab; }
@@ -14,7 +15,7 @@
 .react-flow__node:hover .stage-box { outline-color: #2563eb; }
 .react-flow__node.selected .stage-box { outline: 2px solid #2563eb; }
 .stage-bar { width: 4px; background: #000; flex-shrink: 0; }
-.stage-label { font-size: 14px; font-weight: 600; white-space: nowrap; line-height: 1.2; }
+.stage-label { font-size: 14px; font-weight: 500; white-space: nowrap; line-height: 1.2; }
 .react-flow__edge.selected .react-flow__edge-path { stroke: #2563eb !important; }
 /* Select tool uses the normal arrow cursor on the pane and nodes, as in Figma. The hand tool keeps React Flow's grab cursors. */
 [data-tool="select"] .react-flow__pane,

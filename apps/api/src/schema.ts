@@ -3,7 +3,7 @@ import { SESSION_COOKIE, verifyEditor } from './auth.js'
 import { builder } from './builder.js'
 import { asc, eq, sql } from 'drizzle-orm'
 import { db, registryEntry, roadmap, roadmapPublished } from './db.js'
-import { createRoadmap, getOrCreateDraft, publishDraft, saveDraft, checkDoc } from './drafts.js'
+import { createRoadmap, discardDraft, getOrCreateDraft, publishDraft, saveDraft, checkDoc } from './drafts.js'
 import { env } from './env.js'
 
 const ViewerRef = builder.objectRef<{ email: string; role: string }>('Viewer')
@@ -97,6 +97,14 @@ SaveResultRef.implement({
   fields: (t) => ({
     rev: t.exposeInt('rev'),
     issues: t.field({ type: 'JSON', resolve: (r) => r.issues }),
+  }),
+})
+
+const DiscardResultRef = builder.objectRef<{ rev: number; doc: unknown }>('DiscardDraftResult')
+DiscardResultRef.implement({
+  fields: (t) => ({
+    rev: t.exposeInt('rev'),
+    doc: t.field({ type: 'JSON', resolve: (r) => r.doc }),
   }),
 })
 
@@ -206,6 +214,12 @@ builder.mutationFields((t) => ({
       baseRev: t.arg.int({ required: true }),
     },
     resolve: (_root, args) => saveDraft(String(args.roadmapId), args.doc, args.baseRev),
+  }),
+  discardDraft: t.field({
+    type: DiscardResultRef,
+    authScopes: { editor: true },
+    args: { roadmapId: t.arg.id({ required: true }) },
+    resolve: (_root, args) => discardDraft(String(args.roadmapId)),
   }),
   publishRoadmap: t.field({
     type: PublishResultRef,

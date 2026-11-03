@@ -1,7 +1,7 @@
 'use client'
 
 import { Handle, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
-import { hasDrawnIcon, leadAnchor, leadEnd, minNodeHeight, renderNode, shortDate, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
+import { hasDrawnIcon, plainWeight, leadAnchor, leadEnd, minNodeHeight, nodeExtent, renderNode, shortDate, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { StageData, StepData } from './convert'
 import { useMeasureVersion } from '@/lib/measure'
@@ -131,7 +131,7 @@ function editorStyle(spec: NodeSpec, w: number, tb: TextBox | undefined, drawn: 
     color: spec.text,
     caretColor: spec.text,
     fontSize: fontSizeValue,
-    fontWeight: drawn?.weight ?? spec.weight,
+    fontWeight: drawn?.weight ?? plainWeight(spec.weight),
     lineHeight: '20px',
   }
   const icon = hasDrawnIcon(spec) ? 28 : 0
@@ -249,6 +249,12 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  // The step's box with what hangs off it (condition pill, deadline chip): hover and selection outline all of it, since they are part of the step.
+  const ext = useMemo(
+    () => nodeExtent({ w: data.w, h: data.h, conditionText: data.content.conditionText, deadlineLabel: data.content.deadline ? shortDate(data.content.deadline.date) : undefined }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` is here because the pill's width depends on measured text
+    [data.w, data.h, data.content.conditionText, data.content.deadline, measured],
+  )
   const markup = useMemo(() => {
     const compiled: CompiledNode = {
       id,
@@ -292,12 +298,13 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
         return (
           <svg key={i} width="1" height="1" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} aria-hidden>
             <path d={`M${a.x} ${a.y}L${b.x} ${b.y}`} fill="none" stroke="#2563EB" strokeWidth={3} strokeDasharray="8 7" strokeLinecap="round" />
-            <text x={b.x + (line.side === 'left' ? -6 : line.side === 'right' ? 6 : 8)} y={b.y + (line.side === 'top' ? -4 : line.side === 'bottom' ? 14 : 4)} textAnchor={line.side === 'left' ? 'end' : 'start'} fontSize="11" fontWeight="600" fill="#2563EB">
+            <text x={b.x + (line.side === 'left' ? -6 : line.side === 'right' ? 6 : 8)} y={b.y + (line.side === 'top' ? -4 : line.side === 'bottom' ? 14 : 4)} textAnchor={line.side === 'left' ? 'end' : 'start'} style={{ fontSize: 11, fontWeight: 500 }} fill="#2563EB">
               {line === data.startLine ? 'Start' : 'End'}
             </text>
           </svg>
         )
       })}
+      <div className="step-bbox" style={{ left: -ext.left, top: -ext.top, width: data.w + ext.left + ext.right, height: data.h + ext.top + ext.bottom }} />
       <svg width={data.w} height={data.h} viewBox={`0 0 ${data.w} ${data.h}`} style={{ overflow: 'visible', display: 'block' }} dangerouslySetInnerHTML={{ __html: markup }} />
       {editing && spec && (
         <InlineEdit

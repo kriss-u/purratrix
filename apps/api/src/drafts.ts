@@ -108,6 +108,29 @@ export async function saveDraft(roadmapId: string, input: unknown, baseRev: numb
 }
 
 /**
+ * Throws away everything in the draft and sets it back to the currently published version, so editing starts again from what readers see.
+ * The draft keeps its identity (so preview links stay valid) and its revision goes up, so an editor open on the old draft is told it changed.
+ * Fails when nothing has been published yet, since there is nothing to go back to.
+ */
+export async function discardDraft(roadmapId: string) {
+  const [row] = await db.select({ publishedVersionId: roadmap.publishedVersionId }).from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
+  if (!row?.publishedVersionId) {
+    throw new GraphQLError('Nothing has been published yet, so there is no published version to go back to', { extensions: { code: 'BAD_USER_INPUT' } })
+  }
+  const [published] = await db.select().from(roadmapVersion).where(eq(roadmapVersion.id, row.publishedVersionId)).limit(1)
+  if (!published) throw new GraphQLError('The published version could not be found', { extensions: { code: 'NOT_FOUND' } })
+  const doc = parseRoadmapDoc(published.doc)
+  const draft = await getOrCreateDraft(roadmapId)
+  // A draft just created from the published version already matches it, but resetting it again is harmless.
+  const [updated] = await db
+    .update(roadmapVersion)
+    .set({ doc, rev: sql`${roadmapVersion.rev} + 1` })
+    .where(eq(roadmapVersion.id, draft.id))
+    .returning({ rev: roadmapVersion.rev })
+  return { rev: updated!.rev, doc }
+}
+
+/**
  * Publishes the draft if the publish check passes. Held back nodes need an explicit confirmation.
  */
 export async function publishDraft(roadmapId: string, confirmHeldBack: boolean) {
