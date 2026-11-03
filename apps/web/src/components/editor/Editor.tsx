@@ -117,6 +117,41 @@ function sameLink(e: FlowEdge, c: Connection): boolean {
   return e.source === c.source && e.target === c.target && (e.sourceHandle ?? null) === (c.sourceHandle ?? null) && (e.targetHandle ?? null) === (c.targetHandle ?? null)
 }
 
+/**
+ * The Alt key drawn as a keycap, so it is recognisable without knowing its name: on a Mac it is the ⌥ symbol with "option" printed under it,
+ * as on a Mac keyboard; elsewhere it is a cap that says "Alt".
+ */
+function Keycap({ mac }: { mac: boolean }) {
+  return (
+    <Box
+      as="span"
+      display="inline-flex"
+      flexDirection="column"
+      alignItems="center"
+      justifyContent="center"
+      minW="7"
+      px="1.5"
+      py="0.5"
+      bg="white"
+      color="blue.900"
+      borderRadius="sm"
+      fontWeight="bold"
+      lineHeight="1"
+      boxShadow="0 1.5px 0 rgba(0, 0, 0, 0.35)"
+      aria-label={mac ? 'Option key' : 'Alt key'}
+    >
+      {mac ? (
+        <>
+          <Box as="span" fontSize="12px">⌥</Box>
+          <Box as="span" fontSize="7px" fontWeight="semibold" mt="px">option</Box>
+        </>
+      ) : (
+        <Box as="span" fontSize="11px">Alt</Box>
+      )}
+    </Box>
+  )
+}
+
 /** Marks a connector whose connection points the author chose, so they are not switched automatically. */
 function pinned(edge: FlowEdge): FlowEdge {
   return { ...edge, data: { ...edge.data!, pinned: true } }
@@ -314,15 +349,6 @@ function EditorInner(props: EditorProps) {
     [edges, glueHint],
   )
 
-  // The short message shown beside whatever a dragged item would attach to, placed in canvas coordinates.
-  const dropHint = useMemo(() => {
-    if (glueHint) return { x: glueHint.point.x, y: glueHint.point.y, text: 'Drop to glue to this connector' }
-    const g = groupHint ? nodes.find((n) => n.id === groupHint) : undefined
-    if (!g) return leaveHint ? { x: leaveHint.x, y: leaveHint.y, text: 'Drop to remove from the group' } : null
-    const parent = g.parentId ? nodes.find((n) => n.id === g.parentId) : undefined
-    const d = g.data as StepData
-    return { x: g.position.x + (parent?.position.x ?? 0) + d.w / 2, y: g.position.y + (parent?.position.y ?? 0), text: 'Drop to add to this group' }
-  }, [glueHint, groupHint, leaveHint, nodes])
 
   const displayNodes = useMemo(
     () =>
@@ -332,8 +358,10 @@ function EditorInner(props: EditorProps) {
         const dropTarget = n.id === groupHint
         // A selected step comes forward (a group stays behind its steps).
         const raise = n.selected && !CONTAINER_TYPES.includes(n.data.typeKey)
-        return flag || dropTarget || raise
-          ? { ...n, ...(raise ? { zIndex: 5 } : {}), data: { ...n.data, ...(flag ? { flag: true } : {}), ...(dropTarget ? { dropTarget: true } : {}) } }
+        // A step inside a group is marked, so that holding the modifier key can let clicks go through it to the group behind it.
+        const inGroup = !!n.parentId && !CONTAINER_TYPES.includes(n.data.typeKey)
+        return flag || dropTarget || raise || inGroup
+          ? { ...n, ...(inGroup ? { className: 'in-group' } : {}), ...(raise ? { zIndex: 5 } : {}), data: { ...n.data, ...(flag ? { flag: true } : {}), ...(dropTarget ? { dropTarget: true } : {}) } }
           : n
       }),
     [nodes, local, groupHint],
@@ -502,14 +530,29 @@ function EditorInner(props: EditorProps) {
 
   // Whether Space is held. React Flow only changes the cursor once the mouse is pressed, so this shows the grab cursor straight away.
   const [spaceDown, setSpaceDown] = useState(false)
+  // Whether the group modifier (Alt, or Option on a Mac) is held: steps in a group let clicks through, so the group itself is selected and moved.
+  const [altDown, setAltDown] = useState(false)
+  const [isMac, setIsMac] = useState(false)
+  useEffect(() => setIsMac(/Mac|iPhone|iPad/.test(navigator.platform)), [])
+  // The step the pointer is over, to remind you how to select the group it is in.
+  const [hoverNode, setHoverNode] = useState<FlowNode | null>(null)
   useEffect(() => {
     const typing = (el: EventTarget | null) => {
       const t = el as HTMLElement | null
       return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
     }
-    const down = (e: KeyboardEvent) => e.code === 'Space' && !typing(e.target) && setSpaceDown(true)
-    const up = (e: KeyboardEvent) => e.code === 'Space' && setSpaceDown(false)
-    const off = () => setSpaceDown(false)
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !typing(e.target)) setSpaceDown(true)
+      if (e.key === 'Alt') setAltDown(true)
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setSpaceDown(false)
+      if (e.key === 'Alt') setAltDown(false)
+    }
+    const off = () => {
+      setSpaceDown(false)
+      setAltDown(false)
+    }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', off)
@@ -1117,6 +1160,24 @@ function EditorInner(props: EditorProps) {
     [patchContent, patchStage, resizeNode, settle, resizeStage, setLine, selectedLine, selectLine, snap],
   )
 
+  // The short message shown beside whatever a dragged item would attach to, placed in canvas coordinates.
+  const dropHint = useMemo(() => {
+    if (glueHint) return { x: glueHint.point.x, y: glueHint.point.y, text: 'Drop to glue to this connector' }
+    const g = groupHint ? nodes.find((n) => n.id === groupHint) : undefined
+    if (!g) {
+      if (leaveHint) return { x: leaveHint.x, y: leaveHint.y, text: 'Drop to remove from the group' }
+      // Over a step in a group: always say how to select the group instead. Not while something is being dragged, placed or picked.
+      const group = hoverNode?.parentId && !altDown && !dragging && !armed && !pick ? nodes.find((n) => n.id === hoverNode.parentId) : undefined
+      if (!group) return null
+      const gd = group.data as StepData
+      const gp = group.parentId ? nodes.find((n) => n.id === group.parentId) : undefined
+      return { x: group.position.x + (gp?.position.x ?? 0) + gd.w / 2, y: group.position.y + (gp?.position.y ?? 0), before: 'Hold', key: 'alt' as const, text: 'to select the group' }
+    }
+    const parent = g.parentId ? nodes.find((n) => n.id === g.parentId) : undefined
+    const d = g.data as StepData
+    return { x: g.position.x + (parent?.position.x ?? 0) + d.w / 2, y: g.position.y + (parent?.position.y ?? 0), text: 'Drop to add to this group' }
+  }, [glueHint, groupHint, leaveHint, nodes, hoverNode, altDown, dragging, armed, pick, isMac])
+
   const issues = serverIssues && status === 'saved' ? serverIssues : local.issues
   const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key))
 
@@ -1183,6 +1244,7 @@ function EditorInner(props: EditorProps) {
             ref={canvasRef}
             data-tool={tool}
             data-space={spaceDown ? 'true' : undefined}
+            data-alt={altDown ? 'true' : undefined}
             data-connecting={connecting ? 'true' : undefined}
             flex="1"
             minW="0"
@@ -1223,6 +1285,8 @@ function EditorInner(props: EditorProps) {
               onNodesDelete={onNodesDelete}
               onNodeDragStop={onNodeDragStop}
               onNodeClick={onNodeClick}
+              onNodeMouseEnter={(_, n) => setHoverNode(n as FlowNode)}
+              onNodeMouseLeave={() => setHoverNode(null)}
               onPaneClick={() => setSelectedLine(null)}
               connectionMode={ConnectionMode.Loose}
               snapToGrid={snap}
@@ -1304,7 +1368,15 @@ function EditorInner(props: EditorProps) {
                 whiteSpace="nowrap"
                 role="status"
               >
-                {dropHint.text}
+                {'before' in dropHint && dropHint.before ? (
+                  <Flex align="center" gap="1.5">
+                    <span>{dropHint.before}</span>
+                    <Keycap mac={isMac} />
+                    <span>{dropHint.text}</span>
+                  </Flex>
+                ) : (
+                  dropHint.text
+                )}
               </Box>
             )}
             {armed && ghost && (

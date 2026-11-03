@@ -81,3 +81,5 @@
 .step-node .lead-end { position: absolute; z-index: 4; width: 18px; height: 18px; transform: translate(-50%, -50%); background: transparent; border: 1.5px solid #2563eb; border-radius: 50%; }
 /* A start or end line lights up when hovered, like a connector does. */
 .step-node .lead-hit:hover { stroke: rgba(37, 99, 235, 0.18) !important; }
+/* While the group modifier is held, steps inside a group let clicks and drags through to the group behind them. */
+[data-alt="true"] .react-flow__node.in-group, [data-alt="true"] .react-flow__node.in-group * { pointer-events: none !important; }
