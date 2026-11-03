@@ -8,8 +8,8 @@ const ROW_WIDTH = 1000
 /** How much room auto-arrange leaves: the space between two things that share a column, and between a step and the step the route leaves it from. */
 export type Density = 'compact' | 'balanced' | 'comfortable'
 export const DENSITIES: { key: Density; name: string; hint: string; gap: number; connected: number; note: number; run: number; inner: number }[] = [
-  { key: 'compact', name: 'Compact', hint: 'Short connectors, the most on screen.', gap: 20, connected: 40, note: 28, run: 52, inner: 8 },
-  { key: 'balanced', name: 'Balanced', hint: 'Medium connectors that read easily. The default.', gap: 28, connected: 56, note: 36, run: 64, inner: 14 },
+  { key: 'compact', name: 'Compact', hint: 'Short connectors, the most on screen.', gap: 24, connected: 48, note: 32, run: 64, inner: 10 },
+  { key: 'balanced', name: 'Balanced', hint: 'Medium connectors that read easily. The default.', gap: 36, connected: 72, note: 44, run: 90, inner: 18 },
   { key: 'comfortable', name: 'Comfortable', hint: 'Long connectors, roomy all round.', gap: 48, connected: 88, note: 56, run: 110, inner: 22 },
 ]
 
@@ -110,28 +110,53 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
   let rowTop = start.y
   let prevEndCx = 0
   const beside = new Set<string>()
+  // What has been put in place so far (the route's steps and what hangs on them), to see whether a note fits somewhere.
+  const placed = new Set<string>(chainIds)
   // Hangs `ids` under the step at (x, y, w, h), centred, one below the other; returns how far down they reach.
   const hangUnder = (host: Box, ids: string[]) => {
     let y = host.y + host.h + GAP_NOTE
     for (const id of ids) {
       const s = size(byId.get(id)!)
-      pos.set(id, { x: Math.round(host.x + host.w / 2 - s.w / 2), y })
+      pos.set(id, { x: host.x + host.w / 2 - s.w / 2, y })
       y += s.h + GAP_NOTE
       placeSatellites(id, 1)
     }
-    return y - GAP_NOTE - (host.y + host.h)
+    // How far down this all reaches, counting anything that had to go below a group.
+    const bottoms = ids.flatMap((id) => [id, ...(satellites.get(id) ?? [])]).map((id) => box(id).y + box(id).h)
+    return Math.max(y - GAP_NOTE, ...bottoms) - (host.y + host.h)
   }
   // Puts what hangs on a group beside it, on the side away from the route.
+  // The column under the last step of the row being laid out, which the connector down to the next row uses: nothing is put in it.
+  let reserved: { x0: number; x1: number } | undefined
   const placeSatellites = (groupId: string, dir: 1 | -1) => {
     const g = box(groupId)
     for (const id of satellites.get(groupId) ?? []) {
       const s = size(byId.get(id)!)
-      pos.set(id, { x: Math.round(dir > 0 ? g.x + g.w + GAP_CONNECTED : g.x - GAP_CONNECTED - s.w), y: g.y })
+      const target = anchorOf.get(id)?.inside
+      // Level with the step it points at inside the group (so the connector between them is straight).
+      const y = target ? g.y + target.position.y + (target.data as StepData).h / 2 - s.h / 2 : g.y
+      const inColumn = (x: number) => !!reserved && x < reserved.x1 && x + s.w > reserved.x0
+      // Whether the spot is clear of what has been placed (the group itself and the step it hangs under are not in the way).
+      const clear = (x: number, useColumn = true) =>
+        (!useColumn || !inColumn(x)) &&
+        ![...placed].some((other) => {
+          if (other === id || other === groupId || !pos.has(other)) return false
+          const b = box(other)
+          return b.x < x + s.w + GAP_MIN && b.x + b.w + GAP_MIN > x && b.y < y + s.h + GAP_MIN && b.y + b.h + GAP_MIN > y
+        })
+      const outer = dir > 0 ? g.x + g.w + GAP_CONNECTED : g.x - GAP_CONNECTED - s.w
+      const inner = dir > 0 ? g.x - GAP_CONNECTED - s.w : g.x + g.w + GAP_CONNECTED
+      // Beside the group, away from the way down to the next row if that can be, and in that way if it must.
+      if (clear(outer)) pos.set(id, { x: Math.round(outer), y })
+      else if (clear(inner)) pos.set(id, { x: Math.round(inner), y })
+      else if (clear(outer, false)) pos.set(id, { x: Math.round(outer), y })
+      else if (clear(inner, false)) pos.set(id, { x: Math.round(inner), y })
+      // Nowhere beside the group: under it, centred.
+      else pos.set(id, { x: Math.round(g.x + g.w / 2 - s.w / 2), y: g.y + g.h + GAP_NOTE })
+      placed.add(id)
       beside.add(id)
     }
   }
-  // What has been put in place so far (the route's steps and what hangs on them), to see whether a note fits somewhere.
-  const placed = new Set<string>(chainIds)
   // Tries to put all of `ids` beside the step `host` (the side the row is heading first, then the other), stacked, inside the width the layout already
   // has and clear of everything placed. Returns whether it did; nothing moves when it did not.
   const placeBeside = (host: Box, ids: string[], dir: 1 | -1) => {
@@ -149,7 +174,7 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
         return b.x < area.x + area.w && b.x + b.w > area.x && b.y < area.y + area.h && b.y + b.h > area.y
       })
       if (blocked) continue
-      let y = host.y
+      let y = host.y + host.h / 2 - total / 2
       for (const id of ids) {
         const s = size(byId.get(id)!)
         pos.set(id, { x: Math.round(side > 0 ? x : x + w - s.w), y })
@@ -166,10 +191,17 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
     let x = 0
     row.forEach((id, i) => {
       const s = size(byId.get(id)!)
-      if (i === 0) x = r === 0 ? start.x : Math.round(prevEndCx - s.w / 2)
-      else x = dir > 0 ? x + size(byId.get(row[i - 1]!)!).w + RUN : x - RUN - s.w
-      pos.set(id, { x, y: rowTop + Math.round((rowH - s.h) / 2) })
+      if (i === 0) x = r === 0 ? start.x : prevEndCx - s.w / 2
+      else {
+        // Neighbours are at least the preset's distance apart, and further when what hangs under them would otherwise touch (so each hangs straight under its step).
+        const prev = size(byId.get(row[i - 1]!)!)
+        const under = (id: string, k: number) => (k === row.length - 1 && r + 1 < rows.length ? 0 : Math.max(0, ...(hangers.get(id) ?? []).map((note) => size(byId.get(note)!).w)))
+        const gap = Math.max(RUN, under(row[i - 1]!, i - 1) / 2 + under(id, i) / 2 + GAP_MIN - prev.w / 2 - s.w / 2)
+        x = dir > 0 ? x + prev.w + gap : x - gap - s.w
+      }
+      pos.set(id, { x, y: rowTop + (rowH - s.h) / 2 })
     })
+    reserved = r + 1 < rows.length ? { x0: box(row[row.length - 1]!).x - GAP_MIN, x1: box(row[row.length - 1]!).x + box(row[row.length - 1]!).w + GAP_MIN } : undefined
     // What hangs on the steps of this row.
     let deepest = 0
     row.forEach((id, i) => {
@@ -178,7 +210,8 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
       const host = box(id)
       if (i === row.length - 1 && r + 1 < rows.length) {
         // The last step of a row: its notes go beside it, away from the row, so the connector down to the next row is clear.
-        let y = host.y
+        const stack = own.reduce((sum, note) => sum + size(byId.get(note)!).h, 0) + GAP_NOTE * (own.length - 1)
+        let y = host.y + host.h / 2 - stack / 2
         for (const note of own) {
           const s = size(byId.get(note)!)
           pos.set(note, { x: Math.round(dir > 0 ? host.x + host.w + GAP_CONNECTED : host.x - GAP_CONNECTED - s.w), y })
