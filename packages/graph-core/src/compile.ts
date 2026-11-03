@@ -41,6 +41,8 @@ export type CompiledGraph = {
   edges: CompiledEdge[]
   route: string[]
   heldBack: string[]
+  /** Every step that cannot be reached from the route, including the ones marked as do any time. The editor asks about these. */
+  offRoute: string[]
   width: number
   height: number
   /** The top left of the drawing area. It is 0, 0 unless something sticks out above or to the left of the canvas, which then still shows. */
@@ -126,6 +128,7 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
     }
   }
 
+  const offRoute = nodes.filter((n) => !reachable.has(n.id)).map((n) => n.id)
   const anytimeIds = new Set(doc.nodes.filter((n) => n.anytime).map((n) => n.id))
   const heldBack = nodes.filter((n) => !reachable.has(n.id) && !anytimeIds.has(n.id)).map((n) => n.id)
   heldBack.forEach((id) => issues.push({ kind: 'disconnected', nodeId: id, message: 'Node is not on the route' }))
@@ -177,7 +180,7 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>): Compil
   const height = bottom - originY
 
   return {
-    graph: { stages, nodes: visible, edges, route, heldBack, width, height, originX, originY },
+    graph: { stages, nodes: visible, edges, route, heldBack, offRoute, width, height, originX, originY },
     issues,
   }
 }

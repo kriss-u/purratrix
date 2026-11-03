@@ -3,6 +3,7 @@
 import { Badge, Box, Button, CloseButton, Drawer, Flex, Link, Portal, Stack, Text } from '@chakra-ui/react'
 import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry } from '@ecm/graph-core'
 import { useMeasureVersion } from '@/lib/measure'
+import { Markdown } from './Markdown'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 type View = { x: number; y: number; k: number }
@@ -172,12 +173,8 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
                       {selected.deadline && <Badge bg="black" color="white">Deadline {selected.deadline.label}</Badge>}
                     </Box>
                     {selected.conditionText && <Text fontWeight="medium">{selected.conditionText}</Text>}
-                    {selected.why && (
-                      <Box>
-                        <Text fontWeight="semibold" mb="1">Why it matters</Text>
-                        <Text color="gray.700">{selected.why}</Text>
-                      </Box>
-                    )}
+                    {selected.why.trim() && <Markdown>{selected.why}</Markdown>}
+                    {!selected.why.trim() && selected.links.length === 0 && <Text color="gray.600">There is nothing to display here.</Text>}
                     {selected.links.length > 0 && (
                       <Box>
                         <Text fontWeight="semibold" mb="1">Official links</Text>

@@ -358,9 +358,9 @@ function EditorInner(props: EditorProps) {
   const valid = useMemo(() => RoadmapDoc.safeParse(doc).success, [doc])
 
   const local = useMemo(() => {
-    if (!valid) return { issues: [{ kind: 'invalid', message: 'Some fields are empty or invalid' }] as CompileIssue[], held: new Set<string>() }
+    if (!valid) return { issues: [{ kind: 'invalid', message: 'Some fields are empty or invalid' }] as CompileIssue[], held: new Set<string>(), off: new Set<string>() }
     const result = compileRoadmap(doc, new Set(Object.keys(registry.nodes)))
-    return { issues: result.issues, held: new Set(result.graph.heldBack) }
+    return { issues: result.issues, held: new Set(result.graph.heldBack), off: new Set(result.graph.offRoute) }
   }, [doc, valid, registry])
 
   // Edges as drawn: the connector a dragged stage would glue to is highlighted and shows the spot.
@@ -1597,6 +1597,7 @@ function EditorInner(props: EditorProps) {
           <Box w="360px" borderLeftWidth="1px" borderColor="border.muted" overflowY="auto" flexShrink={0}>
             <Inspector
               node={selectedNode}
+              offRoute={!!selectedNode && local.off.has(selectedNode.id)}
               edge={selectedEdge}
               nodes={nodes}
               edges={edges}
@@ -1605,7 +1606,6 @@ function EditorInner(props: EditorProps) {
               onStep={patchStep}
               onContent={patchContent}
               onStage={patchStage}
-              onParent={setParent}
               onConnector={setConnector}
               onDelete={deleteSelected}
               onDistribute={distributeGroup}

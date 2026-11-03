@@ -1,13 +1,17 @@
 'use client'
 
-import { Badge, Box, Button, Checkbox, Field, Flex, Heading, IconButton, Input, Menu, NativeSelect, Portal, RadioGroup, Separator, Stack, Text, Textarea } from '@chakra-ui/react'
+import { Box, Button, Checkbox, Field, Flex, Heading, IconButton, Input, Menu, NativeSelect, Portal, RadioGroup, Separator, Stack, Text, Textarea } from '@chakra-ui/react'
 import type { CompileIssue, ConnectorSpec, Registry } from '@ecm/graph-core'
+import { MarkdownEditor } from './MarkdownEditor'
+import { NodeTypeSelect } from './NodeTypeSelect'
 import { SidePicker, type Side } from './SidePicker'
 import { DeleteButton, GlueFields, LabelSidePicker, OrientationPicker, type GlueLead, type GlueStep } from './StageControls'
 import { CONTAINER_TYPES, OVERLAY_TYPES, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 type Props = {
   node: FlowNode | undefined
+  /** The selected step cannot be reached from the route (it is not joined to the steps of the route by connectors). */
+  offRoute: boolean
   edge: FlowEdge | undefined
   nodes: FlowNode[]
   edges: FlowEdge[]
@@ -16,7 +20,6 @@ type Props = {
   onStep: (id: string, patch: Partial<StepData>) => void
   onContent: (id: string, patch: Partial<StepData['content']>) => void
   onStage: (id: string, patch: Partial<StageData>) => void
-  onParent: (id: string, parentId: string | null) => void
   onConnector: (id: string, key: string) => void
   onDelete: () => void
   /** Spreads the steps inside a group or sub-roadmap evenly. */
@@ -240,7 +243,7 @@ function IssueList({ issues }: { issues: CompileIssue[] }) {
 /**
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check.
  */
-export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onParent, onConnector, onDelete, onDistribute, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
+export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onConnector, onDelete, onDistribute, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
   if (pickedLine && !node && !edge) {
     const { id, kind, line } = pickedLine
     const label = kind === 'startLine' ? 'Start' : 'End'
@@ -262,10 +265,7 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
           <Button size="xs" variant="outline" aria-label="Longer" disabled={line.length >= 400} onClick={() => onLine(id, kind, { ...line, length: Math.min(400, line.length + 10) })}>+</Button>
         </Flex>
         <Separator />
-        <Button size="sm" variant="ghost" colorPalette="red" alignSelf="flex-start" onClick={onClearLine}>
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8h5.8l.6-8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          Remove the {label.toLowerCase()} mark
-        </Button>
+        <DeleteButton label={`Remove the ${label.toLowerCase()} mark`} onClick={onClearLine} />
       </Stack>
     )
   }
@@ -273,7 +273,6 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
   if (edge) {
     return (
       <Stack gap="3.5" p="6">
-        <Heading as="h2" fontSize="lg" fontWeight="semibold">Connector</Heading>
         <ConnectorStyleSelect
           value={edge.data?.connectorKey ?? 'route'}
           onChange={(v) => onConnector(edge.id, v)}
@@ -293,10 +292,7 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
           Reset to automatic routing
         </Button>
         <Separator />
-        <Button size="sm" variant="ghost" colorPalette="red" alignSelf="flex-start" onClick={onDelete}>
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8h5.8l.6-8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          Delete connector
-        </Button>
+        <DeleteButton label="Delete connector" onClick={onDelete} />
       </Stack>
     )
   }
@@ -305,7 +301,6 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
     const d = node.data as StageData
     return (
       <Stack gap="3.5" p="6">
-        <Heading as="h2" fontSize="lg" fontWeight="semibold">Stage divider</Heading>
         <TextField label="Label" value={d.label} onChange={(v) => onStage(node.id, { label: v })} />
         <OrientationPicker label={d.label} value={d.orientation ?? 'vertical'} onChange={(v) => onStage(node.id, { orientation: v })} />
         <LabelSidePicker orientation={d.orientation ?? 'vertical'} label={d.label} value={d.labelSide} onChange={(v) => onStage(node.id, { labelSide: v })} />
@@ -340,19 +335,27 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
   if (node?.data.kind === 'step') {
     const d = node.data as StepData
     const c = d.content
-    const containers = nodes.filter((n) => n.data.kind === 'step' && CONTAINER_TYPES.includes((n.data as StepData).typeKey) && n.id !== node.id)
     const isContainer = CONTAINER_TYPES.includes(d.typeKey)
     return (
       <Stack gap="3.5" p="6">
-        <Flex align="center" justify="space-between">
-          <Heading as="h2" fontSize="lg" fontWeight="semibold">Step</Heading>
-          {!isContainer && <Badge variant="outline" colorPalette="gray">{c.requirement === 'required' ? 'Required' : 'Optional'}</Badge>}
-        </Flex>
-        <SelectField
+        {offRoute && (
+          <Box borderWidth="1px" borderColor={d.anytime ? 'border' : 'border.error'} bg={d.anytime ? undefined : 'bg.error'} borderRadius="md" p="3">
+            <SelectField
+              label="This step is not connected to the route"
+              value={d.anytime ? 'anytime' : 'connect'}
+              onChange={(v) => onStep(node.id, { anytime: v === 'anytime' })}
+              options={[['connect', 'It needs to be connected to the route'], ['anytime', 'It does not need the route (can be done any time)']]}
+            />
+            <Text fontSize="xs" color="fg.muted" mt="1.5">
+              {d.anytime ? 'This step is shown on the map without a route to it.' : 'Connect it to a step on the route, or choose that it does not need the route. Until then it is not published.'}
+            </Text>
+          </Box>
+        )}
+        <NodeTypeSelect
           label="Type"
           value={d.typeKey}
           onChange={(v) => onStep(node.id, { typeKey: v })}
-          options={Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) || s.key === d.typeKey).map((s) => [s.key, s.name])}
+          specs={Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) || s.key === d.typeKey)}
         />
         <TextField
           label={d.typeKey === 'group_box' ? 'Title (optional)' : 'Title'}
@@ -376,10 +379,13 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
         {!isContainer && <Text fontSize="xs" color="fg.muted" mt="-2">Resizing the shape by hand turns this off, and the title wraps.</Text>}
         {!isContainer && (
           <>
-            <Field.Root>
-              <Field.Label fontSize="sm" fontWeight="medium">What this step is</Field.Label>
-              <Textarea rows={4} value={c.why} onChange={(e) => onContent(node.id, { why: e.target.value })} />
-            </Field.Root>
+            <MarkdownEditor
+              key={node.id}
+              label="Details shown when the step is clicked"
+              hint="If left empty, readers see that there is nothing to display."
+              value={c.why}
+              onChange={(v) => onContent(node.id, { why: v })}
+            />
             <RadioGroup.Root value={c.requirement} onValueChange={(e) => onContent(node.id, e.value === 'required' ? { requirement: 'required', conditionText: undefined } : { requirement: 'some' })}>
               <Text fontSize="sm" fontWeight="semibold" mb="2">Who needs this step?</Text>
               <Stack gap="2">
@@ -394,7 +400,7 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
             </RadioGroup.Root>
             {(c.requirement === 'some' || c.conditionText) && (
               <TextField
-                label="Condition text (typed by you)"
+                label="Condition text"
                 value={c.conditionText ?? ''}
                 placeholder="Who is this for?"
                 hint="Shown as a pill on the step, so readers see who needs it."
@@ -432,17 +438,6 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
                 </Button>
               </Stack>
             </Box>
-            <Checkbox.Root checked={d.anytime} onCheckedChange={(e) => onStep(node.id, { anytime: !!e.checked })}>
-              <Checkbox.HiddenInput />
-              <Checkbox.Control />
-              <Checkbox.Label fontSize="sm">Do any time, not on the route</Checkbox.Label>
-            </Checkbox.Root>
-            <SelectField
-              label="Inside group"
-              value={node.parentId ?? ''}
-              onChange={(v) => onParent(node.id, v || null)}
-              options={[['', 'None'], ...containers.map((n): [string, string] => [n.id, (n.data as StepData).content.title || n.id])]}
-            />
           </>
         )}
         <Flex gap="3">
@@ -455,7 +450,8 @@ export function Inspector({ node, edge, nodes, edges, registry, issues, onStep, 
             <Input type="number" value={d.h} onChange={(e) => onStep(node.id, { h: Math.max(24, Number(e.target.value) || 24) })} />
           </Field.Root>
         </Flex>
-        <Button variant="outline" onClick={onDelete}>Delete step</Button>
+        <Separator />
+        <DeleteButton label="Delete step" onClick={onDelete} />
       </Stack>
     )
   }
