@@ -1,7 +1,7 @@
 'use client'
 
 import { Handle, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
-import { hasDrawnIcon, plainWeight, leadAnchor, leadEnd, leadRoom, minNodeHeight, nodeExtent, renderNode, shortDate, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
+import { hasDrawnIcon, plainWeight, leadAnchor, leadEnd, leadMarker, leadRoom, minNodeHeight, nodeExtent, renderNode, shortDate, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { StageData, StepData } from './convert'
 import { useMeasureVersion } from '@/lib/measure'
@@ -334,6 +334,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
         return (
           <svg key={kind} width="1" height="1" style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} aria-hidden>
             <path d={d} fill="none" stroke="#2563EB" strokeWidth={picked ? 4.5 : 3} strokeDasharray="8 7" strokeLinecap="round" />
+            <g dangerouslySetInnerHTML={{ __html: leadMarker(kind === 'startLine' ? 'start' : 'end', b, '#2563EB', line.side) }} />
             {/* A wide invisible band over the line, so it can be hovered and clicked like a connector. */}
             {actions && (
               <path

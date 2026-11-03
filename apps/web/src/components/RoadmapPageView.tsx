@@ -92,11 +92,18 @@ export function RoadmapPageView({ roadmap, registry: reg, top }: { roadmap: Road
           </Box>
 
           <Box flex="1" minW="0" bg="#EFF6FF" borderRadius="xl" p="6">
-            <Legend registry={reg} />
-            <Heading as="h2" fontSize="2xl" fontWeight="bold" mt="8" mb="4">
+            <Heading as="h2" fontSize="2xl" fontWeight="bold" mb="4">
               {roadmap.degree}
             </Heading>
-            <RoadmapViewer graph={graph} registry={reg} />
+            {/* The legend sits beside the map on a wide screen and below it on a narrow one, so it takes little room. */}
+            <Flex gap="5" align="flex-start" direction={{ base: 'column', xl: 'row' }}>
+              <Box flex="1" minW="0" w="full">
+                <RoadmapViewer graph={graph} registry={reg} />
+              </Box>
+              <Box w={{ base: 'full', xl: '300px' }} flexShrink={0} position={{ xl: 'sticky' }} top={{ xl: '4' }} maxH={{ xl: 'calc(100vh - 32px)' }} overflowY={{ xl: 'auto' }}>
+                <Legend registry={reg} />
+              </Box>
+            </Flex>
           </Box>
         </Flex>
       </Container>

@@ -78,6 +78,6 @@
 .stage-end-w { left: -4px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
 .stage-end-e { right: -4px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
 /* The handle at the far end of a start or end line: drag it to change the line's length. */
-.step-node .lead-end { position: absolute; z-index: 4; width: 9px; height: 9px; transform: translate(-50%, -50%); background: #fff; border: 1.5px solid #2563eb; border-radius: 50%; }
+.step-node .lead-end { position: absolute; z-index: 4; width: 18px; height: 18px; transform: translate(-50%, -50%); background: transparent; border: 1.5px solid #2563eb; border-radius: 50%; }
 /* A start or end line lights up when hovered, like a connector does. */
 .step-node .lead-hit:hover { stroke: rgba(37, 99, 235, 0.18) !important; }

@@ -24,6 +24,8 @@ export type ConnectorSpec = {
   color: string
   width: number
   dash: string | null
+  /** What the connector means to a reader, shown in the legend. */
+  meaning?: string
 }
 
 export type Registry = {
@@ -349,6 +351,15 @@ export function edgePath(edge: CompiledEdge, a: CompiledNode, b: CompiledNode): 
   return path
 }
 
+/**
+ * The marker at the far end of a start or end line, so the two can be told apart. They are the usual pair from activity diagrams: a solid dot
+ * for where the route begins and a bullseye (a ring with a dot in it) for where it finishes. Neither depends on which way the line points.
+ */
+export function leadMarker(kind: 'start' | 'end', p: { x: number; y: number }, color: string, _side?: 'top' | 'right' | 'bottom' | 'left'): string {
+  if (kind === 'start') return `<circle cx="${p.x}" cy="${p.y}" r="6" fill="${color}"/>`
+  return `<circle cx="${p.x}" cy="${p.y}" r="7" fill="#fff" stroke="${color}" stroke-width="2.4"/><circle cx="${p.x}" cy="${p.y}" r="3" fill="${color}"/>`
+}
+
 /** The dashed line that leads into the first step and out of the last one. */
 export const LEAD_CONNECTOR: ConnectorSpec = { key: 'lead', name: 'Lead-in', color: '#2563EB', width: 3, dash: '8 7' }
 
@@ -648,11 +659,12 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
   const lead = registry.connectors['lead'] ?? LEAD_CONNECTOR
   const leadDash = lead.dash ? ` stroke-dasharray="${lead.dash}" stroke-linecap="round"` : ''
   for (const n of graph.nodes) {
-    for (const line of [n.startLine, n.endLine]) {
+    for (const [kind, line] of [['start', n.startLine], ['end', n.endLine]] as const) {
       if (!line) continue
       const a = leadAnchor(n, line.side)
       const b = leadEnd(n, line)
       out.push(`<path d="M${a.x} ${a.y}L${b.x} ${b.y}" fill="none" stroke="${lead.color}" stroke-width="${lead.width}"${leadDash}/>`)
+      out.push(leadMarker(kind, b, lead.color, line.side))
     }
   }
 

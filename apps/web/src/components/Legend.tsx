@@ -1,5 +1,6 @@
 import { Box, Grid, Text } from '@chakra-ui/react'
-import { conditionPill, deadlineChip, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { PaletteSwatch } from '@/components/editor/PaletteSwatch'
+import { conditionPill, deadlineChip, leadMarker, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
 
 const SWATCH_W = 68
 const SWATCH_H = 22
@@ -52,47 +53,120 @@ export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?:
   )
 }
 
+/** One row of the legend: a small drawing on the left, what it is called, and (when different) what it means. */
+function Row({ name, meaning, quiet, children }: { name: string; meaning?: string; quiet?: boolean; children: React.ReactNode }) {
+  // A `quiet` row shows only its name (what it means is the tooltip), like the editor's "Add to map" list. The others add a short line of explanation.
+  return (
+    <Box display="flex" alignItems="center" gap="3" minH="32px" py="0.5" title={quiet ? meaning : undefined}>
+      <Box w="72px" display="flex" justifyContent="center" flexShrink={0}>
+        {children}
+      </Box>
+      <Box>
+        <Text fontSize="13px" lineHeight="1.3">{name}</Text>
+        {!quiet && meaning && meaning !== name && (
+          <Text fontSize="xs" color="fg.muted" lineHeight="1.3">{meaning}</Text>
+        )}
+      </Box>
+    </Box>
+  )
+}
+
+/** A condition pill or deadline chip drawn at its real size, the way it appears on a step. */
+function Mark({ markup }: { markup: { markup: string; w: number; h: number } }) {
+  return (
+    <svg width={markup.w + 4} height={markup.h + 4} viewBox={`-2 -2 ${markup.w + 4} ${markup.h + 4}`} aria-hidden style={{ display: 'block' }} dangerouslySetInnerHTML={{ __html: markup.markup }} />
+  )
+}
+
+/** A short sample of a connector, in its own colour, thickness and dash. */
+function LineSample({ color, width, dash }: { color: string; width: number; dash?: string | null }) {
+  return (
+    <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
+      <line x1="3" y1="12" x2="45" y2="12" stroke={color} strokeWidth={width} strokeDasharray={dash ?? undefined} strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** A column heading in the same quiet style as the editor's "Add to map" list. */
+function Heading({ children }: { children: React.ReactNode }) {
+  return <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mb="1">{children}</Text>
+}
+
 /**
- * The roadmap legend. It is derived from the site-wide registry, so every roadmap shows the same one.
+ * The roadmap legend, laid out like the editor's "Add to map" list, as one narrow column that sits beside the map (or below it on a small screen): small drawings, each with its name. It covers everything a
+ * reader can meet on the map: the kinds of step, the marks on a step (condition and deadline), the start and end lines, the stage divider and
+ * the connectors. It is derived from the site-wide registry, so every roadmap shows the same one and a new type appears without a change here.
  */
 export function Legend({ registry }: { registry: Registry }) {
-  const ORDER = ['key_step', 'sub_step', 'optional', 'anytime', 'recommended', 'alternative', 'condition', 'deadline', 'callout', 'milestone', 'subroadmap_group']
-  // Containers that only hold other steps are not worth a legend row.
-  const SKIP = new Set(['group_box'])
+  // Condition and deadline are marks on a step, not steps of their own, so they have their own column below.
+  const MARKS = new Set(['condition', 'deadline'])
+  const ORDER = ['key_step', 'sub_step', 'optional', 'anytime', 'recommended', 'alternative', 'callout', 'milestone', 'group_box', 'subroadmap_group']
   const known = ORDER.map((k) => registry.nodes[k]).filter((n): n is NodeSpec => !!n)
   // Fallback: any other node type an editor adds to the registry still gets a row, instead of silently missing.
-  const extra = Object.values(registry.nodes).filter((n) => !ORDER.includes(n.key) && !SKIP.has(n.key))
-  const items = [...known, ...extra]
+  const extra = Object.values(registry.nodes).filter((n) => !ORDER.includes(n.key) && !MARKS.has(n.key))
+  const steps = [...known, ...extra]
+  const condition = registry.nodes['condition']
+  const deadline = registry.nodes['deadline']
+  // The start and end line has its own row, so it is not repeated among the connectors; the stage divider too.
+  const connectors = Object.values(registry.connectors).filter((c) => c.key !== 'lead' && c.key !== 'stage_divider')
+  const divider = registry.connectors['stage_divider']
   return (
-    <Box bg="white" borderRadius="lg" p="5" aria-label="Legend" role="group">
+    <Box bg="white" borderRadius="lg" p="4" aria-label="Legend" role="group">
       <Text fontWeight="semibold" mb="3">
         Legend
       </Text>
-      {items.length === 0 && (
+      {steps.length === 0 && (
         <Text fontSize="sm" color="fg.muted">
           The legend is not available right now.
         </Text>
       )}
-      <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} templateRows={{ md: 'repeat(5, auto)' }} gridAutoFlow={{ md: 'column' }} gap="3" columnGap="6">
-        {items.map((spec) => (
-          <Box key={spec.key} display="flex" alignItems="center" gap="3" fontSize="sm" minH="22px">
-            <Swatch spec={spec} />
-            <Text>{spec.meaning || spec.name}</Text>
-          </Box>
-        ))}
-        <Box display="flex" alignItems="center" gap="3" fontSize="sm">
-          <Box w="68px" display="flex" justifyContent="center">
-            <Box w="3px" h="18px" bg="black" />
-          </Box>
-          <Text>Stage starts here</Text>
+      <Grid templateColumns="1fr" gap="4">
+        <Box>
+          <Heading>STEPS</Heading>
+          {steps.map((spec) => (
+            <Row key={spec.key} name={spec.name} meaning={spec.meaning} quiet>
+              <PaletteSwatch spec={spec} />
+            </Row>
+          ))}
         </Box>
-        <Box display="flex" alignItems="center" gap="3" fontSize="sm">
-          <Box w="68px" display="flex" justifyContent="center">
-            <svg width="40" height="6" aria-hidden>
-              <line x1="2" y1="3" x2="38" y2="3" stroke="#2563EB" strokeWidth="3" strokeDasharray="8 7" strokeLinecap="round" />
-            </svg>
+        <Box>
+          <Heading>ON A STEP</Heading>
+          {condition && (
+            <Row name="Condition" meaning={condition.meaning || 'Who the step is for'}>
+              <Mark markup={conditionPill('If…', 120)} />
+            </Row>
+          )}
+          {deadline && (
+            <Row name="Deadline" meaning={deadline.meaning || 'The date by which it is due'}>
+              <Mark markup={deadlineChip('Dec 1')} />
+            </Row>
+          )}
+          <Box mt="3">
+            <Heading>ON THE MAP</Heading>
+            <Row name="Start" meaning="Where the route begins">
+              <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
+                <line x1="24" y1="22" x2="24" y2="7" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
+                <g dangerouslySetInnerHTML={{ __html: leadMarker('start', { x: 24, y: 6 }, '#2563EB', 'top') }} />
+              </svg>
+            </Row>
+            <Row name="End" meaning="Where the route finishes">
+              <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
+                <line x1="24" y1="2" x2="24" y2="16" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
+                <g dangerouslySetInnerHTML={{ __html: leadMarker('end', { x: 24, y: 19 }, '#2563EB', 'bottom') }} />
+              </svg>
+            </Row>
+            <Row name="Stage divider" meaning={divider?.meaning || 'A new stage starts here'}>
+              <Box w="4px" h="20px" bg={divider?.color ?? 'black'} />
+            </Row>
           </Box>
-          <Text>Where the route starts and ends</Text>
+        </Box>
+        <Box>
+          <Heading>CONNECTORS</Heading>
+          {connectors.map((c) => (
+            <Row key={c.key} name={c.name} meaning={c.meaning}>
+              <LineSample color={c.color} width={c.width} dash={c.dash} />
+            </Row>
+          ))}
         </Box>
       </Grid>
     </Box>
