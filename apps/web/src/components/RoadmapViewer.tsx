@@ -24,7 +24,7 @@ function gridStyle(v: View): React.CSSProperties {
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
  * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)' }: { graph: CompiledGraph; registry: Registry; height?: string }) {
+export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, controls }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; controls?: React.ReactNode }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
@@ -72,6 +72,11 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)' }: 
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [fit, zoomAt])
+
+  // Fits the whole map again whenever `refit` changes, for when the space it has been given changes (full screen on or off).
+  useEffect(() => {
+    if (refit > 0) fit(true)
+  }, [refit, fit])
 
   const onPointerDown = (e: React.PointerEvent) => {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -146,6 +151,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)' }: 
           <Text fontSize="xs" fontWeight="medium" minW="10" textAlign="center" alignSelf="center">{Math.round(view.k * 100)}%</Text>
           <Button size="xs" variant="ghost" aria-label="Zoom in" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2) }}>+</Button>
           <Button size="xs" variant="ghost" onClick={() => fit(true)}>Fit</Button>
+          {controls}
         </Flex>
       </Box>
       <Drawer.Root open={!!selected} onOpenChange={(e) => !e.open && setSelected(null)} placement="end" size="md">
