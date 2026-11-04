@@ -15,7 +15,7 @@ type Props = {
   published: boolean
   armed: string | null
   onToggle: (key: string) => void
-  onDragStart: () => void
+  onDragStart: (key: string) => void
   // Roadmap header
   program: string
   degree: string

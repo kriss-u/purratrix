@@ -12,7 +12,7 @@ const rank = (n: FlowNode) => {
 }
 
 /**
- * Nothing may overlap, whatever the steps above did: anything closer to another step or group (counting its condition pill and deadline chip)
+ * Nothing may overlap, whatever the steps above did: anything closer to another step or group (counting its start and end lines)
  * than the preset's gap is moved to the nearest spot that leaves that gap. What matters most keeps its place and the rest gives way. Whatever
  * is lower in that order is moved first, so a step is only moved when everything above it in the order is already where it belongs.
  */

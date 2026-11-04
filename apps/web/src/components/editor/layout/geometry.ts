@@ -4,11 +4,27 @@ import { type Pt, type Box } from './types'
 
 export const isContainer = (n: FlowNode) => n.data.kind === 'step' && CONTAINER_TYPES.includes((n.data as StepData).typeKey)
 
-/** A step's box in canvas coordinates, adding its group's position. */
+/**
+ * Where the top left corner of a node's group is on the canvas: the positions of all the groups it is inside, however deep. A step's own position is measured
+ * from there, so a step in a group in a group is placed by both.
+ */
+export function parentOffset(n: FlowNode, byId: Map<string, FlowNode>): Pt {
+  let x = 0
+  let y = 0
+  const seen = new Set<string>()
+  for (let p = n.parentId ? byId.get(n.parentId) : undefined; p && !seen.has(p.id); p = p.parentId ? byId.get(p.parentId) : undefined) {
+    seen.add(p.id)
+    x += p.position.x
+    y += p.position.y
+  }
+  return { x, y }
+}
+
+/** A step's box in canvas coordinates, adding the positions of the groups it is inside. */
 export function absBox(n: FlowNode, byId: Map<string, FlowNode>): Box {
-  const parent = n.parentId ? byId.get(n.parentId) : undefined
+  const off = parentOffset(n, byId)
   const d = n.data as StepData
-  return { x: n.position.x + (parent?.position.x ?? 0), y: n.position.y + (parent?.position.y ?? 0), w: d.w, h: d.h }
+  return { x: n.position.x + off.x, y: n.position.y + off.y, w: d.w, h: d.h }
 }
 
 /** The path of a connector in canvas coordinates, or nothing when one of its ends is missing. */

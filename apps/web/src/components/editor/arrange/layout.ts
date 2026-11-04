@@ -19,7 +19,7 @@ export function arrangeLayout(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: 
   // also makes it settle: arranging an arranged layout again moves nothing.
   const start = new Map(nodes.map((n) => [n.id, { x: n.position.x, y: n.position.y }]))
   // The steps inside each group are spread evenly first, so the groups have their final size when the layout is built.
-  let current = distributeGroupItems(nodes, density, registry)
+  let current = distributeGroupItems(nodes, density, registry, undefined, edges)
   for (let pass = 0; pass < 8; pass++) {
     const placed = arrangeOnce(current, edges, rootNodeId, density)
     if (placed.length === 0) break

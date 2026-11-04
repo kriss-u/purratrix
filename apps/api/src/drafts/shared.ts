@@ -23,7 +23,7 @@ export function emptyDoc(): RoadmapDocT {
         w: 170,
         h: 64,
         anytime: false,
-        content: { title: 'Start here', why: '', links: [], requirement: 'required', rule: null },
+        content: { title: 'Start here', details: '', links: [], requirement: 'required', rule: null },
       },
     ],
     edges: [],

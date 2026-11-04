@@ -18,9 +18,10 @@ export const LeadLine = z.object({
 
 export const ParamValue = z.union([z.string(), z.number(), z.boolean()])
 
-export const NodeContent = z.object({
+/** A step's detail page: what the step is, in markdown. Drafts saved before the field was renamed from `why` are read as if they said `details`. */
+const NodeContentShape = z.object({
   title: z.string().max(120),
-  why: z.string().max(2000).default(''),
+  details: z.string().max(2000).default(''),
   links: z
     .array(
       z.object({
@@ -38,6 +39,14 @@ export const NodeContent = z.object({
   conditionText: z.string().max(80).optional(),
   rule: z.null().default(null),
 })
+
+export const NodeContent = z.preprocess((input) => {
+  if (input && typeof input === 'object' && 'why' in input && !('details' in input)) {
+    const { why, ...rest } = input as Record<string, unknown>
+    return { ...rest, details: why }
+  }
+  return input
+}, NodeContentShape)
 
 const Placement = z.object({
   id: z.string(),
@@ -63,6 +72,12 @@ export const DocNode = z.discriminatedUnion('source', [
     source: z.literal('block'),
     blockId: z.string(),
     params: z.record(z.string(), ParamValue).default({}),
+    /**
+     * Where this roadmap puts the block's steps, when it moved them from the places the density gives them: each step's top left corner measured from the
+     * top left of the block's steps area (see `blockLayout`). Only positions are kept here; the steps' words, types and connectors always come from the block.
+     * Auto-arrange and changing the density clear it.
+     */
+    stepOffsets: z.record(z.string(), z.object({ x: z.number(), y: z.number() })).optional(),
 
   }),
 ])
@@ -79,6 +94,10 @@ export const RoadmapDoc = z.object({
    * Missing means off. Stored with the density so a changed shared block is laid out the same way again.
    */
   tidy: z.boolean().optional(),
+  /** Whether auto format spreads the steps inside each group evenly. Missing means on. */
+  spread: z.boolean().optional(),
+  /** Whether auto format shrinks each group to just hold its steps and title. Missing means on. */
+  shrinkGroups: z.boolean().optional(),
   /** Whether the editor snaps steps to the grid for this roadmap. Missing means on. */
   snap: z.boolean().optional(),
   rootNodeId: z.string(),

@@ -53,7 +53,7 @@ export type EdgeData = {
 export type FlowEdge = Edge<EdgeData>
 
 /** The toolbar choices saved with a roadmap. A choice that was never made is left out, so a roadmap nobody touched stays as it was. */
-export type LayoutSettings = { density?: Density; tidy?: boolean; snap?: boolean }
+export type LayoutSettings = { density?: Density; tidy?: boolean; spread?: boolean; shrinkGroups?: boolean; snap?: boolean }
 
 export const CONTAINER_TYPES = ['group_box', 'subroadmap_group']
 

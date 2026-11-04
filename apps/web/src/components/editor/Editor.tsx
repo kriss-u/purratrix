@@ -4,7 +4,7 @@ import { Background, ConnectionMode, ReactFlow, ReactFlowProvider, SelectionMode
 import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Box, Flex } from '@chakra-ui/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { computeDropHint } from './dropHint'
 import { reconnectRadiusFor } from './editorConstants'
 import type { EditorProps } from './editorTypes'
@@ -12,6 +12,7 @@ import type { FlowNode, StepData } from './convert'
 import { RouteEdge } from './edges'
 import { useAddItems } from './hooks/useAddItems'
 import { useAutosave } from './hooks/useAutosave'
+import { useClipboard } from './hooks/useClipboard'
 import { useCanvasLayout } from './hooks/useCanvasLayout'
 import { useConnectorEdits } from './hooks/useConnectorEdits'
 import { useDisplayGraph } from './hooks/useDisplayGraph'
@@ -24,6 +25,7 @@ import { useNodeEdits } from './hooks/useNodeEdits'
 import { usePublishing } from './hooks/usePublishing'
 import { useRouteLines } from './hooks/useRouteLines'
 import { useUndoRedo } from './hooks/useUndoRedo'
+import { isTypingTarget } from './editorUtils'
 import { Inspector } from './Inspector'
 import { NodeActionsProvider, StageNode, StepNode } from './nodes'
 import { ArmedGhost, DropHintBubble, GlueMarker, PickBanner } from './parts/CanvasOverlays'
@@ -66,12 +68,40 @@ function EditorInner(props: EditorProps) {
 
   const nodeEdits = useNodeEdits({ registry, snap: d.snap, setNodes, setEdges })
   const connectorEdits = useConnectorEdits({ registry, nodes, edges, setNodes, setEdges })
+  useClipboard({ nodes, edges, setNodes, setEdges })
   const add = useAddItems({ registry, library, setNodes, setEdges })
-  const layout = useCanvasLayout({ registry, library, nodes, edges, setNodes, setEdges, density: d.density, tidy: d.tidy, base: d.base })
+  const format = useMemo(() => ({ shrinkNodes: d.tidy, spread: d.spread, shrinkGroups: d.shrinkGroups }), [d.tidy, d.spread, d.shrinkGroups])
+  const layout = useCanvasLayout({ registry, library, nodes, edges, setNodes, setEdges, density: d.density, format, isBlock, base: d.base })
   const fitAll = useFitAll()
+  // Cmd+S on a Mac, Ctrl+S elsewhere saves now instead of waiting for the autosave (and keeps the browser's own "save page" from opening, even in a text field).
+  const { save } = autosave
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 's' || e.altKey || e.shiftKey) return
+      if (!(keys.isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return
+      e.preventDefault()
+      void save()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [keys.isMac, save])
+
+  // Cmd/Ctrl+A selects every node (left alone inside text fields, where it selects the text).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'a' || e.altKey || e.shiftKey) return
+      if (!(keys.isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return
+      if (isTypingTarget(e.target)) return
+      e.preventDefault()
+      setNodes((ns) => ns.map((n) => (n.selected ? n : { ...n, selected: true })))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [keys.isMac, setNodes])
+
   const publishing = usePublishing({ props, isBlock, backend, save: autosave.save, revRef: autosave.revRef, queue: autosave.queue, discarding: autosave.discarding, setTermState })
   const lines = useRouteLines({ doc, setNodes, setEdges, selectedCount: selection.selectedCount, selectedEdgeCount: selection.selectedEdgeCount, publish: publishing.publish })
-  const drag = useDragFeedback({ snap: d.snap, onNodesChange: d.onNodesChange, setNodes, setEdges, settle: layout.settle, patchStage: nodeEdits.patchStage, setParent: nodeEdits.setParent })
+  const drag = useDragFeedback({ snap: d.snap, onNodesChange: d.onNodesChange, setNodes, setEdges, settle: layout.settle, makeRoom: layout.makeRoom, patchStage: nodeEdits.patchStage, setParent: nodeEdits.setParent, onSharedMoved: layout.saveSharedPositions })
   const display = useDisplayGraph({ nodes, edges, held: local.held, groupHint: drag.groupHint, glueHint: drag.glueHint })
 
   // True while a connection is being dragged out of a point, so every point on every step shows as a place to drop it.
@@ -93,7 +123,8 @@ function EditorInner(props: EditorProps) {
     [patchContent, patchStage, resizeNode, reclaimGroup, labelEditing, settle, resizeStage, setLine, selectedLine, selectLine, d.snap],
   )
 
-  const issues = autosave.serverIssues && autosave.status === 'saved' ? autosave.serverIssues : local.issues
+  // A block's saved check lists only its own problems and leaves out the route, so it would replace the live check with a different list after every save.
+  const issues = !isBlock && autosave.serverIssues && autosave.status === 'saved' ? autosave.serverIssues : local.issues
 
   const revert = () => {
     if (autosave.revertToSaved()) publishing.clearMessages()
@@ -123,7 +154,10 @@ function EditorInner(props: EditorProps) {
                   published={publishing.published}
                   armed={add.armed}
                   onToggle={add.toggleArmed}
-                  onDragStart={() => add.setArmed(null)}
+                  onDragStart={(key) => {
+                    add.setArmed(null)
+                    add.startDrag(key)
+                  }}
                   program={props.program}
                   degree={props.degree}
                   termState={termState}
@@ -146,7 +180,7 @@ function EditorInner(props: EditorProps) {
                   css={add.armed || lines.pick ? { '& .react-flow__pane, & .react-flow__node, & .react-flow__edge': { cursor: 'crosshair !important' } } : undefined}
                 >
                   <ReactFlow
-                    nodes={display.displayNodes}
+                    nodes={add.preview ? [...display.displayNodes, add.preview] : display.displayNodes}
                     edges={display.displayEdges}
                     nodeTypes={nodeTypes}
                     edgeTypes={edgeTypes}
@@ -160,6 +194,16 @@ function EditorInner(props: EditorProps) {
                     onReconnectStart={() => setConnecting(true)}
                     onReconnectEnd={() => setConnecting(false)}
                     reconnectRadius={reconnectRadiusFor(zoom)}
+                    onBeforeDelete={async ({ nodes: gone, edges: goneEdges }) => {
+                      // A shared step can't go on its own: deleting one removes its whole block placement (the block node and all its steps).
+                      const placements = new Set(gone.flatMap((n) => (n.data.kind === 'step' && n.data.shared ? [n.data.shared as string] : [])))
+                      if (placements.size === 0) return { nodes: gone, edges: goneEdges }
+                      const ids = new Set(gone.map((n) => n.id))
+                      const extra = nodes.filter((n) => !ids.has(n.id) && (placements.has(n.id) || (n.data.kind === 'step' && placements.has(n.data.shared as string))))
+                      const all = new Set([...ids, ...extra.map((n) => n.id)])
+                      const have = new Set(goneEdges.map((e) => e.id))
+                      return { nodes: [...gone, ...extra], edges: [...goneEdges, ...edges.filter((e) => !have.has(e.id) && (all.has(e.source) || all.has(e.target)))] }
+                    }}
                     onNodesDelete={connectorEdits.onNodesDelete}
                     onNodeDragStop={drag.onNodeDragStop}
                     onNodeClick={lines.onNodeClick}
@@ -198,14 +242,20 @@ function EditorInner(props: EditorProps) {
                     canRevert={autosave.canRevert}
                     snap={d.snap}
                     onSnap={d.setSnapChoice}
-                    tidy={d.tidy}
-                    onTidy={d.setTidyChoice}
+                    format={format}
+                    onFormat={(patch) => {
+                      if (patch.shrinkNodes !== undefined) {
+                        d.setTidyChoice(patch.shrinkNodes)
+                        // Turning it on for a block shows its effect at once, since a block's sizes are what every roadmap that places it uses.
+                        if (isBlock && patch.shrinkNodes) layout.shrinkBlock()
+                      }
+                      if (patch.spread !== undefined) d.setSpreadChoice(patch.spread)
+                      if (patch.shrinkGroups !== undefined) d.setShrinkGroupsChoice(patch.shrinkGroups)
+                    }}
                     density={d.density}
                     onDensity={d.setDensityChoice}
                     onArrange={layout.arrangeAll}
-                    onRouteAll={connectorEdits.routeAllConnectors}
                     hasNodes={nodes.length > 0}
-                    hasEdges={edges.length > 0}
                     zoom={zoom}
                     onFit={fitAll}
                   />

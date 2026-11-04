@@ -18,14 +18,6 @@ type Args = {
 export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
 
-  /**
-   * Hands every connector back to automatic routing: the bends and connection points set by hand are thrown away, and each connector picks the
-   * sides that suit it and goes around whatever is in its way. It can be undone like any other change.
-   */
-  const routeAllConnectors = useCallback(() => {
-    setEdges((es) => es.map((e) => ({ ...e, data: { ...e.data!, via: undefined, viaAuto: undefined, pinned: undefined } })))
-  }, [setEdges])
-
   const onConnect = useCallback(
     (c: Connection) =>
       setEdges((es) =>
@@ -86,5 +78,5 @@ export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges }
     [setEdges],
   )
 
-  return { routeAllConnectors, onConnect, onReconnect, onNodesDelete, deleteSelected, setEdgeSide, autoEdge }
+  return { onConnect, onReconnect, onNodesDelete, deleteSelected, setEdgeSide, autoEdge }
 }

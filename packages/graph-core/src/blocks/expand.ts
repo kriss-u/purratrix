@@ -28,7 +28,8 @@ export function expandBlocks(doc: RoadmapDocT, blocks?: Map<string, BlockInput>)
       issues.push({ kind: 'block_missing', nodeId: n.id, message: 'This shared block is no longer available. Remove it or pick another.' })
       continue
     }
-    const placed = blockLayout(block.doc, doc.density, block.title, doc.tidy ? block.specs : undefined)
+    // Whether the block is tidied is the block's own setting (its "Tidy this block" button), the same one the editors use. The spread follows this roadmap's density.
+    const placed = blockLayout(block.doc, doc.density, block.title, block.doc.tidy ? block.specs : undefined, n.stepOffsets)
     nodes.push({
       source: 'inline',
       id: n.id,
@@ -39,7 +40,7 @@ export function expandBlocks(doc: RoadmapDocT, blocks?: Map<string, BlockInput>)
       h: placed.h,
       parentId: n.parentId,
       anytime: n.anytime,
-      content: { title: block.title, why: '', links: [], requirement: 'required', rule: null },
+      content: { title: block.title, details: '', links: [], requirement: 'required', rule: null },
     })
     const inner = (id: string) => `${n.id}/${id}`
     for (const i of block.doc.nodes) {
@@ -47,7 +48,7 @@ export function expandBlocks(doc: RoadmapDocT, blocks?: Map<string, BlockInput>)
       const box = placed.boxes.get(i.id)!
       nodes.push({ ...i, id: inner(i.id), x: n.x + BLOCK_PAD + box.x, y: n.y + placed.header + box.y, w: box.w, h: box.h, parentId: i.parentId ? inner(i.parentId) : n.id, anytime: i.anytime || n.anytime, startLine: undefined, endLine: undefined })
     }
-    // The block's saved connection points and bends were worked out for its own arrangement, so the connectors are drawn fresh between the steps' new places.
+    // The block's saved connection points and bends were worked out for its own arrangement, so the connectors are drawn fresh between the steps' places here.
     for (const e of block.doc.edges) {
       edges.push({ ...e, id: inner(e.id), source: inner(e.source), target: inner(e.target), sourceHandle: undefined, targetHandle: undefined, via: undefined, viaAuto: undefined })
     }

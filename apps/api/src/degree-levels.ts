@@ -5,6 +5,7 @@
 export const DEGREE_LEVELS = [
   { key: 'bachelors_freshman', name: "Bachelor's (freshman)" },
   { key: 'bachelors_transfer', name: "Bachelor's (transfer)" },
+  { key: 'bachelors_reentry', name: "Bachelor's (re-entry)" },
   { key: 'masters', name: "Master's" },
   { key: 'phd', name: 'PhD' },
 ]

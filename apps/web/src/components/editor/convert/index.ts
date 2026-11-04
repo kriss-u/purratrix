@@ -3,6 +3,6 @@ export type { StepData, StageSide, StageData, FlowNode, EdgeData, FlowEdge, Layo
 export { stageCorner, stageAnchor } from './stage'
 export { edgeStyle, makeFlowEdge } from './edges'
 export { defaultSize } from './sizes'
-export { sharedFlow, relayoutShared } from './shared'
+export { sharedFlow, relayoutShared, sharedStepOffsets } from './shared'
 export { docToFlow } from './docToFlow'
 export { flowToDoc } from './flowToDoc'

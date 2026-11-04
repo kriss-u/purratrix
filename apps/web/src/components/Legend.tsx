@@ -1,6 +1,6 @@
 import { Box, Grid, Text } from '@chakra-ui/react'
 import { PaletteSwatch } from '@/components/editor/PaletteSwatch'
-import { conditionPill, deadlineChip, leadMarker, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { footerHeight, footerMarkup, leadMarker, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
 
 const SWATCH_W = 68
 const SWATCH_H = 22
@@ -11,24 +11,24 @@ const NATURAL = { w: 150, h: 44 }
  * Draws a node type the way the graph draws it, using the graph's own drawing code and the backend registry spec.
  * By default it is a small legend swatch scaled to fit 68 by 22. Pass `size` to draw it at that real size instead,
  * with `label` as its text (the palette does this, so the node carries its own name).
- * Condition and deadline are drawn the way the graph draws them: as small pills on a step.
+ * Condition and deadline are drawn the way the graph draws them: as the footer band inside a step.
  */
 export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?: { w: number; h: number }; label?: string; fontSize?: number }) {
   let vb: [number, number, number, number]
   let markup: string
   if (!size && spec.key === 'condition') {
     // In the legend these are drawn the way the graph draws them: as small pills on a step.
-    const pill = conditionPill(label ?? 'If…', 200)
+    const pill = footerSample({ conditionText: label ?? 'If…' }, 150)
     vb = [-3, -3, pill.w + 6, pill.h + 6]
     markup = pill.markup
   } else if (!size && spec.key === 'deadline') {
-    const chip = deadlineChip(label ?? 'Dec 1')
+    const chip = footerSample({ deadlineLabel: label ?? 'Dec 1' }, 110)
     vb = [-3, -3, chip.w + 6, chip.h + 6]
     markup = chip.markup
   } else {
     const w = size?.w ?? NATURAL.w
     const h = size?.h ?? NATURAL.h
-    const node: CompiledNode = { id: `swatch-${spec.key}`, typeKey: spec.key, x: 0, y: 0, w, h, title: label ?? spec.name, why: '', links: [], requirement: 'required' }
+    const node: CompiledNode = { id: `swatch-${spec.key}`, typeKey: spec.key, x: 0, y: 0, w, h, title: label ?? spec.name, details: '', links: [], requirement: 'required' }
     vb = [-3, -3, w + 6, h + 6]
     markup = renderNode(node, spec, fontSize ? { fontSize } : undefined)
     // The graph draws no title on a group, so when it is shown on its own (the palette) name it explicitly.
@@ -53,6 +53,12 @@ export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?:
   )
 }
 
+/** A small sample step holding only a footer, drawn with the graph's own footer code. */
+function footerSample(deco: { conditionText?: string; deadlineLabel?: string }, w: number): { markup: string; w: number; h: number } {
+  const h = footerHeight(deco, w)
+  return { markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="8" fill="#fff" stroke="#000" stroke-width="1.4"/>${footerMarkup(deco, 0, 0, w, h)}`, w, h }
+}
+
 /** One row of the legend: a small drawing on the left, what it is called, and (when different) what it means. */
 function Row({ name, meaning, quiet, children }: { name: string; meaning?: string; quiet?: boolean; children: React.ReactNode }) {
   // A `quiet` row shows only its name (what it means is the tooltip), like the editor's "Add to map" list. The others add a short line of explanation.
@@ -71,7 +77,7 @@ function Row({ name, meaning, quiet, children }: { name: string; meaning?: strin
   )
 }
 
-/** A condition pill or deadline chip drawn at its real size, the way it appears on a step. */
+/** A condition or deadline footer drawn at its real size, the way it appears inside a step. */
 function Mark({ markup }: { markup: { markup: string; w: number; h: number } }) {
   return (
     <svg width={markup.w + 4} height={markup.h + 4} viewBox={`-2 -2 ${markup.w + 4} ${markup.h + 4}`} aria-hidden style={{ display: 'block' }} dangerouslySetInnerHTML={{ __html: markup.markup }} />
@@ -135,12 +141,12 @@ export function Legend({ registry, bare = false }: { registry: Registry; bare?: 
           <Heading>ON A STEP</Heading>
           {condition && (
             <Row name="Condition" meaning={condition.meaning || 'Who the step is for'}>
-              <Mark markup={conditionPill('If…', 120)} />
+              <Mark markup={footerSample({ conditionText: 'If…' }, 120)} />
             </Row>
           )}
           {deadline && (
             <Row name="Deadline" meaning={deadline.meaning || 'The date by which it is due'}>
-              <Mark markup={deadlineChip('Dec 1')} />
+              <Mark markup={footerSample({ deadlineLabel: 'Dec 1' }, 110)} />
             </Row>
           )}
           <Box mt="3">

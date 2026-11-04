@@ -8,5 +8,5 @@ import { docToFlow, flowToDoc } from './convert'
  */
 export function resizeSharedBlocks(doc: RoadmapDocT, registry: Registry, blocks: Map<string, BlockInput>): RoadmapDocT {
   const flow = docToFlow(doc, registry, blocks)
-  return flowToDoc(flow.nodes, flow.edges, doc, { density: doc.density, tidy: doc.tidy, snap: doc.snap })
+  return flowToDoc(flow.nodes, flow.edges, doc, { density: doc.density, tidy: doc.tidy, spread: doc.spread, shrinkGroups: doc.shrinkGroups, snap: doc.snap })
 }

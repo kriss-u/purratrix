@@ -3,17 +3,17 @@ import { autoRoute, autoSides, clearStages, fitGroups, nearestConnector, placeSt
 import { type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
 import { fitHeights } from './fit'
 import { arrangeLayout } from './layout'
-import { tidyGroups } from './groups'
+import { formatNodes, type FormatOptions } from './block'
 
 /**
- * Runs the whole auto-arrange on a canvas: tidies the groups (when asked), fits the heights, places the route (see arrangeLayout), glues stages to the
+ * Runs the whole auto-arrange on a canvas: formats (as asked: nodes shrunk to their text, steps spread evenly in their groups, groups shrunk to hold them), fits the heights, places the route (see arrangeLayout), glues stages to the
  * nearest route connector, lengthens the end line past everything, and hands every connector back to automatic routing. Returns the new nodes and
  * connectors and the ids of the top level steps that should then be moved off anything they overlap (see `settleFlow`), or nothing when there is
  * nothing to arrange. The editor and the server (when a shared block changes) both use it, so a roadmap arranges the same either way.
  */
-export function arrangeFlow(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, density: Density, tidy: boolean, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[]; settleIds: string[] } | undefined {
+export function arrangeFlow(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, density: Density, format: FormatOptions, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[]; settleIds: string[] } | undefined {
   // Heights are fitted first, so the rows and columns are spaced for the boxes the steps will have, not the tall ones they grew into.
-  const fitted = fitHeights(tidy ? tidyGroups(nodes, density, registry) : nodes, registry)
+  const fitted = fitHeights(formatNodes(nodes, density, registry, edges, format), registry)
   const placed = arrangeLayout(fitted, edges, rootNodeId, density, registry)
   if (placed.length === 0) return undefined
   const at = new Map(placed.map((p) => [p.id, p]))

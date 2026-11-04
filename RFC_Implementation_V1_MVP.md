@@ -146,7 +146,7 @@ Shown as Zod, in `graph-core`. Stable string ids (ULID) are generated in the bro
 ```ts
 export const NodeContent = z.object({
   title: z.string().min(1).max(120),
-  why: z.string().max(2000).default(''),
+  details: z.string().max(2000).default(''),
   links: z.array(z.object({
     label: z.string().max(120),
     url: z.string(),

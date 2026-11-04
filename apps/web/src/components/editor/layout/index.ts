@@ -1,4 +1,4 @@
-export { absBox } from './geometry'
+export { absBox, parentOffset } from './geometry'
 export { decoOf } from './decorations'
 export * from './stages'
 export * from './groups'

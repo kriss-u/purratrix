@@ -1,4 +1,5 @@
 import type { FlowNode, StepData } from './convert'
+import { parentOffset } from './layout'
 
 type Point = { x: number; y: number }
 
@@ -27,10 +28,10 @@ export function computeDropHint(s: {
     const group = hoverNode?.parentId && !altDown && !dragging && !armed && !pick ? nodes.find((n) => n.id === hoverNode.parentId) : undefined
     if (!group) return null
     const gd = group.data as StepData
-    const gp = group.parentId ? nodes.find((n) => n.id === group.parentId) : undefined
-    return { x: group.position.x + (gp?.position.x ?? 0) + gd.w / 2, y: group.position.y, before: 'Hold', key: 'alt', text: 'to select the group' }
+    const gp = parentOffset(group, new Map(nodes.map((n) => [n.id, n])))
+    return { x: group.position.x + gp.x + gd.w / 2, y: group.position.y, before: 'Hold', key: 'alt', text: 'to select the group' }
   }
-  const parent = g.parentId ? nodes.find((n) => n.id === g.parentId) : undefined
+  const parent = parentOffset(g, new Map(nodes.map((n) => [n.id, n])))
   const d = g.data as StepData
-  return { x: g.position.x + (parent?.position.x ?? 0) + d.w / 2, y: g.position.y, text: 'Drop to add to this group' }
+  return { x: g.position.x + parent.x + d.w / 2, y: g.position.y, text: 'Drop to add to this group' }
 }

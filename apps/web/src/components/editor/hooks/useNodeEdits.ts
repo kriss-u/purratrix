@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
 import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, edgeStyle, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
 import { isGroupType } from '../editorUtils'
-import { decoOf, fitGroups, groupNeeds, pushUpFrom } from '../layout'
+import { decoOf, fitGroups, groupNeeds, parentOffset, pushUpFrom } from '../layout'
 
 type Args = {
   registry: Registry
@@ -77,14 +77,15 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
       setNodes((ns) => {
         const child = ns.find((n) => n.id === id)
         if (!child) return ns
-        const oldParent = child.parentId ? ns.find((n) => n.id === child.parentId) : undefined
-        const parent = parentId ? ns.find((n) => n.id === parentId) : undefined
-        const absX = child.position.x + (oldParent?.position.x ?? 0)
-        const absY = child.position.y + (oldParent?.position.y ?? 0)
+        const byId = new Map(ns.map((n) => [n.id, n]))
+        const parent = parentId ? byId.get(parentId) : undefined
+        // Positions are measured from the group a node is in, which may itself be in a group, so the canvas position adds up every group above it.
+        const was = parentOffset(child, byId)
+        const now = parent ? { x: parent.position.x + parentOffset(parent, byId).x, y: parent.position.y + parentOffset(parent, byId).y } : { x: 0, y: 0 }
         const moved: FlowNode = {
           ...child,
           parentId: parent?.id,
-          position: { x: absX - (parent?.position.x ?? 0), y: absY - (parent?.position.y ?? 0) },
+          position: { x: child.position.x + was.x - now.x, y: child.position.y + was.y - now.y },
         }
         return [...ns.filter((n) => n.id !== id), moved]
       }),
@@ -103,8 +104,8 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
       setNodes((ns) => {
         const self = ns.find((n) => n.id === id)
         if (!self || self.data.kind !== 'step') return ns
-        const parent = self.parentId ? ns.find((n) => n.id === self.parentId) : undefined
-        const rel = { x: Math.round(r.x - (parent?.position.x ?? 0)), y: Math.round(r.y - (parent?.position.y ?? 0)) }
+        const off = parentOffset(self, new Map(ns.map((n) => [n.id, n])))
+        const rel = { x: Math.round(r.x - off.x), y: Math.round(r.y - off.y) }
         const dx = rel.x - self.position.x
         const dy = rel.y - self.position.y
         const w = Math.round(r.w)

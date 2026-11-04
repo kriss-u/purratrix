@@ -2,68 +2,19 @@ import type { CompiledNode } from '../compile'
 import { leadEnd } from '../markers'
 import type { LeadLineT } from '../schema'
 import { type NodeSpec } from './types'
-import { SMALL_WEIGHT, plainWeight, textStyle, esc, measureText, wrapText } from './text'
+import { plainWeight, textStyle, esc, measureText, wrapText } from './text'
 import { iconSvg } from './icons'
-import { NODE_FONT, NODE_LINE, PAD_X, ICON_SPACE, hasDrawnIcon, isCentered, CHIP_MARGIN, topInset, DEADLINE_COLOR, CONDITION_MAX_WIDTH, CONTAINER_TITLE_TOP } from './nodeMetrics'
+import { NODE_FONT, NODE_LINE, PAD_X, ICON_SPACE, hasDrawnIcon, isCentered, CONTAINER_TITLE_TOP } from './nodeMetrics'
+import { footerHeight, footerMarkup } from './nodeFooter'
 
 /**
- * The small "If ..." pill drawn above a step, with its text wrapped and centered. Drawn from its top left corner.
- * The bottom edge stays fixed, so a longer label grows upward.
+ * How far a step's drawing reaches beyond its own box on each side: its start or end line. (The condition and deadline are inside the box.)
+ * A group that holds the step has to hold these too.
  */
-export function conditionPill(label: string, maxWidth: number): { markup: string; w: number; h: number } {
-  const fontSize = 11
-  // The text is measured with a rough table, so the pill is cut a little roomier than the measurement says to keep the text inside it.
-  const room = 1.1
-  const padX = 14
-  const lines = wrapText(label, (Math.max(maxWidth, 60) - padX * 2) / room, fontSize, SMALL_WEIGHT)
-  const tw = Math.max(...lines.map((l) => measureText(l, fontSize, SMALL_WEIGHT))) * room
-  const w = Math.ceil(tw + padX * 2)
-  const h = Math.max(24, lines.length * 14 + 10)
-  const rx = Math.min(12, h / 2)
-  const text = lines
-    .map((l, i) => `<text x="${w / 2}" y="${h / 2 - ((lines.length - 1) * 14) / 2 + i * 14 + 4}" text-anchor="middle" ${textStyle(fontSize, SMALL_WEIGHT)} fill="#000">${esc(l)}</text>`)
-    .join('')
-  return { markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="${rx}" fill="#fff" stroke="#000" stroke-width="1.4"/>${text}`, w, h }
-}
-
-/**
- * The black deadline chip drawn on a step's top edge: a diamond and the date, centered in a pill of the right width.
- */
-export function deadlineChip(label: string): { markup: string; w: number; h: number } {
-  const fontSize = 11
-  // Measured text gets a little extra room, as in the condition pill, so the date never touches the end of the chip.
-  const tw = measureText(label, fontSize, SMALL_WEIGHT) * 1.1
-  const padX = 12
-  const iconW = 8
-  const gap = 6
-  const w = Math.ceil(padX + iconW + gap + tw + padX)
-  const h = 24
-  // Red with a white ring: it stands out on a black, yellow or white step alike, where a plain black chip disappeared on dark ones.
-  return {
-    markup: `<rect x="0" y="0" width="${w}" height="${h}" rx="${h / 2}" fill="${DEADLINE_COLOR}" stroke="#fff" stroke-width="2"/>${iconSvg('diamond', padX + iconW / 2, h / 2, '#fff')}<text x="${padX + iconW + gap}" y="${h / 2 + 4}" ${textStyle(fontSize, SMALL_WEIGHT)} fill="#fff">${esc(label)}</text>`,
-    w,
-    h,
-  }
-}
-
-/**
- * How far a step's drawing reaches beyond its own box on each side: the condition pill and deadline chip above it, and its
- * start or end line. A group that holds the step has to hold these too.
- */
-export function nodeExtent(node: { w: number; h: number; conditionText?: string; deadlineLabel?: string; startLine?: LeadLineT; endLine?: LeadLineT }): { top: number; right: number; bottom: number; left: number } {
+export function nodeExtent(node: { w: number; h: number; startLine?: LeadLineT; endLine?: LeadLineT }): { top: number; right: number; bottom: number; left: number } {
   const e = { top: 0, right: 0, bottom: 0, left: 0 }
   const grow = (side: 'top' | 'right' | 'bottom' | 'left', by: number) => {
     e[side] = Math.max(e[side], Math.ceil(by))
-  }
-  if (node.conditionText) {
-    const pill = conditionPill(node.conditionText, Math.max(node.w - 8, CONDITION_MAX_WIDTH))
-    grow('top', pill.h - 9)
-    grow('right', 8 + pill.w - node.w)
-  }
-  if (node.deadlineLabel) {
-    const chip = deadlineChip(node.deadlineLabel)
-    grow('top', chip.h / 2 + 1)
-    grow('left', chip.w + CHIP_MARGIN - node.w)
   }
   for (const line of [node.startLine, node.endLine]) {
     if (!line) continue
@@ -77,7 +28,7 @@ export function nodeExtent(node: { w: number; h: number; conditionText?: string;
 }
 
 /**
- * Renders one node as an SVG group, including its label, icon, deadline chip and condition pill.
+ * Renders one node as an SVG group, including its label, icon, and the condition and deadline footer inside its box.
  */
 export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number }): string {
   const s: NodeSpec = spec ?? {
@@ -110,9 +61,10 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
     }
   } else {
     const lines = wrapText(node.title, w - PAD_X * 2 - iconSpace, fontSize, weight)
-    // The text sits in the part of the step below what is drawn over its top edge.
-    const inset = topInset({ condition: !!node.conditionText, deadlineLabel: node.deadline?.label })
-    const mid = y + inset + (h - inset) / 2
+    // The text sits in the part of the step above its footer.
+    const deco = { conditionText: node.conditionText, deadlineLabel: node.deadline?.label }
+    const body = h - footerHeight(deco, w)
+    const mid = y + body / 2
     const startY = mid - ((lines.length - 1) * lineHeight) / 2 + (5 * fontSize) / NODE_FONT
     const widest = Math.max(...lines.map((l) => measureText(l, fontSize, weight)))
     if (isCentered(s)) {
@@ -131,13 +83,10 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
     }
   }
 
-  if (node.deadline) {
-    const chip = deadlineChip(node.deadline.label)
-    parts.push(`<g transform="translate(${x + w - chip.w - CHIP_MARGIN} ${y - chip.h / 2})">${chip.markup}</g>`)
-  }
-  if (node.conditionText) {
-    const pill = conditionPill(node.conditionText, Math.max(w - 8, CONDITION_MAX_WIDTH))
-    parts.push(`<g transform="translate(${x + 8} ${y + 9 - pill.h})">${pill.markup}</g>`)
+  if (!isContainer && s.shape !== 'group') {
+    const footer = footerMarkup({ conditionText: node.conditionText, deadlineLabel: node.deadline?.label }, x, y, w, h, radius)
+    // The footer is drawn over the step's fill, so the border goes on top again to keep its edge clean.
+    if (footer) parts.push(footer, `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="none"${border}${dash}/>`)
   }
   parts.push('</g>')
   return parts.join('')

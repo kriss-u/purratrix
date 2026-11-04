@@ -14,7 +14,7 @@ export type CompiledNode = {
   h: number
   parentId?: string
   title: string
-  why: string
+  details: string
   links: { label: string; url: string }[]
   requirement: 'required' | 'some'
   appliesTo?: string
@@ -62,7 +62,7 @@ export type CompileResult = { graph: CompiledGraph; issues: CompileIssue[] }
  * Shared blocks (`blocks`, by id) are expanded in place first; a block that is not there is reported as `block_missing`.
  * A step's deadline takes its own date if it has one, otherwise the roadmap term's date for that kind of deadline (`termDates`).
  */
-export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>, blocks?: Map<string, BlockInput>): CompileResult {
+export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>, blocks?: Map<string, BlockInput>, asBlock = false): CompileResult {
   const parsed = migrateMarkers(parseRoadmapDoc(input))
   // The teal group is only ever the place a shared block is put. One drawn by hand (an inline node) is reported before blocks are expanded into such groups.
   const issues: CompileIssue[] = parsed.nodes.flatMap((n) =>
@@ -94,7 +94,7 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
       h: n.h,
       parentId: n.parentId,
       title: c.title,
-      why: c.why,
+      details: c.details,
       links: c.links.map((l) => ({ label: l.label, url: l.url })),
       requirement: c.requirement,
       appliesTo: c.appliesTo,
@@ -119,8 +119,11 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
 
   const fullRoute = routeChain(doc.rootNodeId, nodes, doc.edges)
   const rootId = fullRoute[0] ?? doc.rootNodeId
-  const reachable = new Set<string>([rootId])
-  const queue = [rootId]
+  // In a shared block (`asBlock`), the root counts as on the route only when something is connected to it: a lone, unconnected first step is asked about
+  // like any other step (it needs a connection to the route, or to be marked as do any time). A roadmap's root is always the start of its route.
+  const rootAlone = asBlock && nodes.length > 1 && !adjacency.get(rootId)?.size
+  const reachable = new Set<string>(rootAlone ? [] : [rootId])
+  const queue = rootAlone ? [] : [rootId]
   while (queue.length) {
     const current = queue.shift()!
     for (const next of adjacency.get(current) ?? []) {
@@ -131,16 +134,29 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
     }
   }
 
-  const offRoute = nodes.filter((n) => !reachable.has(n.id)).map((n) => n.id)
+  // A step inside a group is reachable only through its group, so when a group is left off the route its steps are too. They are left out of the map with it, but
+  // it is the group that is reported (flagged in the editor, listed in the problems and the publish check), not each step in it.
+  const parentOf = new Map(nodes.map((n) => [n.id, n.parentId]))
+  const underOneOf = (id: string, set: Set<string>) => {
+    for (let p = parentOf.get(id); p; p = parentOf.get(p)) if (set.has(p)) return true
+    return false
+  }
+  // A step inside a group marked as do any time is do any time with it.
   const anytimeIds = new Set(doc.nodes.filter((n) => n.anytime).map((n) => n.id))
-  const heldBack = nodes.filter((n) => !reachable.has(n.id) && !anytimeIds.has(n.id)).map((n) => n.id)
+  const isAnytime = (id: string) => anytimeIds.has(id) || underOneOf(id, anytimeIds)
+  const unreached = nodes.filter((n) => !reachable.has(n.id)).map((n) => n.id)
+  const unreachedSet = new Set(unreached)
+  const offRoute = unreached.filter((id) => !underOneOf(id, unreachedSet))
+  // Every step that is not on the route and not marked as do any time is left out of the map; `heldBack` names the ones to report.
+  const heldAll = new Set(unreached.filter((id) => !isAnytime(id)))
+  const heldBack = [...heldAll].filter((id) => !underOneOf(id, heldAll))
   heldBack.forEach((id) => issues.push({ kind: 'disconnected', nodeId: id, message: 'Node is not on the route' }))
   // A roadmap with steps in it but no marked start or end is unhealthy: readers cannot tell where the route begins or finishes.
   if (nodes.some((n) => !HOLDER_TYPES.includes(n.typeKey))) {
     if (!nodes.some((n) => n.startLine)) issues.push({ kind: 'no_start', message: 'No start is marked. Mark the step where the route begins.' })
     if (!nodes.some((n) => n.endLine)) issues.push({ kind: 'no_end', message: 'No end is marked. Mark the step where the route finishes.' })
   }
-  const visible = nodes.filter((n) => !heldBack.includes(n.id))
+  const visible = nodes.filter((n) => !heldAll.has(n.id))
   const visibleIds = new Set(visible.map((n) => n.id))
   const edges = doc.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
 
@@ -171,7 +187,7 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
   const viaY = edges.flatMap((e) => (e.via ?? []).map((p) => p.y))
   // Start and end lines stick out of their steps, so the canvas has to cover their far ends too.
   const leadEnds = visible.flatMap((n) => [n.startLine, n.endLine].flatMap((l) => (l ? [leadEnd(n, l)] : [])))
-  const reach = visible.map((n) => ({ n, e: nodeExtent({ w: n.w, h: n.h, conditionText: n.conditionText, deadlineLabel: n.deadline?.label }) }))
+  const reach = visible.map((n) => ({ n, e: nodeExtent({ w: n.w, h: n.h }) }))
   // The drawing area starts at 0, 0 unless something sticks out above or to the left, in which case it starts a little before that.
   const minX = Math.min(0, ...reach.map(({ n, e }) => n.x - e.left), ...leadEnds.map((p) => p.x), ...stages.map((s) => stageBounds(s).left), ...viaX)
   const minY = Math.min(0, ...reach.map(({ n, e }) => n.y - e.top), ...leadEnds.map((p) => p.y), ...stages.map((s) => stageBounds(s).top), ...viaY)

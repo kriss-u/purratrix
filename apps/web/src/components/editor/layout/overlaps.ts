@@ -1,19 +1,17 @@
 import { nodeExtent } from '@ecm/graph-core'
 import { type FlowNode, type StepData } from '../convert'
 import { type Rect } from './types'
-import { isContainer, absBox } from './geometry'
-import { deadlineLabelOf } from './decorations'
+import { isContainer, absBox, parentOffset } from './geometry'
 
 /**
- * How far a step's drawing reaches beyond its own box: the condition pill and deadline chip are part of the step, so they count when
- * deciding whether it overlaps another step.
+ * How far a step's drawing reaches beyond its own box (its start and end lines), which counts when deciding whether it overlaps another step.
  */
 export function reach(n: FlowNode): { top: number; right: number; bottom: number; left: number } {
   const d = n.data as StepData
-  return nodeExtent({ w: d.w, h: d.h, conditionText: d.content.conditionText, deadlineLabel: deadlineLabelOf(d.content.deadline) })
+  return nodeExtent({ w: d.w, h: d.h, startLine: d.startLine, endLine: d.endLine })
 }
 
-/** A step's box together with its condition pill and deadline chip, in canvas coordinates. */
+/** A step's box together with its start and end lines, in canvas coordinates. */
 export function fullBox(n: FlowNode, byId: Map<string, FlowNode>): Rect {
   const b = absBox(n, byId)
   const e = reach(n)
@@ -59,9 +57,9 @@ export function resolveOverlaps(nodes: FlowNode[], ids: string[], gap = OVERLAP_
       }
     }
     if (!best) continue
-    const parent = n.parentId ? byId.get(n.parentId) : undefined
+    const off = parentOffset(n, byId)
     // The candidate was worked out for the box with its pill and chip; the step itself sits inside that box.
-    const position = { x: Math.round(best.x + ext.left - (parent?.position.x ?? 0)), y: Math.round(best.y + ext.top - (parent?.position.y ?? 0)) }
+    const position = { x: Math.round(best.x + ext.left - off.x), y: Math.round(best.y + ext.top - off.y) }
     result = result.map((m) => (m.id === id ? { ...m, position } : m))
   }
   return result
@@ -90,6 +88,45 @@ export function pushUpFrom(nodes: FlowNode[], groupId: string, gap = OVERLAP_GAP
       result = result.map((m) => (m.id === o.id ? { ...m, position: { x: m.position.x, y: m.position.y - dy } } : m))
       queue.push(o.id)
     }
+  }
+  return result
+}
+
+/**
+ * Makes room for steps that were just dropped: they stay exactly where they were put, and whatever they overlap is pushed away from them, the shorter way
+ * out, to leave a small gap. A step that is pushed can in turn run into the next one, which is pushed too. Steps are only checked against those beside them
+ * (the same group, or the open canvas), and a group takes the steps inside it along. The steps of placed shared blocks are never pushed.
+ */
+export function makeRoomFor(nodes: FlowNode[], ids: string[], gap = OVERLAP_GAP): FlowNode[] {
+  const fixed = new Set(ids)
+  const queue = [...ids]
+  let result = nodes
+  for (let guard = 0; queue.length && guard < 400; guard++) {
+    const pusherId = queue.shift()!
+    const byId = new Map(result.map((n) => [n.id, n]))
+    const pusher = byId.get(pusherId)
+    if (!pusher || pusher.data.kind !== 'step') continue
+    const pb = fullBox(pusher, byId)
+    const pushed = new Map<string, { x: number; y: number }>()
+    for (const o of result) {
+      if (o.id === pusherId || fixed.has(o.id) || o.data.kind !== 'step' || (o.data as StepData).shared) continue
+      if ((o.parentId ?? null) !== (pusher.parentId ?? null)) continue
+      // Inside a group only plain steps matter; on the canvas a step also keeps off groups.
+      if (pusher.parentId && isContainer(o)) continue
+      const ob = fullBox(o, byId)
+      if (!touches(pb, ob, 0)) continue
+      // The shortest way out on each axis, away from the dropped step; the shorter of the two is taken.
+      const dx = ob.x + ob.w / 2 >= pb.x + pb.w / 2 ? pb.x + pb.w + gap - ob.x : -(ob.x + ob.w + gap - pb.x)
+      const dy = ob.y + ob.h / 2 >= pb.y + pb.h / 2 ? pb.y + pb.h + gap - ob.y : -(ob.y + ob.h + gap - pb.y)
+      pushed.set(o.id, Math.abs(dx) <= Math.abs(dy) ? { x: dx, y: 0 } : { x: 0, y: dy })
+    }
+    if (!pushed.size) continue
+    result = result.map((m) => {
+      const move = pushed.get(m.id)
+      return move ? { ...m, position: { x: Math.round(m.position.x + move.x), y: Math.round(m.position.y + move.y) } } : m
+    })
+    // Whatever was pushed may now sit on the next step, which gives way in turn.
+    queue.push(...pushed.keys())
   }
   return result
 }

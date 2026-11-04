@@ -122,3 +122,19 @@ export const ComfortableIcon = () => (
     <rect x="6" y="16" width="12" height="2.5" rx="0.5" />
   </Svg>
 )
+
+/** Shrink a node to its text: a box with arrows pointing in on it. */
+export const ShrinkNodeIcon = () => (
+  <Svg>
+    <rect x="7" y="9" width="10" height="6" rx="1.5" />
+    <path d="M2 12h3M22 12h-3M12 2v4M12 22v-4" />
+  </Svg>
+)
+/** Spread evenly: three boxes in a column with equal gaps. */
+export const SpreadIcon = () => (
+  <Svg>
+    <rect x="6" y="2.5" width="12" height="4.5" rx="1" />
+    <rect x="6" y="9.75" width="12" height="4.5" rx="1" />
+    <rect x="6" y="17" width="12" height="4.5" rx="1" />
+  </Svg>
+)

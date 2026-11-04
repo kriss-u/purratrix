@@ -2,7 +2,6 @@ import { CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, containerLabelLines, contain
 import { type FlowNode, type StepData } from '../convert'
 import { type Box } from './types'
 import { isContainer, absBox } from './geometry'
-import { deadlineLabelOf } from './decorations'
 
 /** Space kept between a group's border and the steps inside it. The top is taller when the group shows a label. */
 const PAD = 16
@@ -37,7 +36,7 @@ const LABEL_LINE = CONTAINER_TITLE_LINE
 
 /**
  * The area inside a group that its steps need, in the group's own coordinates (its top left corner is 0, 0). It covers every
- * step with what hangs off it (condition pill, deadline chip, start or end line), plus padding on each side and, in a labeled
+ * step with what hangs off it (start or end line), plus padding on each side and, in a labeled
  * group, a band at the top for the label. Returns nothing for a group with no steps.
  */
 export function groupNeeds(group: FlowNode, nodes: FlowNode[], registry: Registry, padding: number): { x0: number; y0: number; x1: number; y1: number; labelW: number; labeled: boolean } | undefined {
@@ -47,7 +46,7 @@ export function groupNeeds(group: FlowNode, nodes: FlowNode[], registry: Registr
   const labeled = hasTitle(g, registry)
   const boxes = kids.map((k) => {
     const d = k.data as StepData
-    const e = nodeExtent({ w: d.w, h: d.h, conditionText: d.content.conditionText, deadlineLabel: deadlineLabelOf(d.content.deadline), startLine: d.startLine, endLine: d.endLine })
+    const e = nodeExtent({ w: d.w, h: d.h, startLine: d.startLine, endLine: d.endLine })
     return { l: k.position.x - e.left, t: k.position.y - e.top, r: k.position.x + d.w + e.right, b: k.position.y + d.h + e.bottom }
   })
   // The title is part of what the group holds: it keeps its own inset from the left and top, wherever it has been left.
@@ -91,6 +90,17 @@ export function pushForLabels(nodes: FlowNode[], registry: Registry): FlowNode[]
   return result
 }
 
+/** How many groups a node is inside. */
+export function depthOf(n: FlowNode, byId: Map<string, FlowNode>): number {
+  let depth = 0
+  const seen = new Set<string>()
+  for (let p = n.parentId ? byId.get(n.parentId) : undefined; p && !seen.has(p.id); p = p.parentId ? byId.get(p.parentId) : undefined) {
+    seen.add(p.id)
+    depth++
+  }
+  return depth
+}
+
 /**
  * Keeps every group sized to its steps, with a fixed padding between the border and the steps (and what hangs off them). A group with
  * "fit to contents" on is exactly as big as that needs and shrinks and grows with its steps. Any other group is never smaller than that,
@@ -99,7 +109,12 @@ export function pushForLabels(nodes: FlowNode[], registry: Registry): FlowNode[]
  */
 export function fitGroups(nodes: FlowNode[], registry: Registry): FlowNode[] {
   let result = nodes
-  for (const group of nodes) {
+  // The innermost groups are fitted first, so a group that holds other groups is fitted to their new sizes.
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const innerFirst = [...nodes].sort((a, b) => depthOf(b, byId) - depthOf(a, byId))
+  for (const first of innerFirst) {
+    // The group as it is now: an inner group fitted a moment ago may have moved or changed size.
+    const group = result.find((n) => n.id === first.id) ?? first
     const g = group.data as StepData
     if (!isContainer(group)) continue
     // A shared block's group is sized by the block's own layout (see blockLayout), never by the usual fitting.

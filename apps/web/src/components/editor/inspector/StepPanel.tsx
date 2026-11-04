@@ -47,8 +47,8 @@ function StepContentFields({ node, d, registry, onContent }: { node: FlowNode; d
         key={node.id}
         label="Details shown when the step is clicked"
         hint="If left empty, readers see that there is nothing to display."
-        value={c.why}
-        onChange={(v) => onContent(node.id, { why: v })}
+        value={c.details}
+        onChange={(v) => onContent(node.id, { details: v })}
       />
       <RadioGroup.Root value={c.requirement} onValueChange={(e) => onContent(node.id, e.value === 'required' ? { requirement: 'required', conditionText: undefined } : { requirement: 'some' })}>
         <Text fontSize="sm" fontWeight="semibold" mb="2">Who needs this step?</Text>

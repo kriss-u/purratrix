@@ -7,7 +7,7 @@ import { useState } from 'react'
 export type Side = 'top' | 'right' | 'bottom' | 'left'
 
 /** What the picker needs to draw a step. Both the editor's nodes and the saved document's inline steps fit. */
-export type PickerStep = { id: string; typeKey: string; w: number; h: number; titlePos?: { x: number; y: number }; content: { title: string; why: string; links: { label: string; url: string }[]; requirement: 'required' | 'some' } }
+export type PickerStep = { id: string; typeKey: string; w: number; h: number; titlePos?: { x: number; y: number }; content: { title: string; details: string; links: { label: string; url: string }[]; requirement: 'required' | 'some' } }
 
 const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 
@@ -34,7 +34,7 @@ export function SidePicker({ label, step, registry, side, connector, arrow, onCh
   const h = d.h * scale
   const compiled: CompiledNode = {
     id: d.id, typeKey: d.typeKey, x: 0, y: 0, w: d.w, h: d.h,
-    title: d.content.title, why: d.content.why, links: d.content.links, requirement: d.content.requirement,
+    title: d.content.title, details: d.content.details, links: d.content.links, requirement: d.content.requirement,
     titlePos: d.titlePos,
   }
   const markup = renderNode(compiled, registry.nodes[d.typeKey]).replace(' tabindex="0"', '').replace('role="button"', 'role="img"')

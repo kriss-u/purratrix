@@ -12,11 +12,16 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
    * Computes a node's absolute canvas position, adding its container's position when it has one.
    */
   const absolute = (n: FlowNode) => {
-    const parent = n.parentId ? byId.get(n.parentId) : undefined
-    return {
-      x: Math.round(n.position.x + (parent?.position.x ?? 0)),
-      y: Math.round(n.position.y + (parent?.position.y ?? 0)),
+    // Every group the node is inside adds its own position, however deep.
+    let x = n.position.x
+    let y = n.position.y
+    const seen = new Set<string>()
+    for (let p = n.parentId ? byId.get(n.parentId) : undefined; p && !seen.has(p.id); p = p.parentId ? byId.get(p.parentId) : undefined) {
+      seen.add(p.id)
+      x += p.position.x
+      y += p.position.y
     }
+    return { x: Math.round(x), y: Math.round(y) }
   }
 
   const edgeIds = new Set(edges.map((e) => e.id))
@@ -72,5 +77,5 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
   }))
 
   const rootNodeId = docNodes.some((n) => n.id === base.rootNodeId) ? base.rootNodeId : (docNodes[0]?.id ?? base.rootNodeId)
-  return { schemaVersion: 1, ...(settings?.density ? { density: settings.density } : {}), ...(settings?.tidy !== undefined ? { tidy: settings.tidy } : {}), ...(settings?.snap !== undefined ? { snap: settings.snap } : {}), rootNodeId, stages, nodes: docNodes, edges: docEdges }
+  return { schemaVersion: 1, ...(settings?.density ? { density: settings.density } : {}), ...(settings?.tidy !== undefined ? { tidy: settings.tidy } : {}), ...(settings?.spread !== undefined ? { spread: settings.spread } : {}), ...(settings?.shrinkGroups !== undefined ? { shrinkGroups: settings.shrinkGroups } : {}), ...(settings?.snap !== undefined ? { snap: settings.snap } : {}), rootNodeId, stages, nodes: docNodes, edges: docEdges }
 }

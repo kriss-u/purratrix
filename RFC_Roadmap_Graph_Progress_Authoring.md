@@ -169,7 +169,7 @@ Admins are a small group of editors. They reach the tools from a Roadmap authori
 | Shared nodes | The library of reusable nodes and sub-roadmaps. |
 | Node types | The site-wide registry. See section 10. |
 
-Fields on a step: title, why it matters, official link, date last checked, required or some applicants only, who it applies to, deadline date and type, and an optional condition text.
+Fields on a step: title, details, official link, date last checked, required or some applicants only, who it applies to, deadline date and type, and an optional condition text.
 
 Publishing rule: a draft cannot be published while the publish check has a failing item.
 
@@ -278,7 +278,7 @@ This is a starting point for engineering to refine.
 | node_type | key, display_name, shape, fill, border_color, border_width, radius, text_color, font_weight, icon, meaning, status |
 | roadmap | id, title, program, degree, status, current_version |
 | stage | id, roadmap_id, label, position |
-| node | id, roadmap_id, type_key, label, stage_id, grid_x, grid_y, why, source_url, checked_on, applies_to, deadline_date, deadline_type, condition_text |
+| node | id, roadmap_id, type_key, label, stage_id, grid_x, grid_y, details, source_url, checked_on, applies_to, deadline_date, deadline_type, condition_text |
 | edge | from_node, to_node, kind such as route or dotted |
 | link | id, roadmap_id, source_node_id, mode such as synced or copy, group_id |
 | version | roadmap_id, number, snapshot, state such as draft, published, archived |

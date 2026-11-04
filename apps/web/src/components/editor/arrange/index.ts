@@ -1,6 +1,7 @@
 export { fitHeights } from './fit'
 export { arrangeLayout } from './layout'
-export { distributeGroupItems, tidyGroups } from './groups'
+export { BLOCK_ROOT, distributeGroupItems, shrinkGroups } from './groups'
 export { arrangeFlow, settleFlow } from './flow'
+export { formatNodes, shrinkNodes, type FormatOptions } from './block'
 export { DENSITIES } from '@ecm/graph-core'
 export type { Density } from '@ecm/graph-core'

@@ -1,0 +1,39 @@
+import { minNodeHeight, tightNodeWidth, type Density, type Registry } from '@ecm/graph-core'
+import { decoOf } from '../layout'
+import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
+import { distributeGroupItems, shrinkGroups } from './groups'
+
+/** What auto format does besides placing the route. Each part can be switched off on its own. */
+export type FormatOptions = { shrinkNodes: boolean; spread: boolean; shrinkGroups: boolean }
+
+/**
+ * Gives every step the least width and height its text needs, exactly what double clicking its border does: wrapped text stays wrapped, so the width
+ * becomes that of its widest line, and the height follows. A step stays where its top left corner is. Groups and the steps of shared blocks are left alone
+ * (a step resized by hand is shrunk too, as double clicking its border would). Returns the same array when nothing changes.
+ */
+export function shrinkNodes(nodes: FlowNode[], registry: Registry): FlowNode[] {
+  let changed = false
+  const next = nodes.map((n) => {
+    if (n.data.kind !== 'step') return n
+    const d = n.data as StepData
+    if (d.shared || CONTAINER_TYPES.includes(d.typeKey)) return n
+    const spec = registry.nodes[d.typeKey]
+    const w = Math.max(40, tightNodeWidth(d.content.title, d.w, spec, decoOf(d)))
+    const h = Math.max(32, minNodeHeight(d.content.title, w, spec, decoOf(d)))
+    if (w === d.w && h === d.h) return n
+    changed = true
+    return { ...n, width: w, height: h, data: { ...d, w, h } }
+  })
+  return changed ? next : nodes
+}
+
+/**
+ * The tidying parts of auto format, each on its own switch: shrink every node to its text, spread the steps in each group evenly (the density preset gives
+ * the spacing), and shrink each group to hold what is in it. It never decides where things go on the route itself. Returns the same array when nothing changes.
+ */
+export function formatNodes(nodes: FlowNode[], density: Density, registry: Registry, edges: FlowEdge[], opts: FormatOptions, wholeBlock?: string): FlowNode[] {
+  let out = opts.shrinkNodes ? shrinkNodes(nodes, registry) : nodes
+  if (opts.spread) out = distributeGroupItems(out, density, registry, wholeBlock, edges)
+  if (opts.shrinkGroups) out = shrinkGroups(out, registry)
+  return out
+}

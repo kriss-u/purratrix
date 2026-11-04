@@ -23,8 +23,14 @@ export function placeSatellites(ctx: ArrangeContext, groupId: string, dir: 1 | -
         const b = box(other)
         return b.x < x + s.w + GAP_MIN && b.x + b.w + GAP_MIN > x && b.y < y + s.h + GAP_MIN && b.y + b.h + GAP_MIN > y
       })
-    const outer = dir > 0 ? g.x + g.w + GAP_CONNECTED : g.x - GAP_CONNECTED - s.w
-    const inner = dir > 0 ? g.x - GAP_CONNECTED - s.w : g.x + g.w + GAP_CONNECTED
+    // The connector leaves the step inside the group, not the group's border, so its length is measured from that step's own edge: the same preset
+    // length a connector between two steps outside any group has. The satellite still stays outside the group (at least the closest allowed gap from it).
+    const tx0 = target ? g.x + target.position.x : g.x
+    const tx1 = target ? tx0 + (target.data as StepData).w : g.x + g.w
+    const right = Math.max(tx1 + GAP_CONNECTED, g.x + g.w + GAP_MIN)
+    const left = Math.min(tx0 - GAP_CONNECTED - s.w, g.x - GAP_MIN - s.w)
+    const outer = dir > 0 ? right : left
+    const inner = dir > 0 ? left : right
     // Beside the group, away from the way down to the next row if that can be, and in that way if it must.
     if (clear(outer)) pos.set(id, { x: Math.round(outer), y })
     else if (clear(inner)) pos.set(id, { x: Math.round(inner), y })

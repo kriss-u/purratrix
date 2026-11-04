@@ -2,9 +2,29 @@ import { useReactFlow } from '@xyflow/react'
 import type { BlockInput, Registry, RoadmapDocT } from '@ecm/graph-core'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { arrangeFlow, distributeGroupItems, type Density } from '../arrange'
-import { relayoutShared, type FlowEdge, type FlowNode } from '../convert'
-import { autoRoute, autoSides, clearStages, fitGroups, placeStages, pushForLabels, resolveOverlaps, squareUpBends } from '../layout'
+import { blockLayout } from '@ecm/graph-core'
+import { arrangeFlow, BLOCK_ROOT, distributeGroupItems, fitHeights, formatNodes, shrinkNodes, type Density, type FormatOptions } from '../arrange'
+import { relayoutShared, sharedStepOffsets, type FlowEdge, type FlowNode, type StepData } from '../convert'
+import { autoRoute, autoSides, clearStages, fitGroups, makeRoomFor, placeStages, pushForLabels, resolveOverlaps, squareUpBends } from '../layout'
+
+type Offsets = Record<string, { x: number; y: number }>
+type PlacementRaw = { source?: string; blockId?: string; stepOffsets?: Offsets }
+
+/** The placement of a shared block in a node's data, if the node is one. */
+const placementOf = (n: FlowNode): PlacementRaw | undefined => {
+  const raw = n.data.kind === 'step' ? ((n.data as StepData).raw as PlacementRaw | undefined) : undefined
+  return raw?.source === 'block' ? raw : undefined
+}
+
+/** The nodes with every placed block's hand-moved steps forgotten, so the density puts them back. */
+function withoutStepOffsets(nodes: FlowNode[]): FlowNode[] {
+  return nodes.map((n) => {
+    const raw = placementOf(n)
+    if (!raw?.stepOffsets) return n
+    const { stepOffsets: _gone, ...rest } = raw
+    return { ...n, data: { ...n.data, raw: rest } as StepData }
+  })
+}
 
 type Args = {
   registry: Registry
@@ -14,7 +34,9 @@ type Args = {
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
   density: Density
-  tidy: boolean
+  format: FormatOptions
+  /** The canvas is a shared block's own: its tidy setting fits and spreads all its steps (on a roadmap it only tidies groups). */
+  isBlock: boolean
   base: MutableRefObject<RoadmapDocT>
 }
 
@@ -22,7 +44,7 @@ type Args = {
  * Keeps the canvas laid out: groups hug their steps, glued stages follow their connectors, connectors are routed, and shared blocks are
  * spread the way the density asks. Also holds the auto-arrange commands.
  */
-export function useCanvasLayout({ registry, library, nodes, edges, setNodes, setEdges, density, tidy, base }: Args) {
+export function useCanvasLayout({ registry, library, nodes, edges, setNodes, setEdges, density, format, isBlock, base }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
 
   // Steps that were just dropped, resized or added, to be moved off anything they now overlap once the layout has settled.
@@ -33,16 +55,28 @@ export function useCanvasLayout({ registry, library, nodes, edges, setNodes, set
     setSettleTick((t) => t + 1)
   }, [])
 
+  // Steps that were just dropped: they stay where they were put and what they overlap is pushed out of the way.
+  const toRoom = useRef(new Set<string>())
+  const makeRoom = useCallback((...ids: string[]) => {
+    ids.forEach((i) => toRoom.current.add(i))
+    setSettleTick((t) => t + 1)
+  }, [])
+
   // Counts the times something other than the density asked for the shared blocks to be laid out again (after auto-arrange moved things, say).
   const [sharedTick, setSharedTick] = useState(0)
   const sharedRan = useRef(false)
+  const lastDensity = useRef(density)
   useEffect(() => {
     // The first run is the canvas as just loaded, which is already laid out.
     if (!sharedRan.current) {
       sharedRan.current = true
       return
     }
-    const next = relayoutShared(rf.getNodes() as FlowNode[], rf.getEdges() as FlowEdge[], library, density, registry)
+    // Choosing another density puts the steps of every placed block back where the preset says; moves made by hand are forgotten.
+    const densityChanged = lastDensity.current !== density
+    lastDensity.current = density
+    const current = rf.getNodes() as FlowNode[]
+    const next = relayoutShared(densityChanged ? withoutStepOffsets(current) : current, rf.getEdges() as FlowEdge[], library, density, registry)
     setNodes(next.nodes)
     setEdges(next.edges)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the density, the blocks or a request changes
@@ -54,22 +88,67 @@ export function useCanvasLayout({ registry, library, nodes, edges, setNodes, set
    * first, so they travel with the arrangement. Bends and connection points set by hand are discarded, since the steps have moved, and then every
    * connector is routed again. It can be undone like any other change.
    */
+  /** Resizes a block's steps to their text, as double clicking their borders does (nothing is moved). Can be undone. */
+  const shrinkBlock = useCallback(() => {
+    const next = shrinkNodes(nodes, registry)
+    if (next === nodes) return
+    setNodes(next)
+    settle(...next.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => n.id))
+  }, [nodes, registry, setNodes, settle])
+
+  /**
+   * After steps of a placed shared block were moved by hand: keeps where every step of that block now is as the placement's `stepOffsets` (so it is saved with the
+   * roadmap) and fits the group around them. Only positions are kept; nothing about the steps themselves changes. A step cannot go left of or above the steps' area.
+   * Can be undone.
+   */
+  const saveSharedPositions = useCallback((stepIds: string[]) => {
+    const all = rf.getNodes() as FlowNode[]
+    const owners = new Set(stepIds.flatMap((id) => { const n = all.find((x) => x.id === id); return n && n.data.kind === 'step' && (n.data as StepData).shared ? [(n.data as StepData).shared!] : [] }))
+    if (owners.size === 0) return
+    const withOffsets = all.map((n) => {
+      if (!owners.has(n.id)) return n
+      const raw = placementOf(n)
+      const block = raw?.blockId ? library.get(raw.blockId) : undefined
+      if (!raw || !block) return n
+      const placed = blockLayout(block.doc, density, block.title, block.doc.tidy ? block.specs : undefined, raw.stepOffsets)
+      const offsets: Offsets = sharedStepOffsets(all, n.id, placed.header)
+      return { ...n, data: { ...n.data, raw: { ...raw, stepOffsets: offsets } } as StepData }
+    })
+    const next = relayoutShared(withOffsets, rf.getEdges() as FlowEdge[], library, density, registry)
+    setNodes(next.nodes)
+    setEdges(next.edges)
+  }, [rf, library, density, registry, setNodes, setEdges])
+
   const arrangeAll = useCallback((d: Density) => {
-    const result = arrangeFlow(nodes, edges, base.current.rootNodeId, d, tidy, registry)
+    // A block's nodes are shrunk to their text first, if asked (a block's groups are shrunk after its steps are spread).
+    // A block has no group around its steps, so its whole canvas is arranged as one group (and nothing else): connected steps lie along their connectors
+    // and the rest are spread evenly. That is a single arrangement that a second click leaves as it is; the roadmap's snake layout is not mixed in, since
+    // the two disagree about where steps go and each click would then move them again.
+    if (isBlock) {
+      const spread = formatNodes(fitHeights(format.shrinkNodes ? shrinkNodes(nodes, registry) : nodes, registry), d, registry, edges, { ...format, shrinkNodes: false }, BLOCK_ROOT)
+      const cleared = edges.map((x) => ({ ...x, data: { ...x.data!, via: undefined, viaAuto: undefined, pinned: undefined } }))
+      setNodes(withoutStepOffsets(spread))
+      setEdges(cleared)
+      settle(...spread.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => n.id))
+      setSharedTick((t) => t + 1)
+      return
+    }
+    const result = arrangeFlow(nodes, edges, base.current.rootNodeId, d, format, registry)
     if (!result) return
-    setNodes(result.nodes)
+    // Arranging puts the steps of every placed block back where the preset says; moves made by hand are forgotten.
+    setNodes(withoutStepOffsets(result.nodes))
     setEdges(result.edges)
     settle(...result.settleIds)
     setSharedTick((t) => t + 1)
-  }, [nodes, edges, base, setNodes, setEdges, settle, tidy, registry])
+  }, [nodes, edges, base, setNodes, setEdges, settle, format, registry, isBlock])
 
   /** Spreads the steps inside one group or sub-roadmap evenly, using the chosen spacing preset. Can be undone. */
   const distributeGroup = useCallback((groupId: string) => {
-    const next = distributeGroupItems(nodes, density, registry, groupId)
+    const next = distributeGroupItems(nodes, density, registry, groupId, edges)
     if (next === nodes) return
     setNodes(next)
     settle(groupId)
-  }, [nodes, density, registry, setNodes, settle])
+  }, [nodes, edges, density, registry, setNodes, settle])
 
   // While a step is being dragged, groups are left as they are, so a step can be pulled out of its group (a group that kept growing to hold it
   // would never let it go). They settle on release. Resizing is different: a group follows a step that is resized, live.
@@ -102,6 +181,16 @@ export function useCanvasLayout({ registry, library, nodes, edges, setNodes, set
   useEffect(() => {
     const placed = placeStages(nodes, edges)
     let next = dragging ? placed : fitGroups(pushForLabels(placed, registry), registry)
+    if (toRoom.current.size && !dragging) {
+      const room = [...toRoom.current]
+      toRoom.current.clear()
+      // The neighbours of the dropped steps give way; then the groups holding them take their new size and push their own neighbours in turn.
+      next = fitGroups(makeRoomFor(next, room), registry)
+      const holders = new Set<string>()
+      const byId = new Map(next.map((n) => [n.id, n]))
+      for (const id of room) for (let p = byId.get(id)?.parentId; p && !holders.has(p); p = byId.get(p)?.parentId) holders.add(p)
+      if (holders.size) next = fitGroups(makeRoomFor(next, [...holders]), registry)
+    }
     if (toSettle.current.size && !dragging) {
       next = fitGroups(resolveOverlaps(next, [...toSettle.current]), registry)
       toSettle.current.clear()
@@ -115,5 +204,5 @@ export function useCanvasLayout({ registry, library, nodes, edges, setNodes, set
     if (routed !== edges) setEdges(routed)
   }, [nodes, edges, registry, setNodes, setEdges, settleTick, dragging])
 
-  return { settle, dragging, arrangeAll, distributeGroup }
+  return { settle, makeRoom, dragging, arrangeAll, distributeGroup, shrinkBlock, saveSharedPositions }
 }

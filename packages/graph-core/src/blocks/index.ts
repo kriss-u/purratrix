@@ -1,6 +1,7 @@
 export { BLOCK_PAD, BLOCK_HEADER } from './types'
 export type { BlockInput, BlockIssue, StepBox, SplitGroup } from './types'
-export { blockLayout, blockFootprint } from './layout'
+export { blockLayout, blockFootprint, tidyBoxes, type TidyStep } from './layout'
+export { arrangeItems, type ArrangeItem, type ArrangeLink } from './arrange'
 export { deriveBlockEnds, blockProblems } from './ends'
 export { expandBlocks } from './expand'
 export { splitSharedGroups } from './split'

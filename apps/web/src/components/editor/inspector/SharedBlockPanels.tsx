@@ -32,7 +32,7 @@ export function BlockStepPanel({ node, nodes }: { node: FlowNode; nodes: FlowNod
     <Stack gap="3.5" p="6">
       <Heading as="h2" fontSize="lg" fontWeight="semibold">{d.content.title}</Heading>
       <Text fontSize="sm" color="fg.muted">
-        A step of the shared block {group ? `“${(group.data as StepData).content.title}”` : ''}. Its words, type and connectors come from the block and are the same in every roadmap. Its size is the block&apos;s, and where it sits comes from this roadmap&apos;s spacing preset (Compact, Balanced or Comfortable, in the toolbar at the bottom), so it is laid out again whenever the block or the preset changes.
+        A step of the shared block {group ? `“${(group.data as StepData).content.title}”` : ''}. Its words, type and connectors come from the block and are the same in every roadmap. Its size is the block&apos;s, and where it sits comes from this roadmap&apos;s spacing preset (Compact, Balanced or Comfortable, in the toolbar at the bottom), so it is laid out again whenever the block or the preset changes. You can drag it to move it within this roadmap (only its position is kept here); Auto-arrange or choosing another preset puts it back where the preset says.
       </Text>
       {group && sharedBlockId(group) && (
         <Button asChild size="sm" variant="outline">

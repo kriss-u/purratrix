@@ -1,5 +1,5 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { nodeExtent, renderNode, resolveDeadline, type CompiledNode } from '@ecm/graph-core'
+import { renderNode, resolveDeadline, type CompiledNode } from '@ecm/graph-core'
 import { useMemo, useRef, useState } from 'react'
 import { useMeasureVersion } from '@/lib/measure'
 import type { StepData } from '../convert'
@@ -43,17 +43,12 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   const [editText, setEditText] = useState('')
   const origTitle = useRef('')
 
-  // The step's box with what hangs off it (condition pill, deadline chip): hover and selection outline all of it, since they are part of the step.
+  // The step's dates and term.
   const { termDates } = useTerm()
   const deadline = useMemo(() => resolveDeadline(data.content.deadline, termDates), [data.content.deadline, termDates])
-  /** What is drawn over the step's top edge; the text keeps clear of it and the step is never narrower or shorter than it needs. */
-  const deco = { condition: !!data.content.conditionText, deadlineLabel: deadline?.label }
+  /** What the step's footer shows; the step is never narrower or shorter than its footer needs. */
+  const deco = { conditionText: data.content.conditionText, deadlineLabel: deadline?.label }
   const { startResize, reclaim, startLineResize } = useStepGestures({ id, data, actions, registry, deco })
-  const ext = useMemo(
-    () => nodeExtent({ w: data.w, h: data.h, conditionText: data.content.conditionText, deadlineLabel: deadline?.label }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` is here because the pill's width depends on measured text
-    [data.w, data.h, data.content.conditionText, deadline, measured],
-  )
   const markup = useMemo(() => {
     const compiled: CompiledNode = {
       id,
@@ -63,7 +58,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
       w: data.w,
       h: data.h,
       title: draft ?? data.content.title,
-      why: data.content.why,
+      details: data.content.details,
       links: data.content.links,
       requirement: data.content.requirement,
       deadline,
@@ -99,7 +94,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
       className={`step-node${editing ? ' editing' : ''}${data.flag ? ' flagged' : ''}${data.dropTarget ? ' drop-target' : ''}`} style={{ width: data.w, height: data.h }} >
       <StepLines id={id} data={data} actions={actions} />
       {actions && !editing && <StepLineHandles id={id} data={data} actions={actions} active={!!selected || hovered} onResize={startLineResize} />}
-      <div className="step-bbox" style={{ left: -ext.left, top: -ext.top, width: data.w + ext.left + ext.right, height: data.h + ext.top + ext.bottom }} />
+      <div className="step-bbox" style={{ left: 0, top: 0, width: data.w, height: data.h }} />
       <svg width={data.w} height={data.h} viewBox={`0 0 ${data.w} ${data.h}`} style={{ overflow: 'visible', display: 'block' }} dangerouslySetInnerHTML={{ __html: markup }} />
       {editing && spec && (
         <InlineEdit
@@ -107,19 +102,15 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
           allowEmpty={spec.shape === 'group'}
           onType={(t) => {
             setDraft(t)
-            // A group's label is applied as you type, so when it wraps the steps below it are pushed down right away.
-            if (holder && (t.trim() || spec.shape === 'group')) actions?.rename(id, t.trim())
+            // The title is applied as you type: a group's label pushes the steps below it down when it wraps, and a step grows wider (or taller) with its text.
+            if (t.trim() || spec.shape === 'group') actions?.rename(id, t.trim())
           }}
           onDone={(next) => {
             if (spec.shape === 'group') actions?.labelEditing(id, false)
             setEditing(false)
             setDraft(null)
-            if (holder) {
-              // Escape (or an empty label) puts the original back; otherwise the typed label stays.
-              actions?.rename(id, next ?? origTitle.current)
-            } else if (next !== null && next !== data.content.title) {
-              actions?.rename(id, next)
-            }
+            // Escape (or an empty title) puts the original back; otherwise the typed title stays.
+            actions?.rename(id, next ?? origTitle.current)
           }}
           style={editorStyle(spec, data.w, editBox, editFont)}
         />

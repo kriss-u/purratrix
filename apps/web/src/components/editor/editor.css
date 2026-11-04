@@ -83,3 +83,4 @@
 .step-node .lead-hit:hover { stroke: rgba(37, 99, 235, 0.18) !important; }
 /* While the group modifier is held, steps inside a group let clicks and drags through to the group behind them. */
 [data-alt="true"] .react-flow__node.in-group, [data-alt="true"] .react-flow__node.in-group * { pointer-events: none !important; }
+.react-flow__node.drop-preview { opacity: 0.7; pointer-events: none !important; }

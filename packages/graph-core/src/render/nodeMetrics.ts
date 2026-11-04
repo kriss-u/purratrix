@@ -1,7 +1,9 @@
 import { type NodeSpec } from './types'
 import { PLAIN_WEIGHT, plainWeight, measureText, wrapText } from './text'
 import { iconSvg } from './icons'
-import { deadlineChip } from './nodeRender'
+import { footerHeight, footerWantedWidth, type Decorations } from './nodeFooter'
+
+export { DEADLINE_COLOR, CONDITION_MAX_WIDTH, type Decorations } from './nodeFooter'
 
 export const NODE_FONT = 14
 
@@ -28,28 +30,6 @@ export function isCentered(spec: NodeSpec): boolean {
   return spec.shape === 'chip' || spec.key === 'condition'
 }
 
-/** What is drawn on a step's top edge: a condition pill and a deadline chip. Both reach a little into the step, over where its text would be. */
-export type Decorations = { condition?: boolean; deadlineLabel?: string }
-
-/** How far the pill reaches into the step below its top edge, and the chip (half its height plus its white ring). */
-const PILL_INTRUSION = 9
-
-const CHIP_INTRUSION = 13
-
-/** The gap kept between the deadline chip and the step's right border. */
-export const CHIP_MARGIN = 8
-
-/** The room kept free at the top of a step for what is drawn over its top edge, so the text starts below it. */
-export function topInset(deco?: Decorations): number {
-  if (!deco) return 0
-  return Math.max(deco.deadlineLabel ? CHIP_INTRUSION : 0, deco.condition ? PILL_INTRUSION : 0)
-}
-
-/** The narrowest a step with a deadline can be: the chip, with its margin on both sides. */
-function decoMinWidth(deco?: Decorations): number {
-  return deco?.deadlineLabel ? deadlineChip(deco.deadlineLabel).w + CHIP_MARGIN * 2 : 0
-}
-
 /**
  * The smallest height that fits a node's wrapped title at the given width. The editor uses it to grow a shape
  * whose text no longer fits, instead of letting the text spill out.
@@ -59,7 +39,7 @@ export function minNodeHeight(title: string, w: number, spec: NodeSpec | undefin
   const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
   const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, plainWeight(spec.weight))
   // Lines are NODE_LINE apart, but only the first and last add glyph height (about 12px) to the block.
-  return Math.max(32, Math.ceil((lines.length - 1) * NODE_LINE + 12 + PAD_Y * 2)) + topInset(deco)
+  return Math.max(32, Math.ceil((lines.length - 1) * NODE_LINE + 12 + PAD_Y * 2)) + footerHeight(deco, w)
 }
 
 /**
@@ -72,16 +52,11 @@ export function tightNodeWidth(title: string, w: number, spec: NodeSpec | undefi
   const weight = plainWeight(spec.weight)
   const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, weight)
   const widest = Math.max(0, ...lines.map((l) => measureText(l, NODE_FONT, weight)))
-  return Math.min(w, Math.max(decoMinWidth(deco), Math.ceil(widest + PAD_X * 2 + iconSpace)))
+  return Math.min(w, Math.max(footerWantedWidth(deco), Math.ceil(widest + PAD_X * 2 + iconSpace)))
 }
 
-/** The colour of the deadline chip. */
-export const DEADLINE_COLOR = '#DC2626'
-
-/** The widest an auto-fitting step grows before its title wraps, and the widest a condition pill grows before its text wraps. */
+/** The widest an auto-fitting step grows before its title wraps. */
 export const MAX_FIT_WIDTH = 420
-
-export const CONDITION_MAX_WIDTH = 260
 
 /** Text is measured with a rough font table, so fitted widths get a little extra room instead of clipping the last letter. */
 export const FIT_SAFETY = 1.06
@@ -94,7 +69,7 @@ export function fitNodeWidth(title: string, spec: NodeSpec | undefined, minW: nu
   if (!spec || spec.shape === 'group' || spec.shape === 'container') return minW
   const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
   const text = measureText(title, NODE_FONT, plainWeight(spec.weight)) * FIT_SAFETY
-  return Math.min(MAX_FIT_WIDTH, Math.max(minW, decoMinWidth(deco), Math.ceil(text + PAD_X * 2 + iconSpace)))
+  return Math.min(MAX_FIT_WIDTH, Math.max(minW, footerWantedWidth(deco), Math.ceil(text + PAD_X * 2 + iconSpace)))
 }
 
 /** Space above a group's title, and the line height the title is drawn with (the same as any node's text). */

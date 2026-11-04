@@ -1,9 +1,12 @@
 import { Box, Flex } from '@chakra-ui/react'
 import type { DragEvent } from 'react'
-import { DRAG_TYPE } from '../editorConstants'
+import { DRAG_TYPE, STAGE_KEY } from '../editorConstants'
+
+let blankImage: HTMLImageElement | undefined
+const blank = () => (blankImage ??= Object.assign(new Image(), { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }))
 
 /** A palette card. Drag it onto the canvas, or click it to add at the centre of the view. */
-export function PaletteItem({ dragKey, label, armed, onClick, onDragStart, children }: { dragKey: string; label: string; armed: boolean; onClick: () => void; onDragStart: () => void; children: React.ReactNode }) {
+export function PaletteItem({ dragKey, label, armed, onClick, onDragStart, children }: { dragKey: string; label: string; armed: boolean; onClick: () => void; onDragStart: (key: string) => void; children: React.ReactNode }) {
   return (
     <Flex
       as="button"
@@ -11,7 +14,9 @@ export function PaletteItem({ dragKey, label, armed, onClick, onDragStart, child
       onDragStart={(e: DragEvent) => {
         e.dataTransfer.setData(DRAG_TYPE, dragKey)
         e.dataTransfer.effectAllowed = 'copy'
-        onDragStart()
+        // The node is drawn on the canvas as it is dragged over it, so the browser's own drag picture is hidden (stages have no such node).
+        if (dragKey !== STAGE_KEY) e.dataTransfer.setDragImage(blank(), 0, 0)
+        onDragStart(dragKey)
       }}
       onClick={onClick}
       aria-pressed={armed}

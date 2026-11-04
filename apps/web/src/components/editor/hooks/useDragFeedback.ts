@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
 import { NO_GUIDES, SNAP_REACH_PX } from '../editorConstants'
 import { smartSnap, type Guide, type GuideBox } from '../guides'
-import { GLUE_REACH, UNGLUE_DISTANCE, absBox, groupAfterDrop, isManual, nearestConnector, slideStage } from '../layout'
+import { GLUE_REACH, UNGLUE_DISTANCE, absBox, groupAfterDrop, isManual, nearestConnector, parentOffset, slideStage } from '../layout'
 
 type Point = { x: number; y: number }
 
@@ -14,15 +14,19 @@ type Args = {
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
   settle: (...ids: string[]) => void
+  /** Keeps the dropped steps where they are and pushes what they overlap out of the way. */
+  makeRoom: (...ids: string[]) => void
   patchStage: (id: string, patch: Partial<StageData>) => void
   setParent: (id: string, parentId: string | null) => void
+  /** Called with the steps of placed shared blocks that were just moved, so their new places are kept. */
+  onSharedMoved: (stepIds: string[]) => void
 }
 
 /**
  * Everything that happens while nodes are dragged: snapping to the grid and to other steps (with smart guides), stages sliding along the
  * connector they are glued to, the hints for which group or connector a drop would attach to, and the attaching itself on release.
  */
-export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settle, patchStage, setParent }: Args) {
+export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settle, makeRoom, patchStage, setParent, onSharedMoved }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const { zoom } = useViewport()
   const zoomRef = useRef(1)
@@ -124,9 +128,7 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
         // by eye are lined up exactly.
         if (snap && node && node.data.kind === 'step' && c.dragging) {
           const d = node.data as StepData
-          const parent = node.parentId ? all.find((p) => p.id === node.parentId) : undefined
-          const ox = parent?.position.x ?? 0
-          const oy = parent?.position.y ?? 0
+          const { x: ox, y: oy } = parentOffset(node, new Map(all.map((p) => [p.id, p])))
           const cx = Math.round((c.position.x + ox + d.w / 2) / 10) * 10
           const cy = Math.round((c.position.y + oy + d.h / 2) / 10) * 10
           return { ...c, position: { x: Math.round(cx - d.w / 2 - ox), y: Math.round(cy - d.h / 2 - oy) } }
@@ -186,7 +188,10 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
       setGroupHint(null)
       setLeaveHint(null)
       setGuides(NO_GUIDES)
-      settle(...dragged.map((d) => d.id))
+      // A dropped step keeps its place and the others make room; shared block steps (and stages) are still moved off whatever they overlap.
+      const own = (d: FlowNode) => d.data.kind === 'step' && !(d.data as StepData).shared
+      makeRoom(...dragged.filter(own).map((d) => d.id))
+      settle(...dragged.filter((d) => !own(d)).map((d) => d.id))
       const all = rf.getNodes()
       const allEdges = rf.getEdges()
       const byId = new Map(all.map((n) => [n.id, n]))
@@ -203,8 +208,11 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
           if (target !== (n.parentId ?? null)) setParent(n.id, target)
         }
       }
+      // Steps of a placed shared block stay in their block; where the roadmap put them is kept with the placement.
+      const movedShared = dragged.filter((n) => n.data.kind === 'step' && (n.data as StepData).shared).map((n) => n.id)
+      if (movedShared.length) onSharedMoved(movedShared)
     },
-    [rf, patchStage, setParent, settle],
+    [rf, patchStage, setParent, settle, makeRoom, onSharedMoved],
   )
 
   return { guides, glueHint, groupHint, leaveHint, handleNodesChange, onNodeDragStop }

@@ -27,16 +27,22 @@ export function useEditorDoc(props: EditorProps) {
   const snap = snapChoice ?? true
   /** When on, auto-arrange also tidies the groups: their steps are fitted and spread evenly, and each group shrinks to hold them. Shared blocks follow it too. */
   const [tidyChoice, setTidyChoice] = useState<boolean | undefined>(startDoc.tidy)
-  const tidy = tidyChoice ?? false
+  const tidy = tidyChoice ?? true
+  /** When on, auto format spreads the steps inside each group evenly. */
+  const [spreadChoice, setSpreadChoice] = useState<boolean | undefined>(startDoc.spread)
+  const spread = spreadChoice ?? true
+  /** When on, auto format shrinks each group to just hold its steps and title. */
+  const [shrinkGroupsChoice, setShrinkGroupsChoice] = useState<boolean | undefined>(startDoc.shrinkGroups)
+  const shrinkGroups = shrinkGroupsChoice ?? true
 
   // How much room the arrangement leaves. It belongs to the roadmap and is saved with it once someone picks one, so the steps of a shared block are
   // spread the same way for everyone, and again whenever the block changes. Until then the roadmap is balanced and nothing is saved.
   const [densityChoice, setDensityChoice] = useState<Density | undefined>(startDoc.density)
   const density: Density = densityChoice ?? 'balanced'
 
-  const initialJson = useMemo(() => JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc, isBlock ? { tidy: startDoc.tidy } : { density: startDoc.density, tidy: startDoc.tidy, snap: startDoc.snap })), [initial, startDoc, isBlock])
+  const initialJson = useMemo(() => JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc, { density: startDoc.density, tidy: startDoc.tidy, spread: startDoc.spread, shrinkGroups: startDoc.shrinkGroups, snap: startDoc.snap })), [initial, startDoc])
 
-  const doc = useMemo(() => flowToDoc(nodes, edges, base.current, isBlock ? { tidy: tidyChoice } : { density: densityChoice, tidy: tidyChoice, snap: snapChoice }), [nodes, edges, densityChoice, tidyChoice, snapChoice, isBlock])
+  const doc = useMemo(() => flowToDoc(nodes, edges, base.current, { density: densityChoice, tidy: tidyChoice, spread: spreadChoice, shrinkGroups: shrinkGroupsChoice, snap: snapChoice }), [nodes, edges, densityChoice, tidyChoice, spreadChoice, shrinkGroupsChoice, snapChoice])
   const docJson = useMemo(() => JSON.stringify(doc), [doc])
   const latestJson = useRef(docJson)
   latestJson.current = docJson
@@ -59,6 +65,10 @@ export function useEditorDoc(props: EditorProps) {
     setSnapChoice,
     tidy,
     setTidyChoice,
+    spread,
+    setSpreadChoice,
+    shrinkGroups,
+    setShrinkGroupsChoice,
     density,
     setDensityChoice,
     doc,

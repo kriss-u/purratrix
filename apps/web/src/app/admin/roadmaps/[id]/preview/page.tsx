@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Flex, Text } from '@chakra-ui/react'
-import { compileRoadmap } from '@ecm/graph-core'
+import { compileRoadmap, parseRoadmapDoc, type BlockInput } from '@ecm/graph-core'
 import NextLink from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { PreviewLive } from '@/components/PreviewLive'
@@ -22,6 +22,13 @@ const PreviewQuery = graphql(`
       degree
       termDates
       isPublished
+    }
+    publishedBlocks {
+      id
+      title
+      doc
+      entryNodeId
+      exitNodeId
     }
     registry {
       kind
@@ -58,7 +65,9 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
     )
   }
   const registry = buildRegistry(data.registry)
-  const { graph, issues } = compileRoadmap(draft.doc, new Set(Object.keys(registry.nodes)), (draft.termDates as Record<string, string>) ?? {})
+  // Shared blocks are expanded from their newest published version, as the editor and the published page do. Without them every placed block is reported missing and left out.
+  const library = new Map(data.publishedBlocks.map((b) => [b.id, { ...b, doc: parseRoadmapDoc(b.doc), specs: registry.nodes } as BlockInput]))
+  const { graph, issues } = compileRoadmap(draft.doc, new Set(Object.keys(registry.nodes)), (draft.termDates as Record<string, string>) ?? {}, library)
   const editorHref = `/admin/roadmaps/${id}`
 
   const bar = (
@@ -72,9 +81,29 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
         <Badge variant="outline" colorPalette="gray">Draft</Badge>
         <Badge colorPalette="gray" variant="solid">Preview mode</Badge>
         {issues.length > 0 && (
-          <Badge colorPalette="red" variant="subtle" title="Open the editor to see what to fix before publishing">
-            {issues.length} problem{issues.length === 1 ? '' : 's'} to fix
-          </Badge>
+          // Click the badge to see each problem. The editor's publish check lists the same ones with a way to fix them.
+          <Box as="details" position="relative">
+            <Box as="summary" cursor="pointer" listStyleType="none" css={{ '&::-webkit-details-marker': { display: 'none' } }}>
+              <Badge colorPalette="red" variant="subtle">
+                {issues.length} problem{issues.length === 1 ? '' : 's'} to fix
+              </Badge>
+            </Box>
+            <Box position="absolute" top="100%" left="0" mt="2" zIndex="10" w="420px" maxW="80vw" p="3" bg="bg" borderWidth="1px" borderColor="border.muted" borderRadius="md" shadow="md">
+              <Text fontSize="sm" fontWeight="semibold" mb="2">What needs fixing</Text>
+              <Box as="ul" fontSize="sm" pl="4" css={{ listStyle: 'disc' }}>
+                {issues.map((i, n) => {
+                  const step = i.nodeId ? graph.nodes.find((x) => x.id === i.nodeId)?.title : undefined
+                  return (
+                    <li key={n}>
+                      {step ? <strong>{step}: </strong> : null}
+                      {i.message}
+                    </li>
+                  )
+                })}
+              </Box>
+              <Text fontSize="xs" color="fg.muted" mt="2">Open the editor to fix them before publishing.</Text>
+            </Box>
+          </Box>
         )}
         <Box flex="1" />
         <Button asChild size="sm" variant="outline">

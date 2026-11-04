@@ -173,8 +173,8 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
                       {selected.deadline && <Badge bg="black" color="white">Deadline {selected.deadline.label}</Badge>}
                     </Box>
                     {selected.conditionText && <Text fontWeight="medium">{selected.conditionText}</Text>}
-                    {selected.why.trim() && <Markdown>{selected.why}</Markdown>}
-                    {!selected.why.trim() && selected.links.length === 0 && <Text color="gray.600">There is nothing to display here.</Text>}
+                    {selected.details.trim() && <Markdown>{selected.details}</Markdown>}
+                    {!selected.details.trim() && selected.links.length === 0 && <Text color="gray.600">There is nothing to display here.</Text>}
                     {selected.links.length > 0 && (
                       <Box>
                         <Text fontWeight="semibold" mb="1">Official links</Text>

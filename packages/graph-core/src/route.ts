@@ -17,6 +17,13 @@ const STUB = 18
 const REACH = 240
 const BEND = 30
 
+/**
+ * How far from the box around a connector's two ends a step can still change the route found for it: the search looks `REACH` past the ends of the stubs and takes
+ * in steps grown by `CLEARANCE`. A caller that hands the search only the steps within this distance (plus the connector's plain path) gets the same route as
+ * one that hands it every step.
+ */
+export const ROUTE_MARGIN = REACH + CLEARANCE + STUB + 8
+
 const DIR: Record<SideName, Pt> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
 // Search directions: right, left, down, up.
 const STEPS: Pt[] = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]
@@ -54,6 +61,50 @@ export function routeAround(from: Pt, fromSide: SideName, to: Pt, toSide: SideNa
   return null
 }
 
+/**
+ * Finds the entry with the lowest value, and among equals the one at the lowest index, in O(log n) after a change (a tournament tree over the indexes).
+ * The search below keeps its open list as an array and takes the first lowest entry, so using this gives exactly the choices a scan would, without the scan.
+ */
+class LeftmostMin {
+  private cap = 64
+  private val = new Float64Array(64).fill(Infinity)
+  private tree = new Int32Array(128)
+
+  constructor() {
+    this.rebuild()
+  }
+
+  private pull(n: number) {
+    const l = this.tree[2 * n]!
+    const r = this.tree[2 * n + 1]!
+    this.tree[n] = this.val[r]! < this.val[l]! ? r : l
+  }
+
+  private rebuild() {
+    for (let i = 0; i < this.cap; i++) this.tree[this.cap + i] = i
+    for (let n = this.cap - 1; n >= 1; n--) this.pull(n)
+  }
+
+  /** Sets the value at an index (Infinity empties it). */
+  set(i: number, v: number) {
+    if (i >= this.cap) {
+      while (i >= this.cap) this.cap *= 2
+      const val = new Float64Array(this.cap).fill(Infinity)
+      val.set(this.val)
+      this.val = val
+      this.tree = new Int32Array(this.cap * 2)
+      this.rebuild()
+    }
+    this.val[i] = v
+    for (let n = (this.cap + i) >> 1; n >= 1; n >>= 1) this.pull(n)
+  }
+
+  /** The index of the lowest value (the lowest index among equals). */
+  min(): number {
+    return this.tree[1]!
+  }
+}
+
 function routeWith(from: Pt, fromSide: SideName, to: Pt, toSide: SideName, a: Box, b: Box, others: Box[], clearance: number): Pt[] | null {
   const d1 = DIR[fromSide]
   const d2 = DIR[toSide]
@@ -86,32 +137,52 @@ function routeWith(from: Pt, fromSide: SideName, to: Pt, toSide: SideName, a: Bo
   const ixT = xs.indexOf(end.x)
   const iyT = ys.indexOf(end.y)
 
-  // Whether the straight run between two neighbouring grid points stays out of every grown step.
-  const free = (x0: number, y0: number, x1: number, y1: number) =>
-    !rects.some((r) => (y0 === y1 ? y0 > r.y0 && y0 < r.y1 && Math.max(x0, x1) > r.x0 && Math.min(x0, x1) < r.x1 : x0 > r.x0 && x0 < r.x1 && Math.max(y0, y1) > r.y0 && Math.min(y0, y1) < r.y1))
+  // Which straight runs between two neighbouring grid points go through a grown step. Every step's edges are grid lines, so each step blocks a plain
+  // block of runs: the horizontal ones on the rows strictly inside it and the vertical ones on the columns strictly inside it. Marked once here,
+  // instead of looking at every step for every run the search tries.
+  const colOf = new Map(xs.map((v, i) => [v, i]))
+  const rowOf = new Map(ys.map((v, i) => [v, i]))
+  const hBlocked = new Uint8Array(W * H)
+  const vBlocked = new Uint8Array(W * H)
+  for (const r of rects) {
+    const c0 = colOf.get(r.x0)!
+    const c1 = colOf.get(r.x1)!
+    const r0 = rowOf.get(r.y0)!
+    const r1 = rowOf.get(r.y1)!
+    for (let iy = r0 + 1; iy < r1; iy++) for (let i = c0; i < c1; i++) hBlocked[iy * W + i] = 1
+    for (let ix = c0 + 1; ix < c1; ix++) for (let j = r0; j < r1; j++) vBlocked[j * W + ix] = 1
+  }
+  const free = (ix: number, iy: number, nx: number, ny: number) => (iy === ny ? !hBlocked[iy * W + Math.min(ix, nx)] : !vBlocked[Math.min(iy, ny) * W + ix])
 
   // Search over (column, row, direction): a turn costs extra, so straight routes win.
   const key = (ix: number, iy: number, d: number) => (iy * W + ix) * 4 + d
   const best = new Map<number, number>()
   const parent = new Map<number, number>()
   const open: { k: number; ix: number; iy: number; d: number; g: number; f: number }[] = []
+  // Finds the open entry to expand next (see LeftmostMin): the same one a scan of `open` for the first lowest `f` would give.
+  const lowest = new LeftmostMin()
   const h = (ix: number, iy: number) => Math.abs(xs[ix]! - end.x) + Math.abs(ys[iy]! - end.y)
   const push = (ix: number, iy: number, d: number, g: number, from: number) => {
     const k = key(ix, iy, d)
     if ((best.get(k) ?? Infinity) <= g) return
     best.set(k, g)
     parent.set(k, from)
-    open.push({ k, ix, iy, d, g, f: g + h(ix, iy) })
+    const f = g + h(ix, iy)
+    open.push({ k, ix, iy, d, g, f })
+    lowest.set(open.length - 1, f)
   }
   push(ix0, iy0, START_DIR[fromSide], 0, -1)
   let found = -1
   while (open.length) {
-    // The open list is small (a few thousand at most), so picking the best entry by scan is fine.
-    let bi = 0
-    for (let i = 1; i < open.length; i++) if (open[i]!.f < open[bi]!.f) bi = i
+    const bi = lowest.min()
     const cur = open[bi]!
-    open[bi] = open[open.length - 1]!
-    open.pop()
+    // The last entry takes the place of the one taken, as before, so the order of the list (and so every tie) is unchanged.
+    const last = open.pop()!
+    if (bi < open.length) {
+      open[bi] = last
+      lowest.set(bi, last.f)
+    }
+    lowest.set(open.length, Infinity)
     if (cur.g > (best.get(cur.k) ?? Infinity)) continue
     if (cur.ix === ixT && cur.iy === iyT) {
       found = cur.k
@@ -123,11 +194,11 @@ function routeWith(from: Pt, fromSide: SideName, to: Pt, toSide: SideName, a: Bo
       const nx = cur.ix + STEPS[d]!.x
       const ny = cur.iy + STEPS[d]!.y
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue
+      if (!free(cur.ix, cur.iy, nx, ny)) continue
       const x0 = xs[cur.ix]!
       const y0 = ys[cur.iy]!
       const x1 = xs[nx]!
       const y1 = ys[ny]!
-      if (!free(x0, y0, x1, y1)) continue
       push(nx, ny, d, cur.g + Math.abs(x1 - x0) + Math.abs(y1 - y0) + (d === cur.d ? 0 : BEND), cur.k)
     }
   }
