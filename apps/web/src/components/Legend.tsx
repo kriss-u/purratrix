@@ -28,7 +28,7 @@ export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?:
   } else {
     const w = size?.w ?? NATURAL.w
     const h = size?.h ?? NATURAL.h
-    const node: CompiledNode = { id: `swatch-${spec.key}`, typeKey: spec.key, x: 0, y: 0, w, h, title: label ?? spec.name, details: '', links: [], requirement: 'required' }
+    const node: CompiledNode = { id: `swatch-${spec.key}`, typeKey: spec.key, x: 0, y: 0, w, h, title: label ?? spec.name, details: '', links: [], condition: [] }
     vb = [-3, -3, w + 6, h + 6]
     markup = renderNode(node, spec, fontSize ? { fontSize } : undefined)
     // The graph draws no title on a group, so when it is shown on its own (the palette) name it explicitly.

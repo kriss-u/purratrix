@@ -2,6 +2,7 @@ import { expandBlocks, type BlockInput } from './blocks'
 import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers'
 import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render'
 import { BLOCK_TYPE_KEY, HOLDER_TYPES } from './route'
+import { audienceLabel, conditionPill, type ConditionClauseT } from './conditions'
 import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema'
 import { resolveDeadline, type ResolvedDeadline } from './terms'
 
@@ -16,10 +17,14 @@ export type CompiledNode = {
   title: string
   details: string
   links: { label: string; url: string }[]
-  requirement: 'required' | 'some'
-  appliesTo?: string
+  /** Who the step is for (empty: everyone), and the same in words. */
+  condition: ConditionClauseT[]
+  audience?: string
+  /** The author's own note about when the step applies. */
+  note?: string
   checkedOn?: string
   deadline?: ResolvedDeadline
+  /** What the condition pill on the step says: who it is for, then the note. */
   conditionText?: string
   startLine?: LeadLineT
   endLine?: LeadLineT
@@ -97,11 +102,12 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
       title: c.title,
       details: c.details,
       links: c.links.map((l) => ({ label: l.label, url: l.url })),
-      requirement: c.requirement,
-      appliesTo: c.appliesTo,
+      condition: c.condition,
+      audience: audienceLabel(c.condition),
+      note: c.conditionText,
       checkedOn: c.checkedOn,
       deadline,
-      conditionText: c.conditionText,
+      conditionText: conditionPill(c),
       startLine: n.startLine,
       endLine: n.endLine,
       titlePos: n.titlePos,

@@ -40,7 +40,7 @@ export function expandBlocks(doc: RoadmapDocT, blocks?: Map<string, BlockInput>)
       h: placed.h,
       parentId: n.parentId,
       anytime: n.anytime,
-      content: { title: block.title, details: '', links: [], requirement: 'required', rule: null },
+      content: { title: block.title, details: '', links: [], condition: [], rule: null },
     })
     const inner = (id: string) => `${n.id}/${id}`
     for (const i of block.doc.nodes) {

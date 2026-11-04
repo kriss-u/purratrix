@@ -1,4 +1,4 @@
-import { shortDate, type Decorations } from '@ecm/graph-core'
+import { conditionPill, shortDate, type Decorations } from '@ecm/graph-core'
 import { type StepData } from '../convert'
 
 /**
@@ -6,7 +6,7 @@ import { type StepData } from '../convert'
  * and the layout does not know the term's dates, so it counts the row as wide as a typical date (the widest are only a few pixels wider than the narrowest).
  */
 export function decoOf(d: StepData): Decorations {
-  return { conditionText: d.content.conditionText, deadlineLabel: deadlineLabelOf(d.content.deadline) }
+  return { conditionText: conditionPill(d.content), deadlineLabel: deadlineLabelOf(d.content.deadline) }
 }
 
 export function deadlineLabelOf(deadline: { date?: string } | undefined): string | undefined {

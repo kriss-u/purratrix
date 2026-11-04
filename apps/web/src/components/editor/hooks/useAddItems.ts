@@ -59,7 +59,7 @@ export function useAddItems({ registry, library, setNodes, setEdges, hintNew, at
           height: fp.h,
           zIndex: 0,
           selected: true,
-          data: { kind: 'step', typeKey: BLOCK_TYPE_KEY, anytime: false, w: fp.w, h: fp.h, raw, content: { title: lib.title, details: '', links: [], requirement: 'required', rule: null } },
+          data: { kind: 'step', typeKey: BLOCK_TYPE_KEY, anytime: false, w: fp.w, h: fp.h, raw, content: { title: lib.title, details: '', links: [], condition: [], rule: null } },
         }
       }
       const spec = registry.nodes[typeKey]
@@ -78,7 +78,7 @@ export function useAddItems({ registry, library, setNodes, setEdges, hintNew, at
         height: h,
         zIndex: container ? 0 : 1,
         selected: true,
-        data: { kind: 'step', typeKey, anytime: false, autoFit: true, w, h, content: { title, details: '', links: [], requirement: 'required', rule: null } },
+        data: { kind: 'step', typeKey, anytime: false, autoFit: true, w, h, content: { title, details: '', links: [], condition: [], rule: null } },
       }
     },
     [registry, library, place],

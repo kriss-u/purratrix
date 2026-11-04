@@ -27,7 +27,7 @@ export function relayoutGraph(graph: CompiledGraph, registry: Registry, density:
     const data: StepData = {
       kind: 'step',
       typeKey: n.typeKey,
-      content: { title: n.title, details: '', links: [], requirement: n.requirement, rule: null },
+      content: { title: n.title, details: '', links: [], condition: n.condition, conditionText: n.note, rule: null },
       anytime: false,
       w: n.w,
       h: n.h,

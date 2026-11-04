@@ -42,7 +42,7 @@ export function docToFlow(doc: RoadmapDocT, registry: Registry, blocks?: Map<str
       typeKey: n.typeKey,
       content: inline
         ? n.content
-        : { title: block?.title ?? 'Shared block (not available)', details: '', links: [], requirement: 'required', rule: null },
+        : { title: block?.title ?? 'Shared block (not available)', details: '', links: [], condition: [], rule: null },
       anytime: n.anytime,
       w: size.w,
       h: size.h,

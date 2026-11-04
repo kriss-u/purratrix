@@ -1,9 +1,10 @@
-import { Box, Button, Checkbox, Field, Flex, Input, RadioGroup, Separator, Stack, Text } from '@chakra-ui/react'
+import { Box, Button, Checkbox, Field, Flex, Input, Separator, Stack, Text } from '@chakra-ui/react'
 import type { Registry } from '@ecm/graph-core'
 import { MarkdownEditor } from '../MarkdownEditor'
 import { NodeTypeSelect } from '../NodeTypeSelect'
 import { DeleteButton } from '../StageControls'
 import { CONTAINER_TYPES, OVERLAY_TYPES, type FlowNode, type StepData } from '../convert'
+import { AudienceField } from './AudienceField'
 import { DeadlineField } from './DeadlineField'
 import { daysFromToday } from './dates'
 import { LinksField } from './LinksField'
@@ -39,7 +40,7 @@ function OffRouteNotice({ d, onChange }: { d: StepData; onChange: (anytime: bool
   )
 }
 
-/** The fields only a plain step has (not a group): details, who needs it, deadline, last checked and links. */
+/** The fields only a plain step has (not a group): details, who it is for, deadline, last checked and links. */
 function StepContentFields({ node, d, registry, onContent }: { node: FlowNode; d: StepData; registry: Registry; onContent: Props['onContent'] }) {
   const c = d.content
   return (
@@ -51,27 +52,14 @@ function StepContentFields({ node, d, registry, onContent }: { node: FlowNode; d
         value={c.details}
         onChange={(v) => onContent(node.id, { details: v })}
       />
-      <RadioGroup.Root value={c.requirement} onValueChange={(e) => onContent(node.id, e.value === 'required' ? { requirement: 'required', conditionText: undefined } : { requirement: 'some' })}>
-        <Text fontSize="sm" fontWeight="semibold" mb="2">Who needs this step?</Text>
-        <Stack gap="2">
-          {([['required', 'Everyone'], ['some', 'Some applicants']] as const).map(([v, text]) => (
-            <RadioGroup.Item key={v} value={v}>
-              <RadioGroup.ItemHiddenInput />
-              <RadioGroup.ItemIndicator />
-              <RadioGroup.ItemText>{text}</RadioGroup.ItemText>
-            </RadioGroup.Item>
-          ))}
-        </Stack>
-      </RadioGroup.Root>
-      {(c.requirement === 'some' || c.conditionText) && (
-        <TextField
-          label="Condition text"
-          value={c.conditionText ?? ''}
-          placeholder="Who is this for?"
-          hint="Shown as a pill on the step, so readers see who needs it."
-          onChange={(v) => onContent(node.id, { conditionText: v || undefined })}
-        />
-      )}
+      <AudienceField condition={c.condition} onChange={(condition) => onContent(node.id, { condition })} />
+      <TextField
+        label="Other condition (optional)"
+        value={c.conditionText ?? ''}
+        placeholder="For example: If you have AP credit"
+        hint="Shown as a pill on the step, after who it is for. Use it for what the choices above cannot say."
+        onChange={(v) => onContent(node.id, { conditionText: v || undefined })}
+      />
       <DeadlineField deadline={c.deadline} registry={registry} onChange={(deadline) => onContent(node.id, { deadline })} />
       <Flex gap="2" align="flex-end">
         <Field.Root flex="1">

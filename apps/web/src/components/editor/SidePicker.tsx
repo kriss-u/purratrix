@@ -1,13 +1,13 @@
 'use client'
 
 import { Box, Stack, Text } from '@chakra-ui/react'
-import { renderNode, type CompiledNode, type ConnectorSpec, type Registry } from '@ecm/graph-core'
+import { renderNode, type CompiledNode, type ConditionClauseT, type ConnectorSpec, type Registry } from '@ecm/graph-core'
 import { useState } from 'react'
 
 export type Side = 'top' | 'right' | 'bottom' | 'left'
 
 /** What the picker needs to draw a step. Both the editor's nodes and the saved document's inline steps fit. */
-export type PickerStep = { id: string; typeKey: string; w: number; h: number; titlePos?: { x: number; y: number }; content: { title: string; details: string; links: { label: string; url: string }[]; requirement: 'required' | 'some' } }
+export type PickerStep = { id: string; typeKey: string; w: number; h: number; titlePos?: { x: number; y: number }; content: { title: string; details: string; links: { label: string; url: string }[]; condition: ConditionClauseT[] } }
 
 const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 
@@ -34,7 +34,7 @@ export function SidePicker({ label, step, registry, side, connector, arrow, onCh
   const h = d.h * scale
   const compiled: CompiledNode = {
     id: d.id, typeKey: d.typeKey, x: 0, y: 0, w: d.w, h: d.h,
-    title: d.content.title, details: d.content.details, links: d.content.links, requirement: d.content.requirement,
+    title: d.content.title, details: d.content.details, links: d.content.links, condition: d.content.condition,
     titlePos: d.titlePos,
   }
   const markup = renderNode(compiled, registry.nodes[d.typeKey]).replace(' tabindex="0"', '').replace('role="button"', 'role="img"')

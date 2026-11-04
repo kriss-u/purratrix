@@ -12,7 +12,7 @@ const PAD = 3
  * icon and font are exactly what the step will look like.
  */
 function NodeSample({ spec }: { spec: NodeSpec }) {
-  const node: CompiledNode = { id: `type-${spec.key}`, typeKey: spec.key, x: PAD, y: PAD, w: W - PAD * 2, h: H - PAD * 2, title: spec.name, details: '', links: [], requirement: 'required' }
+  const node: CompiledNode = { id: `type-${spec.key}`, typeKey: spec.key, x: PAD, y: PAD, w: W - PAD * 2, h: H - PAD * 2, title: spec.name, details: '', links: [], condition: [] }
   const markup = renderNode(node, spec).replace(' tabindex="0"', '').replace('role="button"', 'role="img"')
   return <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden style={{ display: 'block', flexShrink: 0, pointerEvents: 'none' }} dangerouslySetInnerHTML={{ __html: markup }} />
 }

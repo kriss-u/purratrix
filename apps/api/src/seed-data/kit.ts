@@ -1,4 +1,4 @@
-import { blockLayout, type NodeSpec, type RoadmapDocT } from '@ecm/graph-core'
+import { blockLayout, upgradeLegacyCondition, type ConditionClauseT, type NodeSpec, type RoadmapDocT } from '@ecm/graph-core'
 
 /** The date the facts in the seeded roadmaps were last checked against the LSU pages. */
 export const CHECKED_ON = '2026-11-04'
@@ -15,7 +15,7 @@ export type Step = {
   /** The text readers see when they click the step. Markdown. */
   details?: string
   links?: Link[]
-  /** Who the step is for when it is not for everyone. Marks the step "Some applicants only". */
+  /** Who the step is for, in words. Where it names domestic or international applicants it becomes a condition; otherwise it is kept in the step's details. */
   appliesTo?: string
   /** A short condition shown as a pill on the step. */
   cond?: string
@@ -52,17 +52,18 @@ function contentOf(s: Step) {
   if (s.cond && s.cond.length > 80) problems.push('condition over 80 characters')
   if (s.appliesTo && s.appliesTo.length > 200) problems.push('appliesTo over 200 characters')
   if (problems.length) throw new Error(`Step ${s.id}: ${problems.join(', ')}`)
-  return {
+  const content = {
     title: s.title,
     details,
     links: s.links ?? [],
     checkedOn: CHECKED_ON,
-    requirement: s.appliesTo ? ('some' as const) : ('required' as const),
-    ...(s.appliesTo ? { appliesTo: s.appliesTo } : {}),
+    condition: [] as ConditionClauseT[],
     ...(s.deadline ? { deadline: { type: s.deadline } } : {}),
     ...(s.cond ? { conditionText: s.cond } : {}),
     rule: null,
   }
+  // `appliesTo` is the older free-text way of saying who a step is for; it becomes a residency condition where it names one, and otherwise is kept in the details.
+  return (s.appliesTo ? upgradeLegacyCondition({ ...content, appliesTo: s.appliesTo }) : content) as typeof content
 }
 
 function inlineNode(s: Step, x: number, y: number) {

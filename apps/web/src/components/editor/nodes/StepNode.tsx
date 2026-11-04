@@ -1,5 +1,5 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { renderNode, resolveDeadline, type CompiledNode } from '@ecm/graph-core'
+import { conditionPill, renderNode, resolveDeadline, type CompiledNode } from '@ecm/graph-core'
 import { useMemo, useRef, useState } from 'react'
 import { useMeasureVersion } from '@/lib/measure'
 import type { StepData } from '../convert'
@@ -47,7 +47,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   const { termDates } = useTerm()
   const deadline = useMemo(() => resolveDeadline(data.content.deadline, termDates), [data.content.deadline, termDates])
   /** What the step's footer shows; the step is never narrower or shorter than its footer needs. */
-  const deco = { conditionText: data.content.conditionText, deadlineLabel: deadline?.label }
+  const deco = { conditionText: conditionPill(data.content), deadlineLabel: deadline?.label }
   const { startResize, reclaim, startLineResize } = useStepGestures({ id, data, actions, registry, deco })
   const markup = useMemo(() => {
     const compiled: CompiledNode = {
@@ -60,9 +60,9 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
       title: draft ?? data.content.title,
       details: data.content.details,
       links: data.content.links,
-      requirement: data.content.requirement,
+      condition: data.content.condition,
       deadline,
-      conditionText: data.content.conditionText,
+      conditionText: conditionPill(data.content),
       titlePos: data.titlePos,
     }
     return renderNode(compiled, registry.nodes[data.typeKey])

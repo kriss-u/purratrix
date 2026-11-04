@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ConditionClause, upgradeLegacyCondition } from './conditions'
 
 /** Node types that older roadmaps used for the start and end of the route. They are converted into start and end lines on steps when a document is read. */
 export const LEGACY_MARKER_TYPES = ['start', 'end']
@@ -32,10 +33,11 @@ const NodeContentShape = z.object({
     )
     .default([]),
   checkedOn: z.iso.date().optional(),
-  requirement: z.enum(['required', 'some']).default('required'),
-  appliesTo: z.string().max(200).optional(),
+  /** Who the step is for: every clause must hold. Empty means everyone. See `conditions.ts`. */
+  condition: z.array(ConditionClause).default([]),
   /** A kind of deadline (priority, regular, ...). It follows the roadmap's term unless `date` is set, which overrides it for this step. */
   deadline: z.object({ type: z.string(), date: z.iso.date().optional() }).optional(),
+  /** A note for a condition the facets cannot say, such as "If you have AP credit". It is drawn on the step after who it is for. */
   conditionText: z.string().max(80).optional(),
   rule: z.null().default(null),
 })
@@ -43,9 +45,9 @@ const NodeContentShape = z.object({
 export const NodeContent = z.preprocess((input) => {
   if (input && typeof input === 'object' && 'why' in input && !('details' in input)) {
     const { why, ...rest } = input as Record<string, unknown>
-    return { ...rest, details: why }
+    return upgradeLegacyCondition({ ...rest, details: why })
   }
-  return input
+  return input && typeof input === 'object' ? upgradeLegacyCondition(input as Record<string, unknown>) : input
 }, NodeContentShape)
 
 const Placement = z.object({

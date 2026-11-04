@@ -1,6 +1,7 @@
 import { DEFAULT_DENSITY, type Density } from '../density'
 import { arrangeItems, type ArrangeLink } from './arrange'
 import { containerLabelLines, containerLabelWidth, minNodeHeight, nodeExtent, NODE_LINE, tightNodeWidth, type NodeSpec } from '../render'
+import { conditionPill } from '../conditions'
 import { HOLDER_TYPES } from '../route'
 import { type RoadmapDocT } from '../schema'
 import { BLOCK_PAD, BLOCK_HEADER, type StepBox } from './types'
@@ -107,7 +108,7 @@ export function tidyBoxes(all: TidyStep[], fit: Record<string, NodeSpec>, densit
 export function blockLayout(doc: RoadmapDocT, density: Density = DEFAULT_DENSITY, title = '', fit?: Record<string, NodeSpec>, offsets?: Record<string, { x: number; y: number }>): { boxes: Map<string, StepBox>; w: number; h: number; header: number } {
   const inlineSteps = doc.nodes.filter((n) => n.source === 'inline')
   const boxes = tidyBoxes(
-    inlineSteps.map((n) => ({ id: n.id, typeKey: n.typeKey, title: n.content.title, x: n.x, y: n.y, w: n.w, h: n.h, autoFit: n.autoFit, conditionText: n.content.conditionText, deadline: !!n.content.deadline, parentId: n.parentId })),
+    inlineSteps.map((n) => ({ id: n.id, typeKey: n.typeKey, title: n.content.title, x: n.x, y: n.y, w: n.w, h: n.h, autoFit: n.autoFit, conditionText: conditionPill(n.content), deadline: !!n.content.deadline, parentId: n.parentId })),
     fit ?? {},
     density,
     doc.edges.map((e) => ({ source: e.source, target: e.target, route: e.connectorKey === 'route' })),

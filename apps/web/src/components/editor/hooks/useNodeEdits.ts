@@ -146,7 +146,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
           height: h,
           zIndex: 0,
           selected: true,
-          data: { kind: 'step', typeKey: 'group_box', anytime: false, autoFit: true, w, h, content: { title: '', details: '', links: [], requirement: 'required', rule: null } },
+          data: { kind: 'step', typeKey: 'group_box', anytime: false, autoFit: true, w, h, content: { title: '', details: '', links: [], condition: [], rule: null } },
         }
         const moved = new Set(top.map((n) => n.id))
         // Everything inside the moved nodes travels with them, after the group, so a group always comes before what it holds.
