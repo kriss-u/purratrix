@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { Swatch } from '../Legend'
 import { Logo } from '../Logo'
 import { useEditorBackend } from './useEditorBackend'
+import { smartSnap, type Guide, type GuideBox } from './guides'
 import { CONTAINER_TYPES, MIN_FIT_W, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, relayoutShared, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 import { BackIcon, BalancedIcon, ChevronDownIcon, CompactIcon, ComfortableIcon, CursorIcon, GridIcon, HandIcon, TidyGroupIcon, RedoIcon, RevertIcon, RouteIcon, UndoIcon } from './icons'
 import { RouteEdge } from './edges'
@@ -39,6 +40,55 @@ import { TermDialog } from './TermDialog'
 
 const nodeTypes = { step: StepNode, stage: StageNode }
 const edgeTypes = { route: RouteEdge }
+
+/** How close (in screen pixels) a dragged step must be to line up before it snaps. */
+const SNAP_REACH_PX = 6
+const GUIDE_COLOR = '#f24e8f'
+const NO_GUIDES = { lines: [] as Guide[], boxes: [] as GuideBox[] }
+
+/** Draws smart guides over the canvas: lines through aligned edges and centres, and measured gaps. Canvas units are turned into screen pixels. */
+function GuideLines({ guides, boxes, vx, vy, zoom }: { guides: Guide[]; boxes: GuideBox[]; vx: number; vy: number; zoom: number }) {
+  const sx = (x: number) => x * zoom + vx
+  const sy = (y: number) => y * zoom + vy
+  return (
+    <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 7, overflow: 'visible' }} aria-hidden>
+      {boxes.map((b, i) => (
+        <rect key={`b${i}`} x={sx(b.x)} y={sy(b.y)} width={b.w * zoom} height={b.h * zoom} fill={GUIDE_COLOR} fillOpacity={0.06} stroke={GUIDE_COLOR} strokeWidth={1} strokeDasharray="4 3" />
+      ))}
+      {guides.map((g, i) => {
+        if (g.kind === 'align') {
+          return g.axis === 'x' ? (
+            <line key={i} x1={sx(g.pos)} x2={sx(g.pos)} y1={sy(g.from)} y2={sy(g.to)} stroke={GUIDE_COLOR} strokeWidth={1} />
+          ) : (
+            <line key={i} y1={sy(g.pos)} y2={sy(g.pos)} x1={sx(g.from)} x2={sx(g.to)} stroke={GUIDE_COLOR} strokeWidth={1} />
+          )
+        }
+        const [x1, y1, x2, y2] = g.axis === 'x' ? [sx(g.from), sy(g.cross), sx(g.to), sy(g.cross)] : [sx(g.cross), sy(g.from), sx(g.cross), sy(g.to)]
+        const label = String(Math.round(g.to - g.from))
+        const lx = (x1 + x2) / 2
+        const ly = (y1 + y2) / 2
+        const tick = 4
+        return (
+          <g key={i} stroke={GUIDE_COLOR} strokeWidth={1}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} />
+            {g.axis === 'x' ? (
+              <>
+                <line x1={x1} x2={x1} y1={y1 - tick} y2={y1 + tick} />
+                <line x1={x2} x2={x2} y1={y2 - tick} y2={y2 + tick} />
+              </>
+            ) : (
+              <>
+                <line y1={y1} y2={y1} x1={x1 - tick} x2={x1 + tick} />
+                <line y1={y2} y2={y2} x1={x2 - tick} x2={x2 + tick} />
+              </>
+            )}
+            <text x={g.axis === 'x' ? lx : lx + 6} y={g.axis === 'x' ? ly - 5 : ly + 3} textAnchor={g.axis === 'x' ? 'middle' : 'start'} fontSize={8} fontWeight={500} fill={GUIDE_COLOR} stroke="none">{label}</text>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
 
 const DRAG_TYPE = 'application/x-ecm-palette'
 const STAGE_KEY = '__stage__'
@@ -226,6 +276,59 @@ function EditorInner(props: EditorProps) {
   const [tidyChoice, setTidyChoice] = useState<boolean | undefined>(startDoc.tidy)
   const tidy = tidyChoice ?? false
 
+  // Smart guides: while steps are dragged, the lines shown where they line up with other steps or repeat a gap between them.
+  const [guides, setGuides] = useState<{ lines: Guide[]; boxes: GuideBox[] }>({ lines: [], boxes: [] })
+  const zoomRef = useRef(1)
+  zoomRef.current = zoom
+  /**
+   * Nudges dragged steps so their edges and centres line up with other steps, or so the spaces between steps match. Everything dragged moves together
+   * as one box. Returns the changes unchanged when nothing is near.
+   */
+  const alignToOthers = useCallback(
+    (changes: NodeChange<FlowNode>[], all: FlowNode[]): NodeChange<FlowNode>[] => {
+      const drags = changes.filter((c): c is NodePositionChange => c.type === 'position' && !!c.position && !!c.dragging)
+      const byId = new Map(all.map((n) => [n.id, n]))
+      const ids = new Set(drags.map((c) => c.id))
+      const dragged = drags.filter((c) => byId.get(c.id)?.data.kind === 'step')
+      if (!dragged.length) {
+        setGuides((g) => (g.lines.length ? NO_GUIDES : g))
+        return changes
+      }
+      // The boxes that move: those whose group is not itself being dragged (a dragged group carries its steps).
+      const boxes: GuideBox[] = []
+      for (const c of dragged) {
+        const n = byId.get(c.id)!
+        if (n.parentId && ids.has(n.parentId)) continue
+        boxes.push(absBox({ ...n, position: c.position! }, byId))
+      }
+      if (!boxes.length) return changes
+      const x0 = Math.min(...boxes.map((b) => b.x))
+      const y0 = Math.min(...boxes.map((b) => b.y))
+      const x1 = Math.max(...boxes.map((b) => b.x + b.w))
+      const y1 = Math.max(...boxes.map((b) => b.y + b.h))
+      const union = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+      // Targets: other steps, but not those that move too, nor the groups the dragged steps sit in (their edges follow the steps).
+      const ancestors = new Set<string>()
+      for (const c of dragged) {
+        for (let p = byId.get(c.id)?.parentId; p; p = byId.get(p)?.parentId) ancestors.add(p)
+      }
+      const targets: GuideBox[] = []
+      for (const n of all) {
+        if (n.data.kind !== 'step' || n.hidden || ids.has(n.id) || ancestors.has(n.id)) continue
+        if (n.parentId && ids.has(n.parentId)) continue
+        targets.push(absBox(n, byId))
+      }
+      const res = smartSnap(union, targets, SNAP_REACH_PX / zoomRef.current)
+      setGuides({ lines: res.guides, boxes: res.boxes })
+      if (!res.dx && !res.dy) return changes
+      return changes.map((c) => {
+        if (c.type !== 'position' || !c.position || !c.dragging || !ids.has(c.id)) return c
+        return { ...c, position: { x: Math.round(c.position.x + res.dx), y: Math.round(c.position.y + res.dy) } }
+      })
+    },
+    [],
+  )
+
   /**
    * Passes node changes on. A connector's bend points were drawn for the old position of its steps, so moving a step clears them.
    */
@@ -300,7 +403,8 @@ function EditorInner(props: EditorProps) {
         setGlueHint(near ? { connectorId: near.connectorId, point: near.point } : null)
         return c
       })
-      onNodesChange(changes)
+      const snapped = alignToOthers(changes, all)
+      onNodesChange(snapped)
       if (slid.size || unglued.size)
         setNodes((ns) =>
           ns.map((n) => {
@@ -310,7 +414,7 @@ function EditorInner(props: EditorProps) {
           }),
         )
       // A connector's bend points were drawn for the old position of its steps, so moving a step clears them.
-      const moved = new Set(changes.flatMap((c) => (c.type === 'position' && c.position && !slid.has(c.id) ? [c.id] : [])))
+      const moved = new Set(snapped.flatMap((c) => (c.type === 'position' && c.position && !slid.has(c.id) ? [c.id] : [])))
       if (moved.size === 0) return
       setEdges((es) =>
         es.some((e) => isManual(e) && (moved.has(e.source) || moved.has(e.target)))
@@ -318,7 +422,7 @@ function EditorInner(props: EditorProps) {
           : es,
       )
     },
-    [rf, onNodesChange, setNodes, setEdges, snap],
+    [rf, onNodesChange, setNodes, setEdges, snap, alignToOthers],
   )
   // While a stage is dragged near a connector: which one it would glue to, and where, shown as feedback.
   const [glueHint, setGlueHint] = useState<{ connectorId: string; point: { x: number; y: number } } | null>(null)
@@ -343,7 +447,7 @@ function EditorInner(props: EditorProps) {
   const revRef = useRef(props.rev)
   // The id of the draft being edited, which changes when it is published. The draft preview link needs the current one.
   const versionRef = useRef(props.versionId)
-  const lastSaved = useRef(JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc, isBlock ? undefined : { density: startDoc.density, tidy: startDoc.tidy, snap: startDoc.snap })))
+  const lastSaved = useRef(JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc, isBlock ? { tidy: startDoc.tidy } : { density: startDoc.density, tidy: startDoc.tidy, snap: startDoc.snap })))
 
   const queue = useRef<Promise<void>>(Promise.resolve())
 
@@ -351,7 +455,7 @@ function EditorInner(props: EditorProps) {
   // spread the same way for everyone, and again whenever the block changes. Until then the roadmap is balanced and nothing is saved.
   const [densityChoice, setDensityChoice] = useState<Density | undefined>(startDoc.density)
   const density: Density = densityChoice ?? 'balanced'
-  const doc = useMemo(() => flowToDoc(nodes, edges, base.current, isBlock ? undefined : { density: densityChoice, tidy: tidyChoice, snap: snapChoice }), [nodes, edges, densityChoice, tidyChoice, snapChoice, isBlock])
+  const doc = useMemo(() => flowToDoc(nodes, edges, base.current, isBlock ? { tidy: tidyChoice } : { density: densityChoice, tidy: tidyChoice, snap: snapChoice }), [nodes, edges, densityChoice, tidyChoice, snapChoice, isBlock])
   const docJson = useMemo(() => JSON.stringify(doc), [doc])
   const latestJson = useRef(docJson)
   latestJson.current = docJson
@@ -376,21 +480,47 @@ function EditorInner(props: EditorProps) {
   )
 
 
+  // Placed shared blocks that overlap something else. A block grows or shrinks when it changes, and nothing is moved around it, so the author is told.
+  const overlapping = useMemo(() => {
+    const out = new Set<string>()
+    const byId = new Map(nodes.map((n) => [n.id, n]))
+    const steps = nodes.filter((n) => n.data.kind === 'step' && !(n.data as StepData).shared)
+    const within = (n: FlowNode, ancestor: string) => {
+      for (let p = n.parentId; p; p = byId.get(p)?.parentId) if (p === ancestor) return true
+      return false
+    }
+    for (const b of steps) {
+      const raw = (b.data as StepData).raw as { source?: string } | undefined
+      if (raw?.source !== 'block') continue
+      const a = absBox(b, byId)
+      for (const o of steps) {
+        if (o.id === b.id || within(o, b.id) || within(b, o.id)) continue
+        const r = absBox(o, byId)
+        if (a.x < r.x + r.w && r.x < a.x + a.w && a.y < r.y + r.h && r.y < a.y + a.h) {
+          out.add(b.id)
+          break
+        }
+      }
+    }
+    return out
+  }, [nodes])
+
   const displayNodes = useMemo(
     () =>
       nodes.map((n) => {
         if (n.data.kind !== 'step') return n
-        const flag = local.held.has(n.id)
+        const flag = local.held.has(n.id) || overlapping.has(n.id)
+        const flagText = !local.held.has(n.id) && overlapping.has(n.id) ? 'Overlaps other steps. Move it or auto-arrange.' : undefined
         const dropTarget = n.id === groupHint
         // A selected step comes forward (a group stays behind its steps).
         const raise = n.selected && !CONTAINER_TYPES.includes(n.data.typeKey)
         // A step inside a group is marked, so that holding the modifier key can let clicks go through it to the group behind it.
         const inGroup = !!n.parentId && !CONTAINER_TYPES.includes(n.data.typeKey)
         return flag || dropTarget || raise || inGroup
-          ? { ...n, ...(inGroup ? { className: 'in-group' } : {}), ...(raise ? { zIndex: 5 } : {}), data: { ...n.data, ...(flag ? { flag: true } : {}), ...(dropTarget ? { dropTarget: true } : {}) } }
+          ? { ...n, ...(inGroup ? { className: 'in-group' } : {}), ...(raise ? { zIndex: 5 } : {}), data: { ...n.data, ...(flag ? { flag: true, ...(flagText ? { flagText } : {}) } : {}), ...(dropTarget ? { dropTarget: true } : {}) } }
           : n
       }),
-    [nodes, local, groupHint],
+    [nodes, local, groupHint, overlapping],
   )
 
   /**
@@ -973,11 +1103,11 @@ function EditorInner(props: EditorProps) {
       sharedRan.current = true
       return
     }
-    const next = relayoutShared(rf.getNodes() as FlowNode[], rf.getEdges() as FlowEdge[], library, density, registry, tidy)
+    const next = relayoutShared(rf.getNodes() as FlowNode[], rf.getEdges() as FlowEdge[], library, density, registry)
     setNodes(next.nodes)
     setEdges(next.edges)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the density, the blocks or a request changes
-  }, [density, tidy, library, sharedTick])
+  }, [density, library, sharedTick])
 
   /**
    * Tidies the layout without moving anything far: the steps on the route are lined up in rows in route order with even gaps, and the groups and
@@ -1163,6 +1293,7 @@ function EditorInner(props: EditorProps) {
       setGlueHint(null)
       setGroupHint(null)
       setLeaveHint(null)
+      setGuides(NO_GUIDES)
       settle(...dragged.map((d) => d.id))
       const all = rf.getNodes()
       const allEdges = rf.getEdges()
@@ -1568,6 +1699,7 @@ function EditorInner(props: EditorProps) {
                 <Button size="xs" variant="outline" onClick={() => setPick(null)}>Cancel</Button>
               </Flex>
             )}
+            {guides.lines.length > 0 && <GuideLines guides={guides.lines} boxes={guides.boxes} vx={vx} vy={vy} zoom={zoom} />}
             {glueHint?.connectorId.startsWith('lead:') && (
               // Start and end lines are not connectors, so the spot a stage would glue to is marked here.
               <Box
@@ -1677,7 +1809,7 @@ function EditorInner(props: EditorProps) {
               <ToolButton label="Discard changes since the last save" onClick={revertToSaved} disabled={!canRevert}><RevertIcon /></ToolButton>
               <Separator orientation="vertical" h="4" mx="0.5" />
               <ToolButton label={snap ? 'Snap to grid: on (click to turn off)' : 'Snap to grid: off (click to turn on)'} onClick={() => setSnapChoice(!snap)} active={snap}><GridIcon /></ToolButton>
-              <ToolButton label={tidy ? 'Tidy groups when auto-arranging: on (fits the steps, spreads them evenly, shrinks the group to hold them)' : 'Tidy groups when auto-arranging: off'} onClick={() => setTidyChoice(!tidy)} active={tidy}><TidyGroupIcon /></ToolButton>
+              <ToolButton label={isBlock ? (tidy ? 'Tidy this block: on (its steps are fitted and spread evenly everywhere it is placed)' : 'Tidy this block: off (its steps keep the sizes and places you gave them)') : tidy ? 'Tidy groups when auto-arranging: on (fits the steps, spreads them evenly, shrinks the group to hold them)' : 'Tidy groups when auto-arranging: off'} onClick={() => setTidyChoice(!tidy)} active={tidy}><TidyGroupIcon /></ToolButton>
               <Menu.Root positioning={{ placement: 'top-start' }} onSelect={(d) => chooseDensity(d.value as Density)}>
                 <Flex align="center">
                   <Button size="xs" variant="ghost" h="7" minW="7" px="1.5" disabled={nodes.length === 0} title={`Auto-arrange the steps (${DENSITIES.find((d) => d.key === density)!.name})`} aria-label="Auto-arrange the steps" onClick={() => arrangeAll(density)}>

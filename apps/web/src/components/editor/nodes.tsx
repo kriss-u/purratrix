@@ -460,7 +460,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
           ))}
         </>
       )}
-      {data.flag && <div className="flag-label">Not on the route</div>}
+      {data.flag && <div className="flag-label">{data.flagText ?? 'Not on the route'}</div>}
       {SIDES.map(([sideId, position]) => (
         <Handle key={sideId} id={sideId} type="source" position={position} className={resizable ? 'show' : undefined} />
       ))}

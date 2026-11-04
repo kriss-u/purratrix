@@ -5,7 +5,7 @@ import { block, blockVersion, db, program, registryEntry, roadmap, roadmapPublis
 import { activeNodeTypes, emptyDoc } from './drafts.js'
 import { slugify } from './programs.js'
 import { roadmapTermDates } from './terms.js'
-import { arrangeDoc } from '../../web/src/components/editor/arrangeDoc'
+import { resizeSharedBlocks } from '../../web/src/components/editor/arrangeDoc'
 
 /** The kinds of problem that make a roadmap unpublishable, so a block change that would cause one is refused. */
 const BLOCKING_KINDS = new Set(['unknown_type', 'block_missing', 'inline_shared_group'])
@@ -184,17 +184,17 @@ async function refreshDependants(blockId: string) {
     const blocks = await blocksForDoc(r.doc)
     let doc: RoadmapDocT = parseRoadmapDoc(r.doc)
     let graph = r.graph
-    // The roadmap is laid out again with its own stored settings (spacing preset, tidy), as if auto-arrange had been run on it. If that goes wrong or
-    // would leave the roadmap unable to compile, the roadmap keeps its old arrangement and is only compiled with the new block.
+    // Only the placed block's size follows the block; nothing is moved. If the block now overlaps something, the author is told in the editor.
+    // If this goes wrong or would leave the roadmap unable to compile, the roadmap keeps its stored document and is only compiled with the new block.
     try {
-      const arranged = arrangeDoc(doc, registry, blocks)
+      const arranged = resizeSharedBlocks(doc, registry, blocks)
       const compiled = compileRoadmap(arranged, registry.nodeKeys, await roadmapTermDates(r.roadmapId), blocks)
       if (!compiled.issues.some((i) => BLOCKING_KINDS.has(i.kind))) {
         doc = arranged
         graph = compiled.graph
       }
     } catch (err) {
-      console.error(`Could not arrange roadmap ${r.roadmapId} after a shared block changed:`, err)
+      console.error(`Could not update roadmap ${r.roadmapId} after a shared block changed:`, err)
     }
     await db.transaction(async (tx) => {
       await tx.update(roadmapVersion).set({ doc }).where(eq(roadmapVersion.id, r.versionId))

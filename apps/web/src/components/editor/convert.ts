@@ -9,6 +9,8 @@ export type StepData = {
   w: number
   h: number
   flag?: boolean
+  /** What is wrong with the step, shown in place of the default message when flagged. */
+  flagText?: string
   raw?: unknown
   /** The start and end lines on this step, set when publishing. */
   startLine?: LeadLineT
@@ -104,13 +106,13 @@ export function makeFlowEdge(
  * The steps of the shared blocks placed in a roadmap, and the connectors between them, as React Flow nodes inside each block's group. Their size is the block's
  * and their place is the density's; the roadmap can neither edit nor move them. The same function lays them out again when the density or a block changes.
  */
-export function sharedFlow(placements: { id: string; blockId: string }[], blocks: Map<string, BlockInput> | undefined, density: Density | undefined, registry: Registry, tidy?: boolean): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function sharedFlow(placements: { id: string; blockId: string }[], blocks: Map<string, BlockInput> | undefined, density: Density | undefined, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const nodes: FlowNode[] = []
   const edges: FlowEdge[] = []
   for (const p of placements) {
     const block = blocks?.get(p.blockId)
     if (!block) continue
-    const placed = blockLayout(block.doc, density, block.title, tidy ? block.specs : undefined)
+    const placed = blockLayout(block.doc, density, block.title, block.doc.tidy ? block.specs : undefined)
     const mine: FlowNode[] = []
     for (const i of block.doc.nodes) {
       const box = placed.boxes.get(i.id)
@@ -147,14 +149,14 @@ export function sharedFlow(placements: { id: string; blockId: string }[], blocks
  * Lays the shared blocks in the canvas out again for a density, after the density or a block has changed: each group is resized to hold its steps, and the
  * steps (and the connectors between them) are replaced by the ones the preset gives. Everything else on the canvas is left as it is.
  */
-export function relayoutShared(nodes: FlowNode[], edges: FlowEdge[], blocks: Map<string, BlockInput>, density: Density | undefined, registry: Registry, tidy?: boolean): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function relayoutShared(nodes: FlowNode[], edges: FlowEdge[], blocks: Map<string, BlockInput>, density: Density | undefined, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const groups = nodes.flatMap((n) => {
     const raw = n.data.kind === 'step' ? ((n.data as StepData).raw as { source?: string; blockId?: string } | undefined) : undefined
     return raw?.source === 'block' && raw.blockId ? [{ node: n, blockId: raw.blockId }] : []
   })
   if (groups.length === 0) return { nodes, edges }
-  const fresh = sharedFlow(groups.map((g) => ({ id: g.node.id, blockId: g.blockId })), blocks, density, registry, tidy)
-  const sizes = new Map(groups.flatMap((g) => { const b = blocks.get(g.blockId); return b ? [[g.node.id, blockLayout(b.doc, density, b.title, tidy ? b.specs : undefined)] as const] : [] }))
+  const fresh = sharedFlow(groups.map((g) => ({ id: g.node.id, blockId: g.blockId })), blocks, density, registry)
+  const sizes = new Map(groups.flatMap((g) => { const b = blocks.get(g.blockId); return b ? [[g.node.id, blockLayout(b.doc, density, b.title, b.doc.tidy ? b.specs : undefined)] as const] : [] }))
   const kept = nodes
     .filter((n) => !(n.data.kind === 'step' && (n.data as StepData).shared))
     .map((n) => {
@@ -186,7 +188,7 @@ export function docToFlow(doc: RoadmapDocT, registry: Registry, blocks?: Map<str
     const inline = n.source === 'inline'
     // A placed block is as big as the block currently is, and shows the block's title, so it follows the block when that changes.
     const block = n.source === 'block' ? blocks?.get(n.blockId) : undefined
-    const size = block ? blockLayout(block.doc, doc.density, block.title, doc.tidy ? block.specs : undefined) : { w: n.w, h: n.h }
+    const size = block ? blockLayout(block.doc, doc.density, block.title, block.doc.tidy ? block.specs : undefined) : { w: n.w, h: n.h }
     const data: StepData = {
       kind: 'step',
       typeKey: n.typeKey,
@@ -215,7 +217,7 @@ export function docToFlow(doc: RoadmapDocT, registry: Registry, blocks?: Map<str
   })
 
   // Each placed block also brings its own steps and the connectors between them, as nodes the roadmap cannot edit or move: their place comes from the density.
-  const shared = sharedFlow(doc.nodes.flatMap((n) => (n.source === 'block' ? [{ id: n.id, blockId: n.blockId }] : [])), blocks, doc.density, registry, doc.tidy)
+  const shared = sharedFlow(doc.nodes.flatMap((n) => (n.source === 'block' ? [{ id: n.id, blockId: n.blockId }] : [])), blocks, doc.density, registry)
   const sharedNodes = shared.nodes
   const sharedEdges = shared.edges
 
