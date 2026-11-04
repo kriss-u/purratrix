@@ -11,12 +11,14 @@ type Props = {
   published: boolean
   publishing: boolean
   onPreview: () => void
+  onExport: () => void
+  canExport: boolean
   onDiscard: () => void
   onPublish: () => void
 }
 
 /** The bar across the top: back link, save status, and the Preview, Discard draft and Publish buttons. */
-export function EditorHeader({ isBlock, status, published, publishing, onPreview, onDiscard, onPublish }: Props) {
+export function EditorHeader({ isBlock, status, published, publishing, onPreview, onExport, canExport, onDiscard, onPublish }: Props) {
   return (
     <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
       <Logo href="/admin" compact />
@@ -30,6 +32,9 @@ export function EditorHeader({ isBlock, status, published, publishing, onPreview
       <Text fontSize="sm" color={status === 'conflict' || status === 'error' || status === 'invalid' ? 'fg.error' : 'fg.muted'} aria-live="polite">
         {STATUS_TEXT[status]}
       </Text>
+      <Button size="sm" variant="outline" onClick={onExport} disabled={!canExport} title={canExport ? 'Download or copy the map as PNG, JPEG, SVG or PDF' : 'Fix the empty or invalid fields first'}>
+        Export
+      </Button>
       {!isBlock && (
         <Button size="sm" variant="outline" onClick={onPreview} disabled={status === 'conflict'}>
           Preview

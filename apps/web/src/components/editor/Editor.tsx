@@ -5,6 +5,8 @@ import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Box, Flex } from '@chakra-ui/react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { compileRoadmap } from '@ecm/graph-core'
+import { ExportDialog } from '../ExportDialog'
 import { computeDropHint } from './dropHint'
 import { reconnectRadiusFor } from './editorConstants'
 import type { EditorProps } from './editorTypes'
@@ -59,6 +61,9 @@ function EditorInner(props: EditorProps) {
 
   const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates, locked: props.deadlinesLocked })
   const [termOpen, setTermOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  // The map as readers would see it, compiled from what is on the canvas right now (shared blocks expanded, deadlines resolved).
+  const exportGraph = useCallback(() => compileRoadmap(doc, new Set(Object.keys(registry.nodes)), termState.termDates, library, isBlock).graph, [doc, registry, termState.termDates, library, isBlock])
 
   const local = useLocalIssues({ doc, valid: d.valid, registry, termDates: termState.termDates, library, isBlock })
   const autosave = useAutosave({ backend, docJson: d.docJson, latestJson: d.latestJson, valid: d.valid, initialJson: d.initialJson, rev: props.rev, base: d.base, registry, setNodes, setEdges })
@@ -164,6 +169,8 @@ function EditorInner(props: EditorProps) {
                 published={publishing.published}
                 publishing={backend.publishing}
                 onPreview={() => void publishing.openPreview()}
+                onExport={() => setExportOpen(true)}
+                canExport={d.valid}
                 onDiscard={() => publishing.setConfirmDiscard(true)}
                 onPublish={() => (lines.hasEnds ? void publishing.publish(false) : lines.openEnds(true))}
               />
@@ -327,6 +334,7 @@ function EditorInner(props: EditorProps) {
               onClose={() => publishing.setConfirm(null)}
               onPublish={() => void publishing.publish(true)}
             />
+            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.block?.title ?? `${props.program} ${props.degree}`} />
             {!isBlock && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
           </NodeActionsProvider>
         </TermProvider>

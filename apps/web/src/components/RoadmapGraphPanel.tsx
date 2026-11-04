@@ -2,8 +2,9 @@
 
 import { Box, Button, Flex, Menu, Portal, Text } from '@chakra-ui/react'
 import { DENSITIES, type CompiledGraph, type Density, type Registry } from '@ecm/graph-core'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { relayoutGraph } from '@/lib/relayout'
+import { ExportDialog } from '@/components/ExportDialog'
 import { Legend } from '@/components/Legend'
 import { RoadmapViewer } from '@/components/RoadmapViewer'
 
@@ -35,11 +36,14 @@ function FullscreenIcon({ on }: { on: boolean }) {
  * and the legend stays the same size however far the map is zoomed. On a narrow screen the strip becomes a section under the map.
  * A button at the end of the map's controls puts the whole piece (map and legend) on the full screen, so nothing else on the page is in the way; Escape or the same button leaves it.
  */
-export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT }: { graph: CompiledGraph; registry: Registry; height?: string }) {
+export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, title = 'roadmap' }: { graph: CompiledGraph; registry: Registry; height?: string; title?: string }) {
   // How roomy the map is: as the editors drew it, or laid out again for one of the density presets. Readers choose; nothing is saved.
   const [spacing, setSpacing] = useState<'designed' | Density>('designed')
   const graph = useMemo(() => (spacing === 'designed' ? designed : relayoutGraph(designed, registry, spacing)), [designed, registry, spacing])
   const panel = useRef<HTMLDivElement>(null)
+  const [exporting, setExporting] = useState(false)
+  // What is exported is the map as it is shown, with the spacing the reader chose.
+  const getGraph = useCallback(() => graph, [graph])
   const [full, setFull] = useState(false)
   // Bumped when the room for the map changes, so it fits itself to the new size.
   const [refit, setRefit] = useState(0)
@@ -106,6 +110,7 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT }
                   </Menu.Positioner>
                 </Portal>
               </Menu.Root>
+              <Button size="xs" variant="ghost" onClick={() => setExporting(true)} aria-label="Export the map" title="Download or copy the map as PNG, JPEG, SVG or PDF">Export</Button>
               {canFullscreen && (
                 <Button size="xs" variant="ghost" onClick={toggle} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen (Esc)' : 'Full screen'}>
                   <FullscreenIcon on={full} />
@@ -119,6 +124,7 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT }
         <Text fontWeight="semibold" mb="3">Legend</Text>
         <Legend registry={registry} bare />
       </Box>
+      <ExportDialog open={exporting} onClose={() => setExporting(false)} getGraph={getGraph} registry={registry} title={title} container={panel} />
     </Flex>
   )
 }

@@ -91,7 +91,7 @@ export function RoadmapPageView({ roadmap, registry: reg, top }: { roadmap: Road
           </Box>
 
           <Box flex="1" minW="0">
-            <RoadmapGraphPanel graph={graph} registry={reg} />
+            <RoadmapGraphPanel graph={graph} registry={reg} title={`${roadmap.program} ${roadmap.degree}`} />
           </Box>
         </Flex>
       </Container>
