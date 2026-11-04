@@ -12,6 +12,7 @@
     "db:migrate-group-titles": "tsx src/migrate-group-titles.ts",
     "db:migrate-shared-groups": "tsx src/migrate-shared-groups.ts",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/*.test.ts",
     "schema:print": "tsx src/print-schema.ts",
     "schema:watch": "tsx watch src/print-schema.ts",
     "db:generate": "drizzle-kit generate",

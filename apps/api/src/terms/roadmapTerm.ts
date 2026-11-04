@@ -3,6 +3,7 @@ import { GraphQLError } from 'graphql'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.js'
 import { blocksForDoc } from '../blocks.js'
+import { bucketsForDoc } from '../buckets.js'
 import { activeNodeTypes } from '../drafts.js'
 import { loadDeadlineTypes } from './deadlineTypes.js'
 import { activeDegreeLevel } from './degreeLevels.js'
@@ -52,7 +53,7 @@ async function recompilePublished(roadmapId: string): Promise<void> {
   if (!row?.publishedVersionId) return
   const [published] = await db.select().from(roadmapVersion).where(eq(roadmapVersion.id, row.publishedVersionId)).limit(1)
   if (!published) return
-  const { graph } = compileRoadmap(parseRoadmapDoc(published.doc), await activeNodeTypes(), await roadmapTermDates(roadmapId), await blocksForDoc(published.doc))
+  const { graph } = compileRoadmap(parseRoadmapDoc(published.doc), await activeNodeTypes(), await roadmapTermDates(roadmapId), await blocksForDoc(published.doc), false, await bucketsForDoc(published.doc))
   await db
     .update(roadmapPublished)
     .set({ graph, compileRev: sql`${roadmapPublished.compileRev} + 1`, compiledAt: new Date() })

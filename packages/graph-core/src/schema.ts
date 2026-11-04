@@ -50,6 +50,26 @@ export const NodeContent = z.preprocess((input) => {
   return input && typeof input === 'object' ? upgradeLegacyCondition(input as Record<string, unknown>) : input
 }, NodeContentShape)
 
+/**
+ * A link from a step to the step it is an instance of, in a bucket (a document of reusable items). The step keeps a full copy of its values, but any
+ * field not listed in its `overrides` is read from the master every time the roadmap is compiled; a listed field is the step's own, even when empty.
+ * Masters can be instances too, up to `MAX_REF_DEPTH` levels.
+ */
+export const NodeRef = z.object({
+  bucketId: z.string(),
+  nodeId: z.string(),
+  /** For the steps of an imported group or chain: the instance that was placed as the item's root. Its position moves the whole item while the layout follows the master. */
+  anchorId: z.string().optional(),
+})
+export const EdgeRef = z.object({ bucketId: z.string(), edgeId: z.string() })
+export type NodeRefT = z.infer<typeof NodeRef>
+
+/** The fields of a step that a link can inherit, and so can be overridden. The step's id, parent and stage are always the roadmap's own. */
+export const INHERITED_NODE_FIELDS = ['title', 'details', 'links', 'checkedOn', 'condition', 'deadline', 'conditionText', 'typeKey', 'anytime', 'autoFit', 'startLine', 'endLine', 'titlePos', 'x', 'y', 'w', 'h'] as const
+export const INHERITED_EDGE_FIELDS = ['connectorKey', 'sourceHandle', 'targetHandle', 'via', 'viaAuto'] as const
+/** How many levels of masters are followed: an instance of an instance of an instance of an instance. */
+export const MAX_REF_DEPTH = 4
+
 const Placement = z.object({
   id: z.string(),
   typeKey: z.string(),
@@ -69,7 +89,7 @@ const Placement = z.object({
 })
 
 export const DocNode = z.discriminatedUnion('source', [
-  Placement.extend({ source: z.literal('inline'), content: NodeContent }),
+  Placement.extend({ source: z.literal('inline'), content: NodeContent, ref: NodeRef.optional(), overrides: z.array(z.string()).optional() }),
   Placement.extend({
     source: z.literal('block'),
     blockId: z.string(),
@@ -132,8 +152,18 @@ export const RoadmapDoc = z.object({
       via: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
       /** The bend points in `via` were worked out by the editor to go around steps, not placed by hand. The editor works them out again when steps move. Readers just draw them. */
       viaAuto: z.boolean().optional(),
+      /** The connector this one is an instance of, and which of its fields are its own (see `NodeRef`). */
+      ref: EdgeRef.optional(),
+      overrides: z.array(z.string()).optional(),
     }),
   ),
+  /**
+   * Only in a bucket: the items a roadmap can import. An item is a step, a group with its steps, or a connected selection, named and anchored at `rootId`.
+   * Its members are the root, every step inside it (by parent), and the connectors between them.
+   */
+  items: z.array(z.object({ id: z.string(), name: z.string().max(120), rootId: z.string(), memberIds: z.array(z.string()).optional() })).optional(),
+  /** Steps of an imported item that the author deleted from this roadmap (`<anchor id>/<master id>`), so they do not come back when the item is synced. */
+  hiddenRefs: z.array(z.string()).optional(),
 }).superRefine((doc, ctx) => {
   doc.nodes.forEach((n, i) => {
     if (n.source === 'inline' && !n.content.title.trim() && !LEGACY_MARKER_TYPES.includes(n.typeKey) && !UNTITLED_TYPES.includes(n.typeKey)) {

@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { compileRoadmap, parseRoadmapDoc, resolveRefs, type BucketInput, type RoadmapDocT } from '@ecm/graph-core'
+
+const step = (id: string, title: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
+  source: 'inline' as const, id, typeKey: 'mandatory', x, y, w: 160, h: 32, content: { title, details: `${title} details`, links: [], condition: [], rule: null }, ...extra,
+})
+const doc = (nodes: unknown[], edges: unknown[] = [], extra: Record<string, unknown> = {}): RoadmapDocT =>
+  parseRoadmapDoc({ schemaVersion: 1, rootNodeId: 'r', stages: [], nodes, edges, ...extra })
+
+// A bucket with a group item "English" (group g holding toefl and ielts, joined by one connector) and a single step.
+const bucketDoc = doc(
+  [step('g', 'English proficiency', 100, 100, { typeKey: 'subroadmap_group', w: 300, h: 200 }), step('toefl', 'TOEFL', 120, 150, { parentId: 'g' }), step('ielts', 'IELTS', 120, 210, { parentId: 'g' }), step('i20', 'Obtain I-20', 500, 100)],
+  [{ id: 'e1', source: 'toefl', target: 'ielts', connectorKey: 'route', via: [{ x: 200, y: 180 }] }],
+  { items: [{ id: 'eng', name: 'English', rootId: 'g' }, { id: 'i20', name: 'I-20', rootId: 'i20' }] },
+)
+const content = (n: { source: string } | undefined) => (n as unknown as { content: { title: string; details: string; deadline?: unknown } }).content
+const buckets = new Map<string, BucketInput>([['b', { id: 'b', title: 'International', doc: bucketDoc }]])
+const inst = (id: string, nodeId: string, x: number, y: number, extra: Record<string, unknown> = {}) => step(id, 'cached', x, y, { ref: { bucketId: 'b', nodeId, ...(extra.anchorId ? { anchorId: extra.anchorId } : {}) }, ...extra, anchorId: undefined })
+
+test('a document with no links is returned untouched', () => {
+  const d = doc([step('r', 'Start', 0, 0)])
+  assert.equal(resolveRefs(d, buckets).doc, d)
+})
+
+test('an instance reads what it does not override, and keeps what it does', () => {
+  const d = doc([step('r', 'Start', 0, 0), inst('i', 'i20', 40, 40, { overrides: ['deadline'], content: { title: 'cached', details: 'old', links: [], condition: [], rule: null, deadline: { type: 'regular' } } })])
+  const { doc: out } = resolveRefs(d, buckets)
+  const n = out.nodes.find((x) => x.id === 'i')!
+  assert.equal(content(n).title, 'Obtain I-20')
+  assert.equal(content(n).details, 'Obtain I-20 details')
+  assert.deepEqual(content(n).deadline, { type: 'regular' })
+  assert.equal(n.x, 40, 'a lone instance keeps its own place')
+})
+
+test('an empty override is a real value, not "inherit"', () => {
+  const d = doc([step('r', 'Start', 0, 0), inst('i', 'i20', 0, 0, { overrides: ['details'], content: { title: 'x', details: '', links: [], condition: [], rule: null } })])
+  const n = resolveRefs(d, buckets).doc.nodes.find((x) => x.id === 'i')!
+  assert.equal(content(n).details, '')
+})
+
+test('an imported group follows the master layout from wherever its root is put, and gains new steps', () => {
+  const imported = doc([
+    step('r', 'Start', 0, 0),
+    inst('A', 'g', 1000, 500),
+    inst('A/toefl', 'toefl', 0, 0, { parentId: 'A', anchorId: 'A' }),
+  ].map((n) => n), [])
+  // give the child its anchor (the helper above drops it from the extra spread)
+  ;(imported.nodes[2] as { ref: { anchorId?: string } }).ref.anchorId = 'A'
+  const { doc: out } = resolveRefs(imported, buckets)
+  const toefl = out.nodes.find((x) => x.id === 'A/toefl')!
+  assert.equal(toefl.x, 1000 + (120 - 100))
+  assert.equal(toefl.y, 500 + (150 - 100))
+  const ielts = out.nodes.find((x) => x.id === 'A/ielts')
+  assert.ok(ielts, 'the step the roadmap did not have yet is added')
+  assert.equal(ielts!.parentId, 'A')
+  const edge = out.edges.find((e) => e.ref?.edgeId === 'e1')!
+  assert.equal(edge.source, 'A/toefl')
+  assert.equal(edge.target, 'A/ielts')
+  assert.deepEqual(edge.via, [{ x: 1100, y: 580 }])
+})
+
+test('a step the author removed does not come back', () => {
+  const imported = doc([step('r', 'Start', 0, 0), inst('A', 'g', 0, 0)], [], { hiddenRefs: ['A/ielts', 'A/toefl'] })
+  const { doc: out } = resolveRefs(imported, buckets)
+  assert.equal(out.nodes.length, 2)
+})
+
+test('a missing master is reported and the instance keeps its values', () => {
+  const d = doc([step('r', 'Start', 0, 0), inst('i', 'gone', 5, 5)])
+  const { doc: out, issues } = resolveRefs(d, buckets)
+  assert.equal(issues[0]?.kind, 'ref_missing')
+  const n = out.nodes.find((x) => x.id === 'i')!
+  assert.equal(content(n).title, 'cached')
+})
+
+test('instances of instances work to four levels and a loop is reported', () => {
+  const mk = (title: string, from?: string) => doc([step('m', title, 0, 0, from ? { ref: { bucketId: from, nodeId: 'm' } } : {})])
+  const chain = new Map<string, BucketInput>([
+    ['b1', { id: 'b1', title: 'one', doc: mk('Base') }],
+    ['b2', { id: 'b2', title: 'two', doc: mk('x', 'b1') }],
+    ['b3', { id: 'b3', title: 'three', doc: mk('x', 'b2') }],
+    ['b4', { id: 'b4', title: 'four', doc: mk('x', 'b3') }],
+  ])
+  const top = (b: string) => doc([step('r', 'Start', 0, 0), step('i', 'cached', 0, 0, { ref: { bucketId: b, nodeId: 'm' } })])
+  const get = (b: string) => resolveRefs(top(b), chain)
+  const four = get('b4')
+  assert.equal(four.issues.length, 0)
+  assert.equal(content(four.doc.nodes[1]).title, 'Base')
+  const five = new Map(chain).set('b5', { id: 'b5', title: 'five', doc: mk('x', 'b4') })
+  assert.equal(resolveRefs(top('b5'), five).issues[0]?.kind, 'ref_too_deep')
+  const loop = new Map<string, BucketInput>([['a', { id: 'a', title: 'a', doc: mk('x', 'c') }], ['c', { id: 'c', title: 'c', doc: mk('x', 'a') }]])
+  assert.equal(resolveRefs(top('a'), loop).issues.some((i) => i.kind === 'ref_cycle'), true)
+})
+
+test('the compiler applies links', () => {
+  const d = doc([step('r', 'Start', 0, 0), inst('i', 'i20', 300, 0)], [{ id: 'e', source: 'r', target: 'i', connectorKey: 'route' }])
+  const { graph } = compileRoadmap(d, undefined, {}, undefined, false, buckets)
+  assert.equal(graph.nodes.find((n) => n.id === 'i')?.title, 'Obtain I-20')
+})

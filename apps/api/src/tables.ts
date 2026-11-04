@@ -100,3 +100,33 @@ export const blockVersion = pgTable(
   },
   (t) => [unique('block_version_block_id_number_key').on(t.blockId, t.number)],
 )
+
+/**
+ * A bucket: a document of reusable items (steps, groups, routed notes) that roadmaps link to, like a component library on one page. Its layout does not matter.
+ * Roadmaps follow the newest published version of the bucket. Its content lives in `bucket_version`.
+ */
+export const bucket = pgTable('bucket', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: text('slug').notNull().unique('bucket_slug_key'),
+  title: text('title').notNull(),
+  state: text('state').notNull().default('active'),
+  createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+})
+
+export const bucketVersion = pgTable(
+  'bucket_version',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    bucketId: uuid('bucket_id')
+      .notNull()
+      .references(() => bucket.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    number: integer('number').notNull(),
+    /** draft, published or archived. Roadmaps always follow the newest published version. */
+    state: text('state').notNull(),
+    rev: integer('rev').notNull().default(0),
+    /** A roadmap document that also lists the importable `items`. */
+    doc: jsonb('doc').notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [unique('bucket_version_bucket_id_number_key').on(t.bucketId, t.number)],
+)

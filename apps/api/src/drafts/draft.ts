@@ -3,6 +3,7 @@ import { GraphQLError } from 'graphql'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.js'
 import { blocksForDoc } from '../blocks.js'
+import { bucketsForDoc } from '../buckets.js'
 import { roadmapTermDates } from '../terms.js'
 import { BLOCKING_KINDS, emptyDoc, activeNodeTypes, checkDoc } from './shared.js'
 
@@ -83,7 +84,7 @@ export async function discardDraft(roadmapId: string) {
  */
 export async function publishDraft(roadmapId: string, _confirmHeldBack = false) {
   const draft = await getOrCreateDraft(roadmapId)
-  const { graph, issues } = compileRoadmap(draft.doc, await activeNodeTypes(), await roadmapTermDates(roadmapId), await blocksForDoc(draft.doc))
+  const { graph, issues } = compileRoadmap(draft.doc, await activeNodeTypes(), await roadmapTermDates(roadmapId), await blocksForDoc(draft.doc), false, await bucketsForDoc(draft.doc))
   const blocking = issues.filter((i) => BLOCKING_KINDS.has(i.kind))
   if (blocking.length) return { ok: false, needsConfirm: false, issues, heldBack: graph.needsReview }
   await db.transaction(async (tx) => {

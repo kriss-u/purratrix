@@ -1,4 +1,5 @@
 import { expandBlocks, type BlockInput } from './blocks'
+import { resolveRefs, type BucketInput } from './links'
 import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers'
 import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render'
 import { BLOCK_TYPE_KEY, HOLDER_TYPES } from './route'
@@ -65,17 +66,20 @@ export type CompileResult = { graph: CompiledGraph; issues: CompileIssue[] }
 /**
  * Compiles a roadmap document into the flat graph served to readers: inline nodes are resolved,
  * disconnected nodes are held back, and the reading order is computed along route edges.
- * Shared blocks (`blocks`, by id) are expanded in place first; a block that is not there is reported as `block_missing`.
+ * Steps linked to a bucket (`buckets`, by id) take the values they do not override from their masters first (see `resolveRefs`).
+ * Shared blocks (`blocks`, by id) are expanded in place; a block that is not there is reported as `block_missing`.
  * A step's deadline takes its own date if it has one, otherwise the roadmap term's date for that kind of deadline (`termDates`).
  */
-export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>, blocks?: Map<string, BlockInput>, asBlock = false): CompileResult {
-  const parsed = migrateMarkers(parseRoadmapDoc(input))
+export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>, blocks?: Map<string, BlockInput>, asBlock = false, buckets?: Map<string, BucketInput>): CompileResult {
+  const linked = resolveRefs(migrateMarkers(parseRoadmapDoc(input)), buckets)
+  const parsed = linked.doc
   // The teal group is only ever the place a shared block is put. One drawn by hand (an inline node) is reported before blocks are expanded into such groups.
   const issues: CompileIssue[] = parsed.nodes.flatMap((n) =>
     n.source === 'inline' && n.typeKey === BLOCK_TYPE_KEY
       ? [{ kind: 'inline_shared_group', nodeId: n.id, message: 'A shared group is placed from the Shared blocks list, not drawn by hand. Make it a shared block first.' }]
       : [],
   )
+  issues.push(...linked.issues)
   const expanded = expandBlocks(parsed, blocks)
   const doc: RoadmapDocT = expanded.doc
   issues.push(...expanded.issues)

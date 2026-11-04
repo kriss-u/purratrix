@@ -1,6 +1,6 @@
 # RFC: Structured conditions and shared node content
 
-Status: Phase 1 (conditions) implemented. Phase 2 (shared content) is a proposal.
+Status: Phase 1 (conditions) implemented. Phase 2 (linked items from buckets) partly implemented, see 4.5.
 Date: Nov 4, 2026
 
 ## 1. Summary
@@ -21,11 +21,12 @@ Out of scope: viewer filtering and personalization (there is no login yet). Read
 
 | Question | Decision |
 | --- | --- |
-| What is shared | Content only. Position, parent, connectors, type and condition belong to the roadmap's placement of the step. |
-| Leaving a share | A **detach** action turns a placed step into an ordinary inline step. |
+| What is shared | Items from a bucket: steps, groups and connectors, linked one to one. Any field can be overridden; a field that is not overridden follows the master. |
+| Leaving a share | A **detach** action removes the link and keeps the values. |
+| Chains | An instance can be a master, up to 4 levels. |
 | Transfer and re-entry applicants | Separate roadmaps (`degree_level` already separates them), not a condition inside one roadmap. |
 | Where the condition facets live | Globally, one list for every roadmap. |
-| Cloning a roadmap | Placed shared steps stay linked to their content. |
+| Cloning a roadmap | Linked steps stay linked to their masters. |
 | Several answers for one question | Allowed. `residency is [domestic, international]`. |
 | "If not" | Allowed. `residency isNot [international]`. |
 | Layout when shared content changes | Hybrid: compile applies a local fix; the editor shows it and the author can keep it (section 5.3). |
@@ -71,34 +72,47 @@ The Inspector's "Who needs this step?" has, for each question, a select (Everyon
 - `apps/api/src/migrate-conditions.ts` rewrites every saved roadmap and block version and compiles the published graphs again. Dry run by default; `--apply` writes. It has been applied to the development database.
 - The seed kit still accepts `appliesTo` and runs it through the same upgrade.
 
-## 4. Phase 2: shared content (proposal)
+## 4. Phase 2: linked items from buckets (replaces shared blocks)
 
-### 4.1 Why not the current blocks
+Status: engine, storage and compile are implemented on `feat/linked-items`. The bucket editor and the import and override screens are not built. The shared blocks of the first attempt were removed from the data (Nov 4, 2026) and their screens are still in the code, to be deleted once the new screens exist.
 
-A block mixes three things: content (what a step says), structure (connectors, layout) and context (who it is for, where it sits). Only content should be the same everywhere. "Submit transcripts" has the same links in the freshman and transfer roadmaps but different neighbours.
+### 4.1 Why not blocks
 
-### 4.2 Model
+A block was one whole sub-graph placed as a unit. Its steps could not sit in different places, a single step could not be shared, and nothing could be changed locally without detaching.
 
-```
-node_content (shared):  id, title, details, links, deadlineType, version/state
-placement (per roadmap): { source: 'ref', contentId, x, y, w, h, parentId, typeKey, condition, conditionText }
-```
+### 4.2 Model: masters and instances, like a component library
 
-- The compiler resolves a `ref` placement to an inline step before everything else, as `expandBlocks` does for blocks, so the renderer and the rest of the compiler are unchanged.
-- A roadmap follows the newest published version of the content, as blocks do today.
-- **Detach** replaces the placement with an inline step carrying a copy of the current content.
-- The editor marks a shared step with a link icon, and shows "Used in N roadmaps" and an "Edit shared content" link.
-- Blocks stay as an optional bundle: a saved arrangement of placements for stamping out a group. They stop being the way content is kept in sync.
+- A **bucket** is a document of reusable things on one page: steps, groups, routed notes. Its layout does not matter, like a Figma library page. Roadmaps follow its newest published version.
+- An **item** is what a roadmap imports: a step, a group with its steps, or a connected selection. It is listed in the bucket's `items` with a name and a root. Its members are the root, the steps inside it, and the connectors between them (or an explicit `memberIds`).
+- Importing creates one ordinary step in the roadmap for every member, each with `ref: { bucketId, nodeId, anchorId }`, and one connector for every connector between members, with `ref: { bucketId, edgeId }`. A→B imports both steps and the connector.
+- A step or connector holds a full copy of its values and a list `overrides` of the fields that are its own. Every other field is read from the master each time the roadmap is compiled (`resolveRefs`). A listed field wins even when it is empty, so "no deadline" or "everyone" can be a real override. This is the "own value first, otherwise the parent's" rule; the list makes "empty on purpose" different from "not set", and keeps the stored document usable by every part of the app that already reads full steps.
+- Inheritable step fields: title, details, links, checkedOn, condition, deadline, conditionText, typeKey, anytime, autoFit, startLine, endLine, titlePos, x, y, w, h. Connector fields: connectorKey, sourceHandle, targetHandle, via, viaAuto. A step's id, parent and stage always belong to the roadmap.
+- A master may itself be an instance. Up to 4 levels are followed; a loop or a deeper chain is reported (`ref_cycle`, `ref_too_deep`).
+- A master that is gone is reported (`ref_missing`) and the instance keeps its last values.
 
-### 4.3 What an edit can change on the canvas
+### 4.3 Layout
 
-| Shared field | Changes the step's size? |
+- The anchor (the item's root) always has its own x and y: placing it moves the whole item.
+- The other members take their offset from the anchor in the master, so the item keeps its arrangement wherever it is put. Connector bend points move with it.
+- Layout is not locked. Overriding `x`, `y`, `w` or `h` on a step makes that field its own. The editor does this for the whole item when the author moves one of its steps, after copying the current positions, so an item is never half master and half local.
+- New members of the master appear in imported items. A member the author deleted is listed in the document's `hiddenRefs` and stays gone.
+- The size rules in section 5 still apply when shared text changes the size of a step.
+
+### 4.4 Deadlines
+
+A master stores a deadline *type* (priority, regular, ...). Each roadmap resolves it from its own term and degree level, so the same item shows a different date in each roadmap. Overriding sets another type or a fixed date, or "none".
+
+### 4.5 Built and not built
+
+| Piece | State |
 | --- | --- |
-| title | Yes (width and wrapping) |
-| details, links | No (drawer only) |
-| deadline kind | Slightly (footer chip) |
-
-Type, condition and the note are per placement, so they never change from a sync. The layout question is therefore only about a title getting longer or shorter.
+| Document fields (`ref`, `overrides`, `items`, `hiddenRefs`), `resolveRefs`, compile | Done, with tests (`pnpm --filter @ecm/api test`) |
+| `bucket` and `bucket_version` tables, loader `bucketsForDoc`, used when saving, publishing and re-compiling | Done. Migration `0008_buckets.sql` is written and **not applied** |
+| Create, edit and publish buckets (API and screen) | Not built |
+| Import an item, override badges, reset to shared, detach, unlink a step | Not built |
+| Editor and preview compile with buckets | Not built |
+| Layout sync notice and edit warnings (section 5) | Not built |
+| Remove block code and screens | After the screens above |
 
 ## 5. Layout when shared content changes
 
@@ -121,13 +135,15 @@ Saving a shared title shows "This changes the size of this step in N roadmaps" b
 
 ## 6. Rollout
 
-1. **Phase 1, conditions**: schema, compile, editor field, drawer, migration (done).
-2. **Phase 2a, content store**: `node_content` table, `ref` placements, compile resolution, detach, "used in N" count.
-3. **Phase 2b, layout sync**: derived height, the local fix, the editor notice and the edit warning.
-4. **Duplicate finder**: a one-off script that lists steps with the same title and links across roadmaps and offers to turn them into shared content.
+1. **Phase 1, conditions**: done.
+2. **Phase 2a, engine and storage**: done (section 4.5). Apply the migration when the demo is over.
+3. **Phase 2b, authoring**: bucket editor, import an item, override badges and reset, detach.
+4. **Phase 2c, layout sync**: the local fix, the editor notice and the edit warning (section 5).
+5. **Duplicate finder**: a one-off script that lists steps with the same title and links across roadmaps and offers to move them into a bucket.
+6. Remove the block code and screens.
 
 ## 7. Open questions
 
 - Should facets stay in `graph-core` or move to the registry once an admin screen exists?
-- Should a placement be allowed to override a single shared field (for example a different title)? This RFC says no, to avoid half-synced steps; use detach.
+- Any inheritable field may be overridden. The editor must show which fields are overridden and offer "reset to shared".
 - When a shared content version is archived, what do placements show? Probably the last published version, with a warning.
