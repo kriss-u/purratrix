@@ -33,6 +33,7 @@ const AdminQuery = graphql(`
       degree
       term
       isPublished
+      needsReview
     }
   }
 `)
@@ -76,7 +77,7 @@ export default async function AdminPage() {
                       {r.isPublished ? 'Published' : 'Draft'}
                     </Text>
                   </Table.Cell>
-                  <Table.Cell fontSize="sm" color="gray.700">Healthy</Table.Cell>
+                  <Table.Cell fontSize="sm" color={r.needsReview ? 'orange.700' : 'gray.700'} fontWeight={r.needsReview ? 'medium' : undefined}>{r.needsReview ? 'Needs review' : 'Healthy'}</Table.Cell>
                   <Table.Cell textAlign="end" pr="6">
                     <Flex gap="3" justify="flex-end">
                       <Button asChild size="sm" variant="outline">

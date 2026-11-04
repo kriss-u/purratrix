@@ -1,5 +1,6 @@
 'use client'
 
+import { Box, Button, Stack, Text } from '@chakra-ui/react'
 import type { CompileIssue, Registry } from '@ecm/graph-core'
 import type { FlowEdge, FlowNode, StageData, StepData } from './convert'
 import type { LineKind } from './editorTypes'
@@ -28,6 +29,11 @@ type Props = {
   onDelete: () => void
   /** Spreads the steps inside a group or sub-roadmap evenly. */
   onDistribute: (id: string) => void
+  /** Removes a group and its border, leaving its steps where they are. */
+  onUngroup: (id: string) => void
+  /** How many nodes are selected, and a way to put them in a new group. */
+  selectedCount: number
+  onGroup: () => void
   /** Where the route stands, and a way to start picking the start or the end on the canvas. */
   route: RouteState
   onPick: (kind: LineKind) => void
@@ -46,7 +52,7 @@ type Props = {
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check. It only decides which panel to show;
  * each panel lives in ./inspector.
  */
-export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onConnector, onDelete, onDistribute, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
+export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onConnector, onDelete, onDistribute, onUngroup, selectedCount, onGroup, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
   if (pickedLine && !node && !edge) {
     return <LinePanel picked={pickedLine} nodes={nodes} registry={registry} onLine={onLine} onClear={onClearLine} />
   }
@@ -69,7 +75,19 @@ export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues
   }
 
   if (node?.data.kind === 'step') {
-    return <StepPanel node={node} nodes={nodes} registry={registry} offRoute={offRoute} onStep={onStep} onContent={onContent} onDistribute={onDistribute} onDelete={onDelete} />
+    return <StepPanel node={node} nodes={nodes} registry={registry} offRoute={offRoute} onStep={onStep} onContent={onContent} onDistribute={onDistribute} onUngroup={onUngroup} onDelete={onDelete} />
+  }
+
+  if (selectedCount > 1) {
+    return (
+      <Stack gap="3" p="6">
+        <Text fontSize="sm" fontWeight="semibold">{selectedCount} nodes selected</Text>
+        <Box>
+          <Button size="sm" variant="outline" onClick={onGroup}>Group selected</Button>
+          <Text fontSize="xs" color="fg.muted" mt="1.5">Puts them in a new group with a border around them. Stages are left out.</Text>
+        </Box>
+      </Stack>
+    )
   }
 
   return <PublishCheckPanel issues={issues} route={route} onPick={onPick} onLine={onLine} />

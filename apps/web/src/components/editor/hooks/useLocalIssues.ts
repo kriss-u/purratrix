@@ -10,6 +10,6 @@ export function useLocalIssues({ doc, valid, registry, termDates, library, isBlo
     const result = compileRoadmap(doc, known, termDates, library, isBlock)
     // A shared block marks where the route begins and ends the way a roadmap does; the roadmap that places it connects to those steps.
     const issues = isBlock ? [...result.issues, ...blockProblems(doc, known).filter((m) => !m.startsWith('Mark')).map((message) => ({ kind: 'block_problem', message }))] : result.issues
-    return { issues, held: new Set(result.graph.heldBack), off: new Set(result.graph.offRoute) }
+    return { issues, held: new Set(result.graph.needsReview), off: new Set(result.graph.offRoute) }
   }, [doc, valid, registry, termDates, library, isBlock])
 }

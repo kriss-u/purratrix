@@ -27,7 +27,7 @@ Create your account as a **First-Year Student**.`,
       },
       {
         id: 'fa2',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Add LSU and finish every section',
         details: `1. Open the **College Search** tab, search for "Louisiana State University" and add it to **My Colleges**.
 2. Complete every section under the **Common App** tab and the **Louisiana State University** tab until each one shows a green check.
@@ -77,7 +77,7 @@ Choose your intended major in the LSU section. Your other materials (transcript,
       },
       {
         id: 'fa6',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Pay the $50 fee or use a waiver',
         details: `The application fee is **$50**. Eligible students can use a fee waiver. The LSU page does not explain the waiver process, so request it inside the Common App's fee waiver section and check that LSU accepted it before you submit.`,
         links: [FRESHMAN_PAGE],
@@ -85,7 +85,7 @@ Choose your intended major in the LSU section. Your other materials (transcript,
       },
       {
         id: 'fa7',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Submit by Dec 1 for scholarship priority',
         deadline: 'priority',
         details: `**December 1** is the **priority deadline for scholarships**. The Common App is also your merit scholarship application, so submit by this date if you want to be considered for the most aid.`,
@@ -93,7 +93,7 @@ Choose your intended major in the LSU section. Your other materials (transcript,
       },
       {
         id: 'fa8',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Final deadline: Feb 1',
         deadline: 'regular',
         details: `**February 1** is the regular decision deadline. The LSU page gives one set of dates for all entry terms and does not list separate deadlines per term, so confirm the date for your term with Undergraduate Admissions.`,
@@ -138,7 +138,7 @@ ACT and SAT scores are **not required**. LSU also looks at your course pattern, 
       },
       {
         id: 'ta2',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Know how LSU counts your GPA',
         details: `LSU works out your GPA itself, so it may differ from the number on your transcript.
 
@@ -161,7 +161,7 @@ Sign up as a **transfer student** (this is a different login from the first-year
       },
       {
         id: 'ta4',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Complete the Common App and LSU tabs',
         details: `Finish every section under the **Common App** tab and the **Louisiana State University** tab until each one has a green check. Pick the major you want to transfer into.
 
@@ -188,7 +188,7 @@ LSU's Common App is open for all 2027 entry terms. The transfer page does not li
       },
       {
         id: 'ta7',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Pay the $50 fee or use a waiver',
         details: `Pay the **$50 application fee**. Eligible students can request a **fee waiver** in the Common App.`,
         links: [TRANSFER_PAGE],
@@ -202,7 +202,7 @@ LSU's Common App is open for all 2027 entry terms. The transfer page does not li
       },
       {
         id: 'ta9',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Send a final transcript at term end',
         details: `When your current semester ends, send your **final transcript**. Make sure it lists any courses you are enrolled in for upcoming terms. Full admission needs every final official transcript.`,
         links: [TRANSFER_PAGE],
@@ -252,7 +252,7 @@ Every re-entry student must apply, **no matter how many credit hours you tried a
       },
       {
         id: 'ra3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Confirm your deadline',
         details: `The re-entry page does **not list application deadlines or term start dates**. Call Undergraduate Admissions at **225-578-1175** or use the contact form to confirm the date for the term you want, before you request transcripts (they take time).
 
@@ -277,7 +277,7 @@ Pay the **$50 non-refundable application fee**. The page does not describe fee w
       },
       {
         id: 'ra6',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Send them to LSU',
         details: `Transcripts must be official. Either:
 
@@ -355,7 +355,7 @@ Do **not** assume the dates repeat. Confirm the current date for your term with 
       },
       {
         id: 'it2',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Know what does not transfer',
         details: `LSU does **not** transfer:
 
@@ -368,7 +368,7 @@ Plan your schedule around this, because those credits will not shorten your degr
       },
       {
         id: 'it3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'If you studied in the U.S. too',
         cond: 'If you also attended a U.S. college',
         details: `**U.S. regionally accredited college:** overall GPA of at least **2.50** and **30 semester hours**, including college-level English and math. Under 30 hours, the first-year requirements also apply.
@@ -414,7 +414,7 @@ You get an email confirming LSU received your application.`,
       },
       {
         id: 'id3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Mail them 120 days early',
         details: `Mail to **LSU Office of Enrollment Management, 1146 Pleasant Hall, Baton Rouge, LA 70803**.
 
@@ -472,7 +472,7 @@ Choose the one you can take soonest and book early, since scores take days or we
       },
       {
         id: 'ep3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Send scores directly to LSU',
         cond: 'TOEFL or IELTS',
         details: `Send TOEFL or IELTS scores **directly from the testing organization's website**. LSU's TOEFL score recipient code is **6373**.`,
@@ -480,7 +480,7 @@ Choose the one you can take soonest and book early, since scores take days or we
       },
       {
         id: 'ep4',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Take the English placement test',
         details: `**Most admitted international students** must take an English placement test **before registering for classes**.
 
@@ -528,7 +528,7 @@ Before the interview you normally also pay the **I-901 SEVIS fee**. LSU's admitt
       },
       {
         id: 'ie4',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Activate your myLSU account',
         details: `Go to my.lsu.edu, enter your **myLSU username** (shown in the Admissions Portal, for example mtiger1), choose **Forgot Password**, and create a password. Features unlock about **24 hours** after you activate. Sign in with the myLSU username, not your personal email.`,
         links: [{ label: 'International admitted student page', url: 'https://www.lsu.edu/admissions/admitted/international.php' }],

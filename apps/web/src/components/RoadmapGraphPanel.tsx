@@ -1,12 +1,24 @@
 'use client'
 
-import { Box, Button, Flex, Text } from '@chakra-ui/react'
-import type { CompiledGraph, Registry } from '@ecm/graph-core'
-import { useEffect, useRef, useState } from 'react'
+import { Box, Button, Flex, Menu, Portal, Text } from '@chakra-ui/react'
+import { DENSITIES, type CompiledGraph, type Density, type Registry } from '@ecm/graph-core'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { relayoutGraph } from '@/lib/relayout'
 import { Legend } from '@/components/Legend'
 import { RoadmapViewer } from '@/components/RoadmapViewer'
 
 const HEIGHT = 'min(75vh, 900px)'
+
+/** The ways a reader can space the map: as the editors drew it, or one of the density presets. */
+const SPACING: [string, string, string][] = [['designed', 'As designed', 'The spacing the editors chose'], ...DENSITIES.map((d): [string, string, string] => [d.key, d.name, d.hint])]
+
+function ChevronDown() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  )
+}
 
 /** Arrows pointing out to the corners (to enter full screen) or in (to leave it). */
 function FullscreenIcon({ on }: { on: boolean }) {
@@ -23,7 +35,10 @@ function FullscreenIcon({ on }: { on: boolean }) {
  * and the legend stays the same size however far the map is zoomed. On a narrow screen the strip becomes a section under the map.
  * A button at the end of the map's controls puts the whole piece (map and legend) on the full screen, so nothing else on the page is in the way; Escape or the same button leaves it.
  */
-export function RoadmapGraphPanel({ graph, registry, height = HEIGHT }: { graph: CompiledGraph; registry: Registry; height?: string }) {
+export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT }: { graph: CompiledGraph; registry: Registry; height?: string }) {
+  // How roomy the map is: as the editors drew it, or laid out again for one of the density presets. Readers choose; nothing is saved.
+  const [spacing, setSpacing] = useState<'designed' | Density>('designed')
+  const graph = useMemo(() => (spacing === 'designed' ? designed : relayoutGraph(designed, registry, spacing)), [designed, registry, spacing])
   const panel = useRef<HTMLDivElement>(null)
   const [full, setFull] = useState(false)
   // Bumped when the room for the map changes, so it fits itself to the new size.
@@ -56,13 +71,47 @@ export function RoadmapGraphPanel({ graph, registry, height = HEIGHT }: { graph:
           registry={registry}
           height={h}
           refit={refit}
+          portalContainer={panel}
           // The full screen button is the last of the map's controls, after the zoom buttons.
           controls={
-            canFullscreen && (
-              <Button size="xs" variant="ghost" onClick={toggle} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen (Esc)' : 'Full screen'}>
-                <FullscreenIcon on={full} />
-              </Button>
-            )
+            <>
+              <Menu.Root
+                positioning={{ placement: 'top-end' }}
+                onSelect={(d) => {
+                  setSpacing(d.value as 'designed' | Density)
+                  // The map is a different size now, so it fits itself to the room again.
+                  setTimeout(() => setRefit((n) => n + 1), 0)
+                }}
+              >
+                <Menu.Trigger asChild>
+                  <Button size="xs" variant="ghost" aria-label="Map spacing" title="How roomy the map is">
+                    {SPACING.find(([k]) => k === spacing)![1]}
+                    <ChevronDown />
+                  </Button>
+                </Menu.Trigger>
+                {/* In the full screen view, only what is inside the panel shows, so the menu opens inside it. */}
+                <Portal container={panel}>
+                  <Menu.Positioner>
+                    <Menu.Content minW="40">
+                      {SPACING.map(([key, name, hint]) => (
+                        <Menu.Item key={key} value={key}>
+                          <Box w="3" fontSize="xs">{spacing === key ? '✓' : ''}</Box>
+                          <Box>
+                            <Text fontSize="sm">{name}</Text>
+                            <Text fontSize="xs" color="fg.muted">{hint}</Text>
+                          </Box>
+                        </Menu.Item>
+                      ))}
+                    </Menu.Content>
+                  </Menu.Positioner>
+                </Portal>
+              </Menu.Root>
+              {canFullscreen && (
+                <Button size="xs" variant="ghost" onClick={toggle} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen (Esc)' : 'Full screen'}>
+                  <FullscreenIcon on={full} />
+                </Button>
+              )}
+            </>
           }
         />
       </Box>

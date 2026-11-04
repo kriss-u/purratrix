@@ -9,7 +9,7 @@
     "nodes": [
       {
         "id": "s10",
-        "typeKey": "sub_step",
+        "typeKey": "mandatory",
         "x": 636,
         "y": 646,
         "w": 166,
@@ -30,7 +30,7 @@
       },
       {
         "id": "s11",
-        "typeKey": "sub_step",
+        "typeKey": "mandatory",
         "x": 636,
         "y": 700,
         "w": 166,

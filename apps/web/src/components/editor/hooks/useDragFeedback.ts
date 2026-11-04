@@ -1,12 +1,30 @@
+import { stageAtPoint } from '@ecm/graph-core'
 import { useReactFlow, useViewport, type NodeChange, type NodePositionChange } from '@xyflow/react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
+import { stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
 import { NO_GUIDES, SNAP_REACH_PX } from '../editorConstants'
 import { smartSnap, type Guide, type GuideBox } from '../guides'
+import { gluePath, runsSideways } from '../layout/geometry'
 import { GLUE_REACH, UNGLUE_DISTANCE, absBox, groupAfterDrop, isManual, nearestConnector, parentOffset, slideStage } from '../layout'
 
 type Point = { x: number; y: number }
+
+/** The ids of the given nodes plus everything inside them, so a group is never matched as the parent of something it contains. */
+function withDescendants(all: FlowNode[], ids: Set<string>): Set<string> {
+  const out = new Set(ids)
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const n of all) {
+      if (n.parentId && out.has(n.parentId) && !out.has(n.id)) {
+        out.add(n.id)
+        grew = true
+      }
+    }
+  }
+  return out
+}
 
 type Args = {
   snap: boolean
@@ -95,9 +113,9 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
     for (const c of draggedSteps) {
       const node = byId.get(c.id)
       // A step of a shared block always stays in its block's group, so it never joins or leaves a group by being moved.
-      if (!node || node.data.kind !== 'step' || (node.data as StepData).shared || CONTAINER_TYPES.includes((node.data as StepData).typeKey) || !c.position) continue
+      if (!node || node.data.kind !== 'step' || (node.data as StepData).shared || !c.position) continue
       const moved = { ...node, position: c.position }
-      const to = groupAfterDrop(all, moved, draggedIds)
+      const to = groupAfterDrop(all, moved, withDescendants(all, draggedIds))
       if (to && to !== node.parentId) target = to
       // A step in a group that has been pulled completely out of it would leave on release.
       if (!to && node.parentId) {
@@ -203,8 +221,8 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
           if ((n.data as StageData).connectorId) continue
           const hit = nearestConnector(all, allEdges, n, GLUE_REACH)
           if (hit) patchStage(n.id, { connectorId: hit.connectorId, at: hit.at })
-        } else if (!(n.data as StepData).shared && !CONTAINER_TYPES.includes((n.data as StepData).typeKey)) {
-          const target = groupAfterDrop(all, n, dropped)
+        } else if (!(n.data as StepData).shared) {
+          const target = groupAfterDrop(all, n, withDescendants(all, dropped))
           if (target !== (n.parentId ?? null)) setParent(n.id, target)
         }
       }
@@ -215,5 +233,71 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
     [rf, patchStage, setParent, settle, makeRoom, onSharedMoved],
   )
 
-  return { guides, glueHint, groupHint, leaveHint, handleNodesChange, onNodeDragStop }
+  /** The ids a node being added is never matched against: its own drag preview. */
+  const PREVIEW_ID = '__drop_preview__'
+
+  /**
+   * A new stage whose centre is at `node`'s centre, snapped onto the connector it is over: placed on the connector and turned to cross it
+   * (upright where the connector runs sideways, across where it runs up or down). Without a connector near, it is returned as it is.
+   */
+  const orientNew = useCallback(
+    (node: FlowNode): { node: FlowNode; hit?: { connectorId: string; at: number; point: Point } } => {
+      const all = rf.getNodes().filter((n) => n.id !== PREVIEW_ID && n.id !== node.id)
+      const edges = rf.getEdges()
+      const hit = nearestConnector(all, edges, node, GLUE_REACH)
+      if (!hit) return { node }
+      const poly = gluePath(hit.connectorId, edges, new Map(all.map((n) => [n.id, n])))
+      if (!poly) return { node }
+      const d = node.data as StageData
+      const orientation = runsSideways(poly, hit.at) ? 'vertical' : 'horizontal'
+      const start = stageAtPoint({ h: d.h, orientation }, hit.point)
+      const position = stageCorner({ x: Math.round(start.x), y: Math.round(start.y) }, orientation)
+      return { node: { ...node, position, data: { ...d, orientation, connectorId: hit.connectorId, at: hit.at, autoOrient: true, labelSide: undefined } as StageData }, hit }
+    },
+    [rf],
+  )
+
+  /**
+   * While a palette item is dragged over the canvas: shows the group or connector it would attach to if dropped as `node` (null clears the hints).
+   * Uses the same rules as dragging a node that is already on the canvas.
+   */
+  const hintNew = useCallback(
+    (node: FlowNode | null) => {
+      if (!node) {
+        setGlueHint(null)
+        setGroupHint(null)
+        return
+      }
+      const all = rf.getNodes().filter((n) => n.id !== PREVIEW_ID)
+      if (node.data.kind === 'stage') {
+        const { hit } = orientNew(node)
+        setGlueHint(hit ? { connectorId: hit.connectorId, point: hit.point } : null)
+        setGroupHint(null)
+        return
+      }
+      setGlueHint(null)
+      setGroupHint(groupAfterDrop(all, node, new Set([node.id])))
+    },
+    [rf, orientNew],
+  )
+
+  /** After a palette item is dropped as `node` (already added to the canvas): it joins the group it landed in, or a stage glues to the connector near it. */
+  const attachNew = useCallback(
+    (node: FlowNode) => {
+      setGlueHint(null)
+      setGroupHint(null)
+      const all = [...rf.getNodes().filter((n) => n.id !== PREVIEW_ID && n.id !== node.id), node]
+      if (node.data.kind === 'stage') {
+        const { node: placed } = orientNew(node)
+        if (placed !== node) setNodes((ns) => ns.map((n) => (n.id === node.id ? { ...n, position: placed.position, data: placed.data } : n)))
+        return
+      }
+      const target = groupAfterDrop(all, node, new Set([node.id]))
+      if (target) setParent(node.id, target)
+      makeRoom(node.id)
+    },
+    [rf, orientNew, setNodes, setParent, makeRoom],
+  )
+
+  return { guides, glueHint, groupHint, leaveHint, handleNodesChange, onNodeDragStop, hintNew, attachNew, orientNew }
 }

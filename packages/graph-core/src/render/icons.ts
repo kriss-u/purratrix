@@ -5,6 +5,8 @@ export function iconSvg(name: string | null, cx: number, cy: number, color = '#0
   switch (name) {
     case 'star':
       return `<circle cx="${cx}" cy="${cy}" r="9" fill="#16A34A"/><path d="M${cx} ${cy - 5}l1.6 3.3 3.6.5-2.6 2.5.6 3.6-3.2-1.7-3.2 1.7.6-3.6-2.6-2.5 3.6-.5z" fill="#fff"/>`
+    case 'asterisk':
+      return `<circle cx="${cx}" cy="${cy}" r="9" fill="#BE185D"/><path d="M${cx} ${cy - 4.5}v9M${cx - 3.9} ${cy - 2.25}l7.8 4.5M${cx - 3.9} ${cy + 2.25}l7.8-4.5" stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round"/>`
     case 'arrow-left-right':
       return `<circle cx="${cx}" cy="${cy}" r="9" fill="#9333EA"/><path d="M${cx - 5} ${cy - 2}h9m-3-3l3 3-3 3M${cx + 5} ${cy + 3}h-9m3-3l-3 3 3 3" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
     case 'clock':

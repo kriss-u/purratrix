@@ -25,7 +25,7 @@ function gridStyle(v: View): React.CSSProperties {
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
  * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, controls }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; controls?: React.ReactNode }) {
+export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, controls, portalContainer }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; controls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null> }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
@@ -156,7 +156,8 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
         </Flex>
       </Box>
       <Drawer.Root open={!!selected} onOpenChange={(e) => !e.open && setSelected(null)} placement="end" size="md">
-        <Portal>
+        {/* In full screen only the full screen element shows, so the drawer opens inside it when given a container. */}
+        <Portal container={portalContainer}>
           <Drawer.Backdrop />
           <Drawer.Positioner>
             <Drawer.Content>

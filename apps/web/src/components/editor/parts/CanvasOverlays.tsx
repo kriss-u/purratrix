@@ -92,7 +92,7 @@ export function DropHintBubble({ hint, vx, vy, zoom, isMac }: { hint: DropHint; 
 }
 
 /** The preview that follows the cursor while a palette item is armed. */
-export function ArmedGhost({ armed, ghost, zoom, registry }: { armed: string; ghost: { x: number; y: number }; zoom: number; registry: Registry }) {
+export function ArmedGhost({ armed, ghost, zoom, registry, size }: { armed: string; ghost: { x: number; y: number }; zoom: number; registry: Registry; size: { w: number; h: number } | null }) {
   const isStage = armed === STAGE_KEY
   return (
     <Box
@@ -107,11 +107,11 @@ export function ArmedGhost({ armed, ghost, zoom, registry }: { armed: string; gh
     >
       {isStage ? (
         <Flex direction="column" align="center" gap="1">
-          <Box w="4px" h="48px" bg="black" />
+          <Box w="4px" h="64px" bg="black" />
           <Text fontSize="sm" fontWeight="semibold">New stage</Text>
         </Flex>
       ) : registry.nodes[armed] ? (
-        <Swatch spec={registry.nodes[armed]} label={registry.nodes[armed].name} size={{ w: defaultSize(armed)[0], h: defaultSize(armed)[1] }} />
+        <Swatch spec={registry.nodes[armed]} label={registry.nodes[armed].name} size={size ?? { w: defaultSize(armed)[0], h: defaultSize(armed)[1] }} />
       ) : null}
     </Box>
   )

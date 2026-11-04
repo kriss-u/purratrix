@@ -106,7 +106,7 @@ function Heading({ children }: { children: React.ReactNode }) {
 export function Legend({ registry, bare = false }: { registry: Registry; bare?: boolean }) {
   // Condition and deadline are marks on a step, not steps of their own, so they have their own column below.
   const MARKS = new Set(['condition', 'deadline'])
-  const ORDER = ['key_step', 'sub_step', 'optional', 'anytime', 'recommended', 'alternative', 'callout', 'milestone', 'group_box', 'subroadmap_group']
+  const ORDER = ['key_step', 'mandatory', 'optional', 'anytime', 'recommended', 'alternative', 'callout', 'milestone', 'group_box', 'subroadmap_group']
   const known = ORDER.map((k) => registry.nodes[k]).filter((n): n is NodeSpec => !!n)
   // Fallback: any other node type an editor adds to the registry still gets a row, instead of silently missing.
   const extra = Object.values(registry.nodes).filter((n) => !ORDER.includes(n.key) && !MARKS.has(n.key))

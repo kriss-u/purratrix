@@ -16,7 +16,7 @@ export function hasTitle(g: StepData, registry: Registry): boolean {
  * The group a step would join if dropped at `box`: the one its box overlaps most, as long as at least half of the step is over
  * it. The whole group counts, not just a point on it. When overlaps are equal the smaller (inner) group wins.
  */
-export function groupFor(nodes: FlowNode[], box: Box, exclude: Set<string>): FlowNode | undefined {
+export function groupFor(nodes: FlowNode[], box: Box, exclude: Set<string>, byCentre = false): FlowNode | undefined {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const area = Math.max(1, box.w * box.h)
   let best: { node: FlowNode; overlap: number; size: number } | undefined
@@ -24,7 +24,11 @@ export function groupFor(nodes: FlowNode[], box: Box, exclude: Set<string>): Flo
     if (!isContainer(n) || exclude.has(n.id)) continue
     const g = absBox(n, byId)
     const overlap = Math.max(0, Math.min(box.x + box.w, g.x + g.w) - Math.max(box.x, g.x)) * Math.max(0, Math.min(box.y + box.h, g.y + g.h) - Math.max(box.y, g.y))
-    if (overlap / area < 0.5) continue
+    // A group dragged into another can be bigger than it (the target then grows to fit), so its centre being inside the target is enough too.
+    const cx = box.x + box.w / 2
+    const cy = box.y + box.h / 2
+    const centred = byCentre && cx >= g.x && cx <= g.x + g.w && cy >= g.y && cy <= g.y + g.h
+    if (overlap / area < 0.5 && !centred) continue
     const size = g.w * g.h
     if (!best || overlap > best.overlap || (overlap === best.overlap && size < best.size)) best = { node: n, overlap, size }
   }
@@ -161,7 +165,7 @@ export function groupAfterDrop(nodes: FlowNode[], node: FlowNode, dropped: Set<s
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const box = absBox(node, byId)
   const parent = node.parentId ? byId.get(node.parentId) : undefined
-  const hit = groupFor(nodes, box, dropped)
+  const hit = groupFor(nodes, box, dropped, isContainer(node))
   if (hit && hit.id !== parent?.id) return hit.id
   if (parent) {
     const p = absBox(parent, byId)

@@ -5,7 +5,7 @@ export const CHECKED_ON = '2026-11-04'
 
 export type Link = { label: string; url: string }
 
-export type StepType = 'key_step' | 'sub_step' | 'optional' | 'anytime' | 'recommended' | 'alternative' | 'condition' | 'callout' | 'milestone'
+export type StepType = 'key_step' | 'mandatory' | 'optional' | 'anytime' | 'recommended' | 'alternative' | 'condition' | 'callout' | 'milestone'
 
 /** One step, written the way an editor fills in the Inspector. */
 export type Step = {
@@ -31,7 +31,7 @@ export const isBlockRef = (h: Hang): h is { block: string } => 'block' in h
 
 const SIZES: Record<StepType, { w: number; h: number }> = {
   key_step: { w: 200, h: 64 },
-  sub_step: { w: 190, h: 56 },
+  mandatory: { w: 190, h: 56 },
   optional: { w: 190, h: 56 },
   anytime: { w: 190, h: 48 },
   recommended: { w: 190, h: 64 },

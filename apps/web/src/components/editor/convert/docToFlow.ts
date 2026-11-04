@@ -10,7 +10,17 @@ import { sharedFlow } from './shared'
  */
 export function docToFlow(doc: RoadmapDocT, registry: Registry, blocks?: Map<string, BlockInput>): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const byId = new Map(doc.nodes.map((n) => [n.id, n]))
-  const ordered = [...doc.nodes.filter((n) => !n.parentId), ...doc.nodes.filter((n) => n.parentId)]
+// Parents before the nodes inside them, however deep.
+  const ordered: typeof doc.nodes = []
+  const seen = new Set<string>()
+  const put = (n: (typeof doc.nodes)[number]) => {
+    if (seen.has(n.id)) return
+    seen.add(n.id)
+    const p = n.parentId ? byId.get(n.parentId) : undefined
+    if (p) put(p)
+    ordered.push(n)
+  }
+  doc.nodes.forEach(put)
 
   const stageNodes: FlowNode[] = doc.stages.map((s) => ({
     id: `stage:${s.id}`,

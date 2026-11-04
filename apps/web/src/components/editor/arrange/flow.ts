@@ -15,7 +15,8 @@ export function arrangeFlow(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: st
   // Heights are fitted first, so the rows and columns are spaced for the boxes the steps will have, not the tall ones they grew into.
   const fitted = fitHeights(formatNodes(nodes, density, registry, edges, format), registry)
   const placed = arrangeLayout(fitted, edges, rootNodeId, density, registry)
-  if (placed.length === 0) return undefined
+  // Nothing placed on the route is no reason to stop: with the route's steps inside a group (or already in place), the formatting above still counts.
+  if (placed.length === 0 && fitted === nodes) return undefined
   const at = new Map(placed.map((p) => [p.id, p]))
   const routeEdges = edges.filter((x) => (x.data?.connectorKey ?? 'route') === 'route')
   const arranged = fitted.map((n) => {

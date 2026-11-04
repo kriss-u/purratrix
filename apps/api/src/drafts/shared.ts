@@ -46,5 +46,5 @@ export async function activeNodeTypes(): Promise<Set<string>> {
  */
 export async function checkDoc(doc: unknown, termDates: Record<string, string>): Promise<{ issues: CompileIssue[]; heldBack: string[] }> {
   const { graph, issues } = compileRoadmap(doc, await activeNodeTypes(), termDates, await blocksForDoc(doc))
-  return { issues, heldBack: graph.heldBack }
+  return { issues, heldBack: graph.needsReview }
 }

@@ -48,7 +48,7 @@ export function PublishCheckPanel({ issues, route, onPick, onLine }: { issues: C
       </Text>
       {route.hasSteps && <RouteEnds route={route} onPick={onPick} onLine={onLine} />}
       <Text fontSize="sm" color="fg.muted">
-        Steps not connected to the route are flagged "Not on the route".
+        Steps not connected to the route are flagged "Not on the route". They still publish, and the roadmap is marked as needing review. Groups do not need the route.
       </Text>
     </Stack>
   )

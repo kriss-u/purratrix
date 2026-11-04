@@ -2,8 +2,8 @@ import { fitNodeWidth, minNodeHeight, type Registry } from '@ecm/graph-core'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
 import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, edgeStyle, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
-import { isGroupType } from '../editorUtils'
-import { decoOf, fitGroups, groupNeeds, parentOffset, pushUpFrom } from '../layout'
+import { isGroupType, newId } from '../editorUtils'
+import { absBox, decoOf, fitGroups, groupNeeds, parentOffset, pushUpFrom } from '../layout'
 
 type Args = {
   registry: Registry
@@ -87,8 +87,79 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
           parentId: parent?.id,
           position: { x: child.position.x + was.x - now.x, y: child.position.y + was.y - now.y },
         }
-        return [...ns.filter((n) => n.id !== id), moved]
+        // The node goes to the end, with everything inside it after it, because a group must come before the steps it holds.
+        const inside = new Set([id])
+        for (let grew = true; grew; ) {
+          grew = false
+          for (const n of ns) if (n.parentId && inside.has(n.parentId) && !inside.has(n.id)) (inside.add(n.id), (grew = true))
+        }
+        return [...ns.filter((n) => !inside.has(n.id)), moved, ...ns.filter((n) => inside.has(n.id) && n.id !== id)]
       }),
+    [setNodes],
+  )
+
+  /** Takes a group away and leaves what was inside it where it is, in the group the removed one was in (if any). Connectors on the group itself go with it. */
+  const ungroup = useCallback(
+    (id: string) => {
+      setNodes((ns) => {
+        const g = ns.find((n) => n.id === id)
+        if (!g || g.data.kind !== 'step' || !CONTAINER_TYPES.includes((g.data as StepData).typeKey)) return ns
+        return ns
+          .filter((n) => n.id !== id)
+          .map((n) => (n.parentId === id ? { ...n, parentId: g.parentId, position: { x: n.position.x + g.position.x, y: n.position.y + g.position.y } } : n))
+      })
+      setEdges((es) => es.filter((e) => e.source !== id && e.target !== id))
+    },
+    [setNodes, setEdges],
+  )
+
+  /**
+   * Puts the given nodes in a new group that just holds them (stages and the steps of shared blocks are left out), and returns its id. Nodes already inside
+   * another of the given nodes keep their place there. The group goes in the group the nodes share, or on the canvas when they are in different ones.
+   */
+  const groupNodes = useCallback(
+    (ids: string[]): string => {
+      const gid = newId('n')
+      setNodes((ns) => {
+        const byId = new Map(ns.map((n) => [n.id, n]))
+        const chosen = new Set(ids.filter((i) => { const n = byId.get(i); return n && n.data.kind === 'step' && !(n.data as StepData).shared }))
+        // Only the outermost of the chosen: a node whose group is also chosen goes along with it.
+        const top = [...chosen].map((i) => byId.get(i)!).filter((n) => { for (let p = n.parentId; p; p = byId.get(p)?.parentId) if (chosen.has(p)) return false; return true })
+        if (top.length === 0) return ns
+        const boxes = top.map((n) => absBox(n, byId))
+        const pad = 24
+        const x0 = Math.min(...boxes.map((b) => b.x)) - pad
+        const y0 = Math.min(...boxes.map((b) => b.y)) - pad - 16
+        const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + pad
+        const y1 = Math.max(...boxes.map((b) => b.y + b.h)) + pad
+        const parents = new Set(top.map((n) => n.parentId ?? ''))
+        const parent = parents.size === 1 && top[0]!.parentId ? byId.get(top[0]!.parentId) : undefined
+        const off = parent ? { x: parent.position.x + parentOffset(parent, byId).x, y: parent.position.y + parentOffset(parent, byId).y } : { x: 0, y: 0 }
+        const w = Math.round(x1 - x0)
+        const h = Math.round(y1 - y0)
+        const group: FlowNode = {
+          id: gid,
+          type: 'step',
+          position: { x: Math.round(x0 - off.x), y: Math.round(y0 - off.y) },
+          parentId: parent?.id,
+          width: w,
+          height: h,
+          zIndex: 0,
+          selected: true,
+          data: { kind: 'step', typeKey: 'group_box', anytime: false, autoFit: true, w, h, content: { title: '', details: '', links: [], requirement: 'required', rule: null } },
+        }
+        const moved = new Set(top.map((n) => n.id))
+        // Everything inside the moved nodes travels with them, after the group, so a group always comes before what it holds.
+        const inside = new Set(moved)
+        for (let grew = true; grew; ) {
+          grew = false
+          for (const n of ns) if (n.parentId && inside.has(n.parentId) && !inside.has(n.id)) (inside.add(n.id), (grew = true))
+        }
+        const kids = ns.filter((n) => inside.has(n.id)).map((n) => (moved.has(n.id) ? { ...n, selected: false, parentId: gid, position: { x: Math.round(absBox(n, byId).x - x0), y: Math.round(absBox(n, byId).y - y0) } } : n))
+        return [...ns.filter((n) => !inside.has(n.id)).map((n) => (n.selected ? { ...n, selected: false } : n)), group, ...kids]
+      })
+      return gid
+    },
     [setNodes],
   )
 
@@ -201,5 +272,5 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
     [setNodes, snap],
   )
 
-  return { patchStep, patchContent, patchStage, setParent, setConnector, resizeNode, labelEditing, reclaimGroup, resizeStage }
+  return { patchStep, patchContent, patchStage, setParent, ungroup, groupNodes, setConnector, resizeNode, labelEditing, reclaimGroup, resizeStage }
 }

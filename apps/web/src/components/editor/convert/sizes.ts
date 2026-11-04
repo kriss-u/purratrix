@@ -1,6 +1,6 @@
 const DEFAULT_SIZES: Record<string, [number, number]> = {
   key_step: [170, 64],
-  sub_step: [166, 48],
+  mandatory: [166, 48],
   optional: [166, 48],
   anytime: [166, 44],
   recommended: [166, 80],

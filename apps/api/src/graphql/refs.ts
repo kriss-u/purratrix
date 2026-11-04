@@ -1,6 +1,6 @@
 import { builder } from '../builder.js'
-import { and } from 'drizzle-orm'
-import { block, program, roadmap } from '../db.js'
+import { and, eq } from 'drizzle-orm'
+import { block, db, program, roadmap, roadmapPublished } from '../db.js'
 
 export const ViewerRef = builder.objectRef<{ email: string; role: string }>('Viewer')
 ViewerRef.implement({
@@ -47,6 +47,15 @@ RoadmapSummaryRef.implement({
     degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
     term: t.field({ type: 'JSON', nullable: true, resolve: (r) => r.term }),
     isPublished: t.boolean({ resolve: (r) => r.publishedVersionId !== null }),
+    // Whether the published version has steps that are not on the route (it shows them anyway, but the editors should look at it).
+    needsReview: t.boolean({
+      resolve: async (r) => {
+        if (r.publishedVersionId === null) return false
+        const [row] = await db.select({ graph: roadmapPublished.graph }).from(roadmapPublished).where(eq(roadmapPublished.roadmapId, r.id)).limit(1)
+        const review = (row?.graph as { needsReview?: unknown } | undefined)?.needsReview
+        return Array.isArray(review) && review.length > 0
+      },
+    }),
   }),
 })
 

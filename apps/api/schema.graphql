@@ -167,6 +167,7 @@ type RoadmapSummary {
   degreeLevel: String
   id: ID!
   isPublished: Boolean!
+  needsReview: Boolean!
   program: String!
   programId: ID!
   slug: String!

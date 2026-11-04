@@ -50,7 +50,7 @@ You need a qualifying **ALEKS placement score** (or credit) to start MATH 1550, 
       },
       {
         id: 'cd3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Science and general education',
         details: `- **English:** ENGL 1001 and ENGL 2000 (3 credits each).
 - **General education:** Humanities (9 credits), Social Science I and II (6), Art (3).
@@ -61,7 +61,7 @@ You need a qualifying **ALEKS placement score** (or credit) to start MATH 1550, 
       },
       {
         id: 'cd4',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Technical electives (6 credits)',
         details: `Take **6 credits** of technical electives. At least **one 3-credit elective must come from Group A**; the other credits can come from Group A or Group B.
 

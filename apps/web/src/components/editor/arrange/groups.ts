@@ -12,7 +12,7 @@ export function distributeGroupItems(nodes: FlowNode[], density: Density, regist
   // A shared block has no outer group to draw, but its steps are spread as if it did: `BLOCK_ROOT` stands for the whole canvas as one implicit group.
   const wholeBlock = only === BLOCK_ROOT
   if (wholeBlock) only = undefined
-  const links = edges.map((e) => ({ source: e.source, target: e.target, route: (e.data?.connectorKey ?? 'route') === 'route' }))
+  const links: Link[] = edges.map((e) => ({ source: e.source, target: e.target, route: (e.data?.connectorKey ?? 'route') === 'route', sourceSide: e.sourceHandle ?? undefined, targetSide: e.targetHandle ?? undefined }))
   // Groups are arranged from the innermost outwards: a group is arranged and fitted to its steps before the group it is in arranges it as one of its own.
   let current = nodes
   const byId0 = new Map(nodes.map((n) => [n.id, n]))
@@ -81,7 +81,7 @@ function withPorts(items: FlowNode[], links: Link[], byId: Map<string, FlowNode>
   return items.map((k) => ({ id: k.id, x: k.position.x, y: k.position.y, w: (k.data as StepData).w, h: (k.data as StepData).h, reach: reach(k), port: ports.get(k.id) }))
 }
 
-type Link = { source: string; target: string; route: boolean }
+type Link = { source: string; target: string; route: boolean; sourceSide?: string; targetSide?: string }
 
 /**
  * A connector that joins a step inside one of the items (a group) joins that item as far as this level is concerned, so the items it joins are laid out along

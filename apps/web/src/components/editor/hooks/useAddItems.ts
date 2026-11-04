@@ -2,7 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import { blockFootprint, BLOCK_TYPE_KEY, fitNodeWidth, minNodeHeight, type BlockInput, type Registry } from '@ecm/graph-core'
 import type { Dispatch, DragEvent, SetStateAction } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, type FlowEdge, type FlowNode } from '../convert'
+import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, stageCorner, type FlowEdge, type FlowNode } from '../convert'
 import { BLOCK_KEY, DRAG_TYPE, STAGE_KEY } from '../editorConstants'
 import { newId, snapTo10 } from '../editorUtils'
 
@@ -11,13 +11,19 @@ type Args = {
   library: Map<string, BlockInput>
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
+  /** Shows which group or connector a node dropped here would attach to (null clears it). */
+  hintNew: (node: FlowNode | null) => void
+  /** Attaches a node that was just added to the group or connector it landed on. */
+  attachNew: (node: FlowNode) => void
+  /** A new stage snapped onto and turned across the connector it is over. */
+  orientNew: (node: FlowNode) => { node: FlowNode }
 }
 
 /**
  * Putting new things on the canvas: dropping a palette item, or arming it with a click and then clicking where it goes. While armed, a
  * preview follows the cursor and Escape (or a right-click) puts the item down.
  */
-export function useAddItems({ registry, library, setNodes, setEdges }: Args) {
+export function useAddItems({ registry, library, setNodes, setEdges, hintNew, attachNew, orientNew }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const canvasRef = useRef<HTMLDivElement>(null)
   // The palette item picked by clicking it. While set, a preview follows the cursor and the next canvas click places it.
@@ -85,22 +91,33 @@ export function useAddItems({ registry, library, setNodes, setEdges }: Args) {
       if (!node) return
       setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), node])
       setEdges((es) => es.map((e) => ({ ...e, selected: false })))
+      attachNew(node)
     },
-    [buildStep, setNodes, setEdges],
+    [buildStep, setNodes, setEdges, attachNew],
   )
 
-  const addStage = useCallback((at?: { x: number; y: number }) => {
+  const buildStage = useCallback((at?: { x: number; y: number }): FlowNode => {
     const center = at ?? centreOfView()
-    const node: FlowNode = {
+    // The bar's centre is at the cursor (the point matched against connectors), not its top corner.
+    const h = 64
+    return {
       id: `stage:${newId('st')}`,
       type: 'stage',
-      position: { x: snapTo10(center.x), y: snapTo10(center.y) },
-      data: { kind: 'stage', label: 'New stage', h: 64, orientation: 'vertical' },
+      position: stageCorner({ x: Math.round(center.x), y: Math.round(center.y - h / 2) }, 'vertical'),
+      data: { kind: 'stage', label: 'New stage', h, orientation: 'vertical' },
       zIndex: 2,
       selected: true,
     }
-    setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), node])
-  }, [centreOfView, setNodes])
+  }, [centreOfView])
+
+  const addStage = useCallback(
+    (at?: { x: number; y: number }) => {
+      const node = buildStage(at)
+      setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), node])
+      attachNew(node)
+    },
+    [buildStage, setNodes, attachNew],
+  )
 
   const addByKey = useCallback((key: string, at: { x: number; y: number }) => (key === STAGE_KEY ? addStage(at) : addStep(key, at)), [addStage, addStep])
 
@@ -171,12 +188,21 @@ export function useAddItems({ registry, library, setNodes, setEdges }: Args) {
     return () => window.removeEventListener('dragend', end)
   }, [dragKey])
 
-  /** The node as it would land if dropped now, drawn like any other node (stages have no preview of their own). */
+  /** The node as it would land if dropped now, drawn like any other node (a stage turns to cross the connector it is over). */
   const preview = useMemo(() => {
-    if (!dragKey || !dragAt || dragKey === STAGE_KEY) return null
-    const n = buildStep(dragKey, dragAt)
+    if (!dragKey || !dragAt) return null
+    const n = dragKey === STAGE_KEY ? orientNew(buildStage(dragAt)).node : buildStep(dragKey, dragAt)
     return n ? ({ ...n, id: '__drop_preview__', selected: false, selectable: false, draggable: false, focusable: false, className: 'drop-preview', zIndex: 6 } as FlowNode) : null
-  }, [dragKey, dragAt, buildStep])
+  }, [dragKey, dragAt, buildStep, buildStage, orientNew])
+
+  // While a palette item is dragged over the canvas, show what it would attach to (a group, or a connector for a stage), as when moving a node.
+  useEffect(() => {
+    if (!dragKey || !dragAt) {
+      hintNew(null)
+      return
+    }
+    hintNew(dragKey === STAGE_KEY ? buildStage(dragAt) : buildStep(dragKey, dragAt))
+  }, [dragKey, dragAt, buildStage, buildStep, hintNew])
 
   /** Toggles a palette item between armed and not. */
   const toggleArmed = useCallback((key: string) => setArmed((a) => (a === key ? null : key)), [])
@@ -209,5 +235,11 @@ export function useAddItems({ registry, library, setNodes, setEdges }: Args) {
     },
   }
 
-  return { canvasRef, armed, setArmed, ghost, toggleArmed, canvasHandlers, preview, startDrag: setDragKey }
+  /** The size a node of this palette item gets when it is put on the canvas, so the preview that follows the cursor matches it. */
+  const sizeOf = useCallback((key: string) => {
+    const n = key === STAGE_KEY ? null : buildStep(key)
+    return n ? { w: (n.data as { w: number }).w, h: (n.data as { h: number }).h } : null
+  }, [buildStep])
+
+  return { sizeOf, canvasRef, armed, setArmed, ghost, toggleArmed, canvasHandlers, preview, startDrag: setDragKey }
 }

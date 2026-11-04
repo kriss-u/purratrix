@@ -177,6 +177,7 @@ export function useCanvasLayout({ registry, library, nodes, edges, setNodes, set
     }
   }, [])
 
+  const lastSeen = useRef(nodes)
   // Groups hug their steps and glued stages follow their connectors, whatever changed them.
   useEffect(() => {
     const placed = placeStages(nodes, edges)
@@ -197,7 +198,23 @@ export function useCanvasLayout({ registry, library, nodes, edges, setNodes, set
     }
     // Connectors follow: each end moves to the side of its step that faces the other step.
     // ...and each connector's bend points are worked out (to go around steps in its way) and kept, so they are saved with the roadmap.
-    const routed = squareUpBends(next, autoRoute(next, autoSides(next, edges)))
+    // While something is dragged, only the connectors of what moved are routed again (the rest keep their routes until it is dropped, when everything is
+    // routed): routing every connector on every pointer move is what makes a big canvas lag.
+    const seen = lastSeen.current
+    lastSeen.current = nodes
+    const routeAll = (ns: FlowNode[], es: FlowEdge[]) => squareUpBends(ns, autoRoute(ns, autoSides(ns, es)))
+    let routed: FlowEdge[]
+    if (dragging && seen === nodes) routed = edges
+    else if (dragging) {
+      const moved = movedNodes(seen, next)
+      const touched = edges.filter((e) => moved.has(e.source) || moved.has(e.target))
+      if (touched.length === 0) routed = edges
+      else {
+        const fresh = new Map(routeAll(next, touched).map((e) => [e.id, e]))
+        routed = edges.map((e) => fresh.get(e.id) ?? e)
+        if (routed.every((e, i) => e === edges[i])) routed = edges
+      }
+    } else routed = routeAll(next, edges)
     // Stages set to look after themselves (by auto-arrange) are kept off steps, labels and bends of the connectors as they now are.
     if (!dragging) next = placeStages(clearStages(next, routed), routed)
     if (next !== nodes) setNodes(next)
@@ -205,4 +222,25 @@ export function useCanvasLayout({ registry, library, nodes, edges, setNodes, set
   }, [nodes, edges, registry, setNodes, setEdges, settleTick, dragging])
 
   return { settle, makeRoom, dragging, arrangeAll, distributeGroup, shrinkBlock, saveSharedPositions }
+}
+
+/** The ids of the nodes that moved or changed size since `before`, with everything inside a group that did. */
+function movedNodes(before: FlowNode[], after: FlowNode[]): Set<string> {
+  const was = new Map(before.map((n) => [n.id, n]))
+  const moved = new Set<string>()
+  for (const n of after) {
+    const b = was.get(n.id)
+    if (!b || b.position.x !== n.position.x || b.position.y !== n.position.y || b.width !== n.width || b.height !== n.height) moved.add(n.id)
+  }
+  if (moved.size === 0) return moved
+  const byId = new Map(after.map((n) => [n.id, n]))
+  for (const n of after) {
+    for (let p = n.parentId, hops = 0; p && hops < 50; p = byId.get(p)?.parentId, hops++) {
+      if (moved.has(p)) {
+        moved.add(n.id)
+        break
+      }
+    }
+  }
+  return moved
 }

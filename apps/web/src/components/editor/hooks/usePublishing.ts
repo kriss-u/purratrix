@@ -59,7 +59,9 @@ export function usePublishing({ props, isBlock, backend, save, revRef, queue, di
         setConfirm(null)
         setPublished(true)
         if (!isBlock) setTermState((t) => ({ ...t, locked: true }))
-        return setBanner({ tone: 'ok', text: isBlock ? 'Published. Every roadmap that uses this block now shows this version.' : 'Published. Everyone can now see this version.' })
+        const unplaced = data.heldBack.length
+        const review = unplaced ? ` ${unplaced} ${unplaced === 1 ? 'step is' : 'steps are'} not on the route and shown as they are; the roadmap is marked as needing review.` : ''
+        return setBanner({ tone: 'ok', text: (isBlock ? 'Published. Every roadmap that uses this block now shows this version.' : 'Published. Everyone can now see this version.') + review })
       }
       if (data.needsConfirm) return setConfirm(data.heldBack)
       setBanner({ tone: 'error', text: data.message })

@@ -4,11 +4,11 @@ import { Background, ConnectionMode, ReactFlow, ReactFlowProvider, SelectionMode
 import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Box, Flex } from '@chakra-ui/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { computeDropHint } from './dropHint'
 import { reconnectRadiusFor } from './editorConstants'
 import type { EditorProps } from './editorTypes'
-import type { FlowNode, StepData } from './convert'
+import { CONTAINER_TYPES, type FlowNode, type StepData } from './convert'
 import { RouteEdge } from './edges'
 import { useAddItems } from './hooks/useAddItems'
 import { useAutosave } from './hooks/useAutosave'
@@ -69,7 +69,6 @@ function EditorInner(props: EditorProps) {
   const nodeEdits = useNodeEdits({ registry, snap: d.snap, setNodes, setEdges })
   const connectorEdits = useConnectorEdits({ registry, nodes, edges, setNodes, setEdges })
   useClipboard({ nodes, edges, setNodes, setEdges })
-  const add = useAddItems({ registry, library, setNodes, setEdges })
   const format = useMemo(() => ({ shrinkNodes: d.tidy, spread: d.spread, shrinkGroups: d.shrinkGroups }), [d.tidy, d.spread, d.shrinkGroups])
   const layout = useCanvasLayout({ registry, library, nodes, edges, setNodes, setEdges, density: d.density, format, isBlock, base: d.base })
   const fitAll = useFitAll()
@@ -99,9 +98,32 @@ function EditorInner(props: EditorProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [keys.isMac, setNodes])
 
+  // Group the selected nodes (Ctrl/Cmd+G), or take the selected group away and keep what is in it (Ctrl/Cmd+Shift+G).
+  const { groupNodes, ungroup } = nodeEdits
+  const { settle: settleLayout } = layout
+  const groupSelected = useCallback(() => {
+    const ids = nodes.filter((n) => n.selected).map((n) => n.id)
+    if (ids.length) settleLayout(groupNodes(ids))
+  }, [nodes, groupNodes, settleLayout])
+  const ungroupNode = useCallback((id: string) => ungroup(id), [ungroup])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'g' || e.altKey) return
+      if (!(keys.isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return
+      if (isTypingTarget(e.target)) return
+      e.preventDefault()
+      if (e.shiftKey) {
+        for (const n of nodes) if (n.selected && n.data.kind === 'step' && CONTAINER_TYPES.includes(n.data.typeKey)) ungroup(n.id)
+      } else groupSelected()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [keys.isMac, nodes, ungroup, groupSelected])
+
   const publishing = usePublishing({ props, isBlock, backend, save: autosave.save, revRef: autosave.revRef, queue: autosave.queue, discarding: autosave.discarding, setTermState })
   const lines = useRouteLines({ doc, setNodes, setEdges, selectedCount: selection.selectedCount, selectedEdgeCount: selection.selectedEdgeCount, publish: publishing.publish })
   const drag = useDragFeedback({ snap: d.snap, onNodesChange: d.onNodesChange, setNodes, setEdges, settle: layout.settle, makeRoom: layout.makeRoom, patchStage: nodeEdits.patchStage, setParent: nodeEdits.setParent, onSharedMoved: layout.saveSharedPositions })
+  const add = useAddItems({ registry, library, setNodes, setEdges, hintNew: drag.hintNew, attachNew: drag.attachNew, orientNew: drag.orientNew })
   const display = useDisplayGraph({ nodes, edges, held: local.held, groupHint: drag.groupHint, glueHint: drag.glueHint })
 
   // True while a connection is being dragged out of a point, so every point on every step shows as a place to drop it.
@@ -229,7 +251,7 @@ function EditorInner(props: EditorProps) {
                   {drag.guides.lines.length > 0 && <GuideLines guides={drag.guides.lines} boxes={drag.guides.boxes} vx={vx} vy={vy} zoom={zoom} />}
                   {drag.glueHint?.connectorId.startsWith('lead:') && <GlueMarker point={drag.glueHint.point} vx={vx} vy={vy} zoom={zoom} />}
                   {dropHint && <DropHintBubble hint={dropHint} vx={vx} vy={vy} zoom={zoom} isMac={keys.isMac} />}
-                  {add.armed && add.ghost && <ArmedGhost armed={add.armed} ghost={add.ghost} zoom={zoom} registry={registry} />}
+                  {add.armed && add.ghost && <ArmedGhost armed={add.armed} ghost={add.ghost} zoom={zoom} registry={registry} size={add.sizeOf(add.armed)} />}
                   <CanvasToolbar
                     isBlock={isBlock}
                     tool={keys.tool}
@@ -275,6 +297,9 @@ function EditorInner(props: EditorProps) {
                     onConnector={nodeEdits.setConnector}
                     onDelete={connectorEdits.deleteSelected}
                     onDistribute={layout.distributeGroup}
+                    onUngroup={ungroupNode}
+                    selectedCount={selection.selectedCount}
+                    onGroup={groupSelected}
                     route={lines.route}
                     onLine={lines.setLine}
                     onEdgeSide={connectorEdits.setEdgeSide}

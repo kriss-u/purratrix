@@ -38,11 +38,12 @@ export type CompiledEdge = {
 }
 
 export type CompiledGraph = {
-  stages: { id: string; label: string; x: number; y: number; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: 'top' | 'right' | 'bottom' | 'left' }[]
+  stages: { id: string; label: string; x: number; y: number; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: 'top' | 'right' | 'bottom' | 'left'; /** The connector (or start or end line) it sits on, and how far along it. */ connectorId?: string; at?: number }[]
   nodes: CompiledNode[]
   edges: CompiledEdge[]
   route: string[]
-  heldBack: string[]
+  /** Steps that are not on the route and not marked as do any time. They still show on the map, but the roadmap needs an editor's review. */
+  needsReview: string[]
   /** Every step that cannot be reached from the route, including the ones marked as do any time. The editor asks about these. */
   offRoute: string[]
   width: number
@@ -134,9 +135,8 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
     }
   }
 
-  // A step inside a group is reachable only through its group, so when a group is left off the route its steps are too. They are left out of the map with it, but
-  // it is the group that is reported (flagged in the editor, listed in the problems and the publish check), not each step in it.
   const parentOf = new Map(nodes.map((n) => [n.id, n.parentId]))
+  const typeOf = new Map(nodes.map((n) => [n.id, n.typeKey]))
   const underOneOf = (id: string, set: Set<string>) => {
     for (let p = parentOf.get(id); p; p = parentOf.get(p)) if (set.has(p)) return true
     return false
@@ -144,19 +144,26 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
   // A step inside a group marked as do any time is do any time with it.
   const anytimeIds = new Set(doc.nodes.filter((n) => n.anytime).map((n) => n.id))
   const isAnytime = (id: string) => anytimeIds.has(id) || underOneOf(id, anytimeIds)
-  const unreached = nodes.filter((n) => !reachable.has(n.id)).map((n) => n.id)
-  const unreachedSet = new Set(unreached)
-  const offRoute = unreached.filter((id) => !underOneOf(id, unreachedSet))
-  // Every step that is not on the route and not marked as do any time is left out of the map; `heldBack` names the ones to report.
-  const heldAll = new Set(unreached.filter((id) => !isAnytime(id)))
-  const heldBack = [...heldAll].filter((id) => !underOneOf(id, heldAll))
-  heldBack.forEach((id) => issues.push({ kind: 'disconnected', nodeId: id, message: 'Node is not on the route' }))
+  // Groups only organise: they are never asked to be on the route, and the steps inside one are placed by it. Only the steps outside any group need a
+  // place on the route (or to be marked as do any time).
+  // (A placed shared block is a step like any other, so it does need its place; only the steps inside it are placed by it.)
+  const isGroup = (id: string) => typeOf.get(id) === 'group_box'
+  const inHolder = (id: string) => {
+    for (let p = parentOf.get(id); p; p = parentOf.get(p)) if (HOLDER_TYPES.includes(typeOf.get(p) ?? '')) return true
+    return false
+  }
+  const unreached = nodes.filter((n) => !reachable.has(n.id) && !isGroup(n.id) && !inHolder(n.id)).map((n) => n.id)
+  const offRoute = unreached
+  // A step that is not on the route and not marked as do any time still shows on the map, but the roadmap needs an editor's review: `needsReview` names them.
+  const needsReview = unreached.filter((id) => !isAnytime(id))
+  needsReview.forEach((id) => issues.push({ kind: 'disconnected', nodeId: id, message: 'Node is not on the route' }))
   // A roadmap with steps in it but no marked start or end is unhealthy: readers cannot tell where the route begins or finishes.
   if (nodes.some((n) => !HOLDER_TYPES.includes(n.typeKey))) {
     if (!nodes.some((n) => n.startLine)) issues.push({ kind: 'no_start', message: 'No start is marked. Mark the step where the route begins.' })
     if (!nodes.some((n) => n.endLine)) issues.push({ kind: 'no_end', message: 'No end is marked. Mark the step where the route finishes.' })
   }
-  const visible = nodes.filter((n) => !heldAll.has(n.id))
+  // Everything shows, on the route or not.
+  const visible = nodes
   const visibleIds = new Set(visible.map((n) => n.id))
   const edges = doc.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
 
@@ -183,6 +190,16 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
     return { ...s, x: Math.round(at.x), y: Math.round(at.y) }
   })
 
+  const { width, height, originX, originY } = canvasBounds(visible, edges, stages)
+
+  return {
+    graph: { stages, nodes: visible, edges, route, needsReview, offRoute, width, height, originX, originY },
+    issues,
+  }
+}
+
+/** The size of the drawing area for a laid-out graph, and the top left of it. It is 0, 0 unless something sticks out above or to the left, which then still shows. */
+export function canvasBounds(visible: CompiledNode[], edges: CompiledEdge[], stages: CompiledGraph['stages']): { width: number; height: number; originX: number; originY: number } {
   const viaX = edges.flatMap((e) => (e.via ?? []).map((p) => p.x))
   const viaY = edges.flatMap((e) => (e.via ?? []).map((p) => p.y))
   // Start and end lines stick out of their steps, so the canvas has to cover their far ends too.
@@ -198,8 +215,5 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
   const width = right - originX
   const height = bottom - originY
 
-  return {
-    graph: { stages, nodes: visible, edges, route, heldBack, offRoute, width, height, originX, originY },
-    issues,
-  }
+  return { width, height, originX, originY }
 }

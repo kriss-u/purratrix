@@ -18,6 +18,7 @@ type Props = {
   onStep: (id: string, patch: Partial<StepData>) => void
   onContent: (id: string, patch: Partial<StepData['content']>) => void
   onDistribute: (id: string) => void
+  onUngroup: (id: string) => void
   onDelete: () => void
 }
 
@@ -32,7 +33,7 @@ function OffRouteNotice({ d, onChange }: { d: StepData; onChange: (anytime: bool
         options={[['connect', 'It needs to be connected to the route'], ['anytime', 'It does not need the route (can be done any time)']]}
       />
       <Text fontSize="xs" color="fg.muted" mt="1.5">
-        {d.anytime ? 'This step is shown on the map without a route to it.' : 'Connect it to a step on the route, or choose that it does not need the route. Until then it is not published.'}
+        {d.anytime ? 'This step is shown on the map without a route to it.' : 'Connect it to a step on the route, or choose that it does not need the route. Until then it is published as it is, and the roadmap is marked as needing review.'}
       </Text>
     </Box>
   )
@@ -85,7 +86,7 @@ function StepContentFields({ node, d, registry, onContent }: { node: FlowNode; d
 }
 
 /** The panel for a step or group: type, title, fitting, content fields and size. */
-export function StepPanel({ node, nodes, registry, offRoute, onStep, onContent, onDistribute, onDelete }: Props) {
+export function StepPanel({ node, nodes, registry, offRoute, onStep, onContent, onDistribute, onUngroup, onDelete }: Props) {
   const d = node.data as StepData
   const isContainer = CONTAINER_TYPES.includes(d.typeKey)
   return (
@@ -114,6 +115,12 @@ export function StepPanel({ node, nodes, registry, offRoute, onStep, onContent, 
             Distribute content evenly
           </Button>
           <Text fontSize="xs" color="fg.muted" mt="1.5">Keeps the order of the steps inside and puts the same space between each.</Text>
+        </Box>
+      )}
+      {isContainer && (
+        <Box>
+          <Button size="sm" variant="outline" onClick={() => onUngroup(node.id)}>Ungroup</Button>
+          <Text fontSize="xs" color="fg.muted" mt="1.5">Removes the group and its border. The steps inside stay where they are.</Text>
         </Box>
       )}
       {!isContainer && <Text fontSize="xs" color="fg.muted" mt="-2">Resizing the shape by hand turns this off, and the title wraps.</Text>}

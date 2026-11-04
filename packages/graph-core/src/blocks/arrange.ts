@@ -7,7 +7,30 @@ export type ArrangeItem = { id: string; x: number; y: number; w: number; h: numb
 const portOf = (m: ArrangeItem) => m.port ?? { x: m.w / 2, y: m.h / 2 }
 
 /** A connector between two items. `route` is true for the main path's connector; the others (dotted notes, say) only join steps. */
-export type ArrangeLink = { source: string; target: string; route: boolean }
+export type ArrangeLink = {
+  source: string
+  target: string
+  route: boolean
+  /** The sides the connector is attached to, when they are known: a piece whose connectors leave from the left or right is laid out along a row, top or bottom along a column. */
+  sourceSide?: string
+  targetSide?: string
+}
+
+const horizontal = (side?: string) => side === 'left' || side === 'right'
+const vertical = (side?: string) => side === 'top' || side === 'bottom'
+
+/** The way a piece's connectors run, from the sides they are attached to: 'row', 'column', or nothing when they do not say. */
+function axisOf(members: ArrangeItem[], links: ArrangeLink[]): { axis?: 'row' | 'column'; reversed: boolean } {
+  const ids = new Set(members.map((m) => m.id))
+  const inside = links.filter((l) => ids.has(l.source) && ids.has(l.target))
+  const row = inside.filter((l) => horizontal(l.sourceSide) || horizontal(l.targetSide)).length
+  const col = inside.filter((l) => vertical(l.sourceSide) || vertical(l.targetSide)).length
+  if (!row && !col) return { reversed: false }
+  const axis = row >= col ? 'row' : 'column'
+  // A connector that leaves from the left (or top) of its source reaches a step before it, not after it.
+  const first = inside.find((l) => (axis === 'row' ? horizontal(l.sourceSide) : vertical(l.sourceSide)))
+  return { axis, reversed: !!first && (first.sourceSide === 'left' || first.sourceSide === 'top') }
+}
 
 type Pos = { x: number; y: number }
 
@@ -87,9 +110,11 @@ export function arrangeItems(items: ArrangeItem[], links: ArrangeLink[] = [], de
   // The route part.
   for (const members of split) {
     if (members.length < 2) continue
+    const { axis, reversed } = axisOf(members, links)
     const order = routeOrder(members, links, at)
+    if (axis && reversed) order.reverse()
     const centres = members.map((m) => at.get(m.id)!.y + portOf(m).y)
-    const row = Math.max(...centres) - Math.min(...centres) <= 40
+    const row = axis ? axis === 'row' : Math.max(...centres) - Math.min(...centres) <= 40
     const first = order[0]!
     if (row) {
       const cy = at.get(first.id)!.y + portOf(first).y

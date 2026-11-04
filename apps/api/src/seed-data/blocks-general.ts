@@ -33,7 +33,7 @@ In your Admissions Portal you open a secure link and upload your ID documents, e
       },
       {
         id: 'fe3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Activate your myLSU account',
         details: `Activation opens in **late October**. LSU tells you by email and in your Admissions Portal when it is ready. Housing portal access opens within about 48 business hours after you activate.`,
         links: [FRESHMAN_CHECKLIST],
@@ -56,7 +56,7 @@ If you plan to take MATH 1550 in your first semester, take the math placement te
       },
       {
         id: 'fe6',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Verify self-reported test scores',
         details: `Scores you self-reported (ACT, AP, CLEP, IB, SAT) must be verified. Your counselor, ACT or College Board can send them, or you can email them to admissions@lsu.edu.`,
         links: [FRESHMAN_CHECKLIST],
@@ -70,14 +70,14 @@ If you plan to take MATH 1550 in your first semester, take the math placement te
       },
       {
         id: 'fe8',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Pay your fee bill and register',
         details: `Fee bills are generated about **one month before the semester starts**. Pay and finish registration in Workday. If you need to spread the cost, see the payment plans.`,
         links: [PAY_PLANS],
       },
       {
         id: 'fe9',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Finish the Vector education modules',
         appliesTo: 'Students under 22.',
         details: `Complete both modules, **AlcoholEdu for College** and **Sexual Assault Prevention for Undergraduates**, and pass the post-test with **83% or higher** before the first day of classes. Questions: 225-578-5718 or healthpromotion@lsu.edu.`,
@@ -123,7 +123,7 @@ No deadline is given, but **allow a few days for review**. Your myLSU account is
       },
       {
         id: 'te5',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Activate your myLSU account',
         details: `Activation begins in **early November**. An activation email goes to the address on your Common App. Password help is available through LSU's GROK article.`,
         links: [{ label: 'Password help', url: 'https://grok.lsu.edu/article.aspx?articleid=14285' }],
@@ -137,7 +137,7 @@ No deadline is given, but **allow a few days for review**. Your myLSU account is
       },
       {
         id: 'te7',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Pay your fee bill and register',
         details: `Fee bills are generated about **one month before your semester starts**. Pay and finish registration in Workday.`,
         links: [PAY_PLANS],
@@ -164,7 +164,7 @@ No deadline is given, but **allow a few days for review**. Your myLSU account is
       },
       {
         id: 'im2',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Louisiana residents: use the portal',
         cond: 'If you live in Louisiana',
         details: `LSU gets your immunization records automatically. You only need to complete the **TB questionnaire** in the Patient Portal.`,
@@ -172,7 +172,7 @@ No deadline is given, but **allow a few days for review**. Your myLSU account is
       },
       {
         id: 'im3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Others: have a provider sign the form',
         cond: 'If you live outside Louisiana',
         details: `A physician or healthcare provider must complete the **Proof of Immunization Compliance form**. Upload it through the Patient Portal. **No other attachments are accepted.** Also complete the TB questionnaire.`,
@@ -207,14 +207,14 @@ Write one strong core essay first. You can adapt it later.`,
       },
       {
         id: 'ps2',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Pick a prompt (Common App)',
         details: `The Common App gives a list of essay prompts. Your essay must be **250 to 650 words**. Read all the prompts, then choose the one where you have the **most specific story to tell**, not the one that sounds most impressive. If none fits, the "topic of your choice" prompt is always allowed.`,
         links: [{ label: 'Common App essay prompts', url: 'https://www.commonapp.org/apply/essay-prompts' }],
       },
       {
         id: 'ps3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Brainstorm before you write',
         details: `Do not worry about grammar yet. Write down:
 
@@ -244,7 +244,7 @@ Show it with scenes and details. Avoid lists of awards (your activities list alr
       },
       {
         id: 'ps5',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Revise and get feedback',
         details: `- Put it away for a day, then read it **out loud**. Cut anything you would not say.
 - Ask one teacher or counselor who knows you, and one person who does not, what they remember after reading it. If they do not remember your main point, rewrite it.
@@ -254,7 +254,7 @@ Show it with scenes and details. Avoid lists of awards (your activities list alr
       },
       {
         id: 'ps6',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Proofread and submit',
         details: `Check spelling (especially names and course titles), tense and punctuation. Paste it into the application as plain text and preview it, because formatting can shift. Do not reuse another school's name by mistake if you adapted the essay.`,
         links: [],
@@ -276,21 +276,21 @@ Only ask for letters that someone actually requires. Do not ask "just in case".`
       },
       {
         id: 'rl2',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Ask in person, at least a month early',
         details: `Ask a teacher who knows you well and taught you in a subject related to your major, such as **math, science or computer science**. Ask in person, at least **4 to 6 weeks before your earliest deadline**, and ask whether they can write you a **strong** letter. Let them say no.`,
         links: [{ label: 'BigFuture: how to get a great letter', url: 'https://bigfuture.collegeboard.org/plan-for-college/apply-to-college/application-process/how-to-get-a-great-letter-of-recommendation' }],
       },
       {
         id: 'rl3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Give them a summary of you',
         details: `Hand over a one-page summary: the classes you took with them, a project or moment you are proud of, your activities, why you want computer science and engineering, and every deadline. Make their job easy.`,
         links: [],
       },
       {
         id: 'rl4',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Invite them in the Common App',
         details: `Only after they agree:
 
@@ -303,7 +303,7 @@ The Common App then sends them a request. Your counselor's letter is usually req
       },
       {
         id: 'rl5',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Follow up and say thanks',
         details: `A week or two before the deadline, send a polite reminder if your recommender has not submitted. After they finish, send a thank-you note and tell them where you enrolled.`,
         links: [],
@@ -332,14 +332,14 @@ Check your weighted GPA first, then plan your test dates around your application
       },
       {
         id: 'ts3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Study with free practice',
         details: `Take a full practice test under timed conditions, find your weak areas, then practice those. Khan Academy offers free SAT practice. For the ACT, use the official practice materials on the ACT site. Math carries extra weight for a computer science application, so make sure your algebra and functions are strong.`,
         links: [{ label: 'Khan Academy: SAT prep', url: 'https://www.khanacademy.org/test-prep/sat' }, { label: 'ACT', url: 'https://www.act.org/' }],
       },
       {
         id: 'ts4',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Register and test',
         details: `Register on the ACT or College Board site, pick a date at least a few weeks before your deadline so you can retake if needed, and request accommodations early if you need them.`,
         links: [{ label: 'ACT', url: 'https://www.act.org/' }, { label: 'SAT (College Board)', url: 'https://satsuite.collegeboard.org/' }],
@@ -389,7 +389,7 @@ You start calculus right away, so being ready for **MATH 1550 in your first seme
       },
       {
         id: 'mp3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Or skip it with credit',
         cond: 'If you have AP, IB or CLEP credit',
         details: `AP, IB and CLEP credit for MATH 1530 and 1550 **does not need an ALEKS score**. For example, AP Calculus AB with a 4 or higher, IB Math with a 5, or a CLEP Calculus score of 56 or higher each earn credit for MATH 1550. LSU also offers its own Calculus I exam. Check the credit table before you decide.`,
@@ -417,14 +417,14 @@ You start calculus right away, so being ready for **MATH 1550 in your first seme
       },
       {
         id: 'cr2',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Read how credits transfer',
         details: `**How Credits Transfer** explains LSU's rules for what counts, what does not, and how grades are handled. Courses not in the tables are evaluated after you apply.`,
         links: [{ label: 'How credits transfer', url: 'https://www.lsu.edu/admissions/apply/how-credits-transfer.php' }, { label: 'Options to transfer', url: 'https://www.lsu.edu/admissions/apply/options-to-transfer.php' }],
       },
       {
         id: 'cr3',
-        type: 'sub_step',
+        type: 'mandatory',
         title: 'Count exam credit too',
         details: `AP, IB, CLEP and LSU credit exams can fill requirements such as calculus. Check the early credit page before you retake a course you may already have credit for.`,
         links: [{ label: 'Early credit', url: 'https://www.lsu.edu/admissions/academics/early-credit.php' }],

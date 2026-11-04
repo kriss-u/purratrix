@@ -78,16 +78,14 @@ export async function discardDraft(roadmapId: string) {
 }
 
 /**
- * Publishes the draft if the publish check passes. Held back nodes need an explicit confirmation.
+ * Publishes the draft if the publish check passes. Steps that are not on the route are published too (the roadmap is then marked as needing review), so
+ * nothing needs confirming; `heldBack` carries their ids so the editor can say so.
  */
-export async function publishDraft(roadmapId: string, confirmHeldBack: boolean) {
+export async function publishDraft(roadmapId: string, _confirmHeldBack = false) {
   const draft = await getOrCreateDraft(roadmapId)
   const { graph, issues } = compileRoadmap(draft.doc, await activeNodeTypes(), await roadmapTermDates(roadmapId), await blocksForDoc(draft.doc))
   const blocking = issues.filter((i) => BLOCKING_KINDS.has(i.kind))
-  if (blocking.length) return { ok: false, needsConfirm: false, issues, heldBack: graph.heldBack }
-  if (graph.heldBack.length && !confirmHeldBack) {
-    return { ok: false, needsConfirm: true, issues, heldBack: graph.heldBack }
-  }
+  if (blocking.length) return { ok: false, needsConfirm: false, issues, heldBack: graph.needsReview }
   await db.transaction(async (tx) => {
     await tx
       .update(roadmapVersion)
@@ -106,5 +104,5 @@ export async function publishDraft(roadmapId: string, confirmHeldBack: boolean) 
   // The draft that was just published is now the published version, so editing carries on in a new draft. Its revision is handed back so an editor that is
   // still open saves into it, instead of its next save being refused because the draft it knew of is gone.
   const next = await getOrCreateDraft(roadmapId)
-  return { ok: true, needsConfirm: false, issues, heldBack: graph.heldBack, draft: { rev: next.rev, versionId: next.id } }
+  return { ok: true, needsConfirm: false, issues, heldBack: graph.needsReview, draft: { rev: next.rev, versionId: next.id } }
 }
