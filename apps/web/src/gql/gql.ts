@@ -28,17 +28,17 @@ type Documents = {
     "\n  mutation ArchiveBlock($blockId: ID!) {\n    archiveBlock(blockId: $blockId)\n  }\n": typeof types.ArchiveBlockDocument,
     "\n  mutation RestoreBlock($blockId: ID!) {\n    restoreBlock(blockId: $blockId)\n  }\n": typeof types.RestoreBlockDocument,
     "\n  mutation CloneRoadmap($roadmapId: ID!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    cloneRoadmap(roadmapId: $roadmapId, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": typeof types.CloneRoadmapDocument,
-    "\n  mutation SaveDegreeLevel($key: String!, $name: String!) {\n    saveDegreeLevel(key: $key, name: $name) {\n      key\n    }\n  }\n": typeof types.SaveDegreeLevelDocument,
-    "\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n": typeof types.ArchiveDegreeLevelDocument,
-    "\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n": typeof types.SaveDeadlineTypeDocument,
-    "\n  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {\n    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {\n      key\n    }\n  }\n": typeof types.CopyDeadlineRulesDocument,
-    "\n  mutation ArchiveDeadlineType($key: String!) {\n    archiveDeadlineType(key: $key) {\n      key\n    }\n  }\n": typeof types.ArchiveDeadlineTypeDocument,
     "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": typeof types.SignInDocument,
     "\n  mutation CreateRoadmap($title: String!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": typeof types.CreateRoadmapDocument,
     "\n  mutation SaveProgram($id: ID, $name: String!) {\n    saveProgram(id: $id, name: $name) {\n      id\n    }\n  }\n": typeof types.SaveProgramDocument,
     "\n  mutation CloneProgram($id: ID!, $name: String!) {\n    cloneProgram(id: $id, name: $name) {\n      id\n    }\n  }\n": typeof types.CloneProgramDocument,
     "\n  mutation ArchiveProgram($id: ID!) {\n    archiveProgram(id: $id)\n  }\n": typeof types.ArchiveProgramDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": typeof types.SignOutDocument,
+    "\n  mutation SaveDegreeLevel($key: String!, $name: String!) {\n    saveDegreeLevel(key: $key, name: $name) {\n      key\n    }\n  }\n": typeof types.SaveDegreeLevelDocument,
+    "\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n": typeof types.ArchiveDegreeLevelDocument,
+    "\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n": typeof types.SaveDeadlineTypeDocument,
+    "\n  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {\n    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {\n      key\n    }\n  }\n": typeof types.CopyDeadlineRulesDocument,
+    "\n  mutation ArchiveDeadlineType($key: String!) {\n    archiveDeadlineType(key: $key) {\n      key\n    }\n  }\n": typeof types.ArchiveDeadlineTypeDocument,
     "\n  mutation SetRoadmapTerm($roadmapId: ID!, $season: String!, $year: Int!, $degreeLevel: String!) {\n    setRoadmapTerm(roadmapId: $roadmapId, season: $season, year: $year, degreeLevel: $degreeLevel) {\n      degreeLevel\n      term\n      termDates\n      locked\n    }\n  }\n": typeof types.SetRoadmapTermDocument,
     "\n  mutation SetTermDate($roadmapId: ID!, $type: String!, $date: String) {\n    setTermDate(roadmapId: $roadmapId, type: $type, date: $date) {\n      degreeLevel\n      term\n      termDates\n      locked\n    }\n  }\n": typeof types.SetTermDateDocument,
     "\n  mutation SetDeadlinesLocked($roadmapId: ID!, $locked: Boolean!) {\n    setDeadlinesLocked(roadmapId: $roadmapId, locked: $locked) {\n      degreeLevel\n      term\n      termDates\n      locked\n    }\n  }\n": typeof types.SetDeadlinesLockedDocument,
@@ -64,17 +64,17 @@ const documents: Documents = {
     "\n  mutation ArchiveBlock($blockId: ID!) {\n    archiveBlock(blockId: $blockId)\n  }\n": types.ArchiveBlockDocument,
     "\n  mutation RestoreBlock($blockId: ID!) {\n    restoreBlock(blockId: $blockId)\n  }\n": types.RestoreBlockDocument,
     "\n  mutation CloneRoadmap($roadmapId: ID!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    cloneRoadmap(roadmapId: $roadmapId, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": types.CloneRoadmapDocument,
-    "\n  mutation SaveDegreeLevel($key: String!, $name: String!) {\n    saveDegreeLevel(key: $key, name: $name) {\n      key\n    }\n  }\n": types.SaveDegreeLevelDocument,
-    "\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n": types.ArchiveDegreeLevelDocument,
-    "\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n": types.SaveDeadlineTypeDocument,
-    "\n  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {\n    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {\n      key\n    }\n  }\n": types.CopyDeadlineRulesDocument,
-    "\n  mutation ArchiveDeadlineType($key: String!) {\n    archiveDeadlineType(key: $key) {\n      key\n    }\n  }\n": types.ArchiveDeadlineTypeDocument,
     "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": types.SignInDocument,
     "\n  mutation CreateRoadmap($title: String!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": types.CreateRoadmapDocument,
     "\n  mutation SaveProgram($id: ID, $name: String!) {\n    saveProgram(id: $id, name: $name) {\n      id\n    }\n  }\n": types.SaveProgramDocument,
     "\n  mutation CloneProgram($id: ID!, $name: String!) {\n    cloneProgram(id: $id, name: $name) {\n      id\n    }\n  }\n": types.CloneProgramDocument,
     "\n  mutation ArchiveProgram($id: ID!) {\n    archiveProgram(id: $id)\n  }\n": types.ArchiveProgramDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": types.SignOutDocument,
+    "\n  mutation SaveDegreeLevel($key: String!, $name: String!) {\n    saveDegreeLevel(key: $key, name: $name) {\n      key\n    }\n  }\n": types.SaveDegreeLevelDocument,
+    "\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n": types.ArchiveDegreeLevelDocument,
+    "\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n": types.SaveDeadlineTypeDocument,
+    "\n  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {\n    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {\n      key\n    }\n  }\n": types.CopyDeadlineRulesDocument,
+    "\n  mutation ArchiveDeadlineType($key: String!) {\n    archiveDeadlineType(key: $key) {\n      key\n    }\n  }\n": types.ArchiveDeadlineTypeDocument,
     "\n  mutation SetRoadmapTerm($roadmapId: ID!, $season: String!, $year: Int!, $degreeLevel: String!) {\n    setRoadmapTerm(roadmapId: $roadmapId, season: $season, year: $year, degreeLevel: $degreeLevel) {\n      degreeLevel\n      term\n      termDates\n      locked\n    }\n  }\n": types.SetRoadmapTermDocument,
     "\n  mutation SetTermDate($roadmapId: ID!, $type: String!, $date: String) {\n    setTermDate(roadmapId: $roadmapId, type: $type, date: $date) {\n      degreeLevel\n      term\n      termDates\n      locked\n    }\n  }\n": types.SetTermDateDocument,
     "\n  mutation SetDeadlinesLocked($roadmapId: ID!, $locked: Boolean!) {\n    setDeadlinesLocked(roadmapId: $roadmapId, locked: $locked) {\n      degreeLevel\n      term\n      termDates\n      locked\n    }\n  }\n": types.SetDeadlinesLockedDocument,
@@ -159,26 +159,6 @@ export function graphql(source: "\n  mutation CloneRoadmap($roadmapId: ID!, $pro
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SaveDegreeLevel($key: String!, $name: String!) {\n    saveDegreeLevel(key: $key, name: $name) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation SaveDegreeLevel($key: String!, $name: String!) {\n    saveDegreeLevel(key: $key, name: $name) {\n      key\n    }\n  }\n"];
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n"];
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n"];
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {\n    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {\n    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {\n      key\n    }\n  }\n"];
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation ArchiveDeadlineType($key: String!) {\n    archiveDeadlineType(key: $key) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation ArchiveDeadlineType($key: String!) {\n    archiveDeadlineType(key: $key) {\n      key\n    }\n  }\n"];
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n"): (typeof documents)["\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -200,6 +180,26 @@ export function graphql(source: "\n  mutation ArchiveProgram($id: ID!) {\n    ar
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation SignOut {\n    signOut\n  }\n"): (typeof documents)["\n  mutation SignOut {\n    signOut\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SaveDegreeLevel($key: String!, $name: String!) {\n    saveDegreeLevel(key: $key, name: $name) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation SaveDegreeLevel($key: String!, $name: String!) {\n    saveDegreeLevel(key: $key, name: $name) {\n      key\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {\n    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {\n    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {\n      key\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ArchiveDeadlineType($key: String!) {\n    archiveDeadlineType(key: $key) {\n      key\n    }\n  }\n"): (typeof documents)["\n  mutation ArchiveDeadlineType($key: String!) {\n    archiveDeadlineType(key: $key) {\n      key\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

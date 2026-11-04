@@ -1,0 +1,76 @@
+import { type RoadmapDocT } from '@ecm/graph-core'
+import { type StepData, type StageData, type FlowNode, type FlowEdge, type LayoutSettings } from './types'
+import { stageAnchor } from './stage'
+
+/**
+ * Turns the editor state back into a roadmap document. Bend points live on the edge.
+ */
+export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDocT, settings?: LayoutSettings): RoadmapDocT {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+
+  /**
+   * Computes a node's absolute canvas position, adding its container's position when it has one.
+   */
+  const absolute = (n: FlowNode) => {
+    const parent = n.parentId ? byId.get(n.parentId) : undefined
+    return {
+      x: Math.round(n.position.x + (parent?.position.x ?? 0)),
+      y: Math.round(n.position.y + (parent?.position.y ?? 0)),
+    }
+  }
+
+  const edgeIds = new Set(edges.map((e) => e.id))
+  // A stage glued to a start or end line stays glued only while that line exists.
+  const glueOk = (id: string) => {
+    if (!id.startsWith('lead:')) return edgeIds.has(id)
+    const [, which, nodeId] = id.split(':')
+    const n = nodes.find((x) => x.id === nodeId)
+    return !!n && n.data.kind === 'step' && !!(n.data as StepData)[which === 'start' ? 'startLine' : 'endLine']
+  }
+  const stages = nodes
+    .filter((n) => n.data.kind === 'stage')
+    .map((n) => {
+      const d = n.data as StageData
+      const a = stageAnchor(n.position, d.orientation)
+      return { id: n.id.replace('stage:', ''), label: d.label, x: Math.round(a.x), y: Math.round(a.y), h: d.h, orientation: d.orientation ?? ('vertical' as const), labelSide: d.labelSide, ...(d.connectorId && glueOk(d.connectorId) ? { connectorId: d.connectorId, at: d.at } : {}) }
+    })
+    .sort((a, b) => a.x - b.x)
+
+  const docNodes = nodes
+    .filter((n) => n.data.kind === 'step' && !(n.data as StepData).shared)
+    .map((n) => {
+      const d = n.data as StepData
+      const pos = absolute(n)
+      if (d.raw) return { ...(d.raw as RoadmapDocT['nodes'][number]), x: pos.x, y: pos.y, w: d.w, h: d.h, parentId: n.parentId, startLine: d.startLine, endLine: d.endLine, autoFit: d.autoFit, titlePos: d.titlePos }
+      return {
+        source: 'inline' as const,
+        id: n.id,
+        typeKey: d.typeKey,
+        x: pos.x,
+        y: pos.y,
+        w: d.w,
+        h: d.h,
+        parentId: n.parentId,
+        anytime: d.anytime,
+        content: d.content,
+        startLine: d.startLine,
+        endLine: d.endLine,
+        autoFit: d.autoFit,
+        titlePos: d.titlePos,
+      }
+    })
+
+  const docEdges = edges.filter((e) => !(e.id.includes('/') && byId.get(e.source)?.parentId && (byId.get(e.source)?.data as StepData).shared)).map((e) => ({
+    id: e.id,
+    source: e.source,
+    target: e.target,
+    sourceHandle: e.sourceHandle ?? undefined,
+    targetHandle: e.targetHandle ?? undefined,
+    connectorKey: e.data?.connectorKey ?? 'route',
+    via: e.data?.via?.length ? e.data.via : undefined,
+    viaAuto: e.data?.via?.length && e.data.viaAuto ? true : undefined,
+  }))
+
+  const rootNodeId = docNodes.some((n) => n.id === base.rootNodeId) ? base.rootNodeId : (docNodes[0]?.id ?? base.rootNodeId)
+  return { schemaVersion: 1, ...(settings?.density ? { density: settings.density } : {}), ...(settings?.tidy !== undefined ? { tidy: settings.tidy } : {}), ...(settings?.snap !== undefined ? { snap: settings.snap } : {}), rootNodeId, stages, nodes: docNodes, edges: docEdges }
+}

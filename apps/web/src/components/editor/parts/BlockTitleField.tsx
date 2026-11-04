@@ -1,0 +1,55 @@
+import { Badge, Box, Input, Text } from '@chakra-ui/react'
+import { useRef, useState } from 'react'
+import type { Banner } from '../editorTypes'
+
+type Props = {
+  initialTitle: string
+  published: boolean
+  rename?: (title: string) => Promise<unknown>
+  onBanner: (banner: Banner) => void
+}
+
+/** The sidebar header when a shared block is being edited: its title (renamed in place) and a note on how to mark the route. */
+export function BlockTitleField({ initialTitle, published, rename, onBanner }: Props) {
+  const [title, setTitle] = useState(initialTitle)
+  const savedTitle = useRef(initialTitle)
+
+  const commit = async () => {
+    const next = title.trim().replace(/\s+/g, ' ')
+    if (!next) return setTitle(savedTitle.current)
+    if (next === savedTitle.current) return
+    try {
+      await rename?.(next)
+      savedTitle.current = next
+      setTitle(next)
+      onBanner({ tone: 'ok', text: 'Renamed. Every roadmap that places this block shows the new title.' })
+    } catch (error) {
+      setTitle(savedTitle.current)
+      onBanner({ tone: 'error', text: error instanceof Error ? error.message : 'Could not rename the block.' })
+    }
+  }
+
+  return (
+    <Box px="5" pt="5" pb="4" borderBottomWidth="1px" borderColor="border.muted">
+      <Input
+        size="sm"
+        fontSize="lg"
+        fontWeight="semibold"
+        value={title}
+        aria-label="Block title"
+        maxLength={100}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            setTitle(savedTitle.current)
+            e.currentTarget.blur()
+          }
+        }}
+        onBlur={() => void commit()}
+      />
+      <Badge mt="2" variant="outline" colorPalette="teal">{published ? 'Editing draft of a shared block' : 'Shared block, draft'}</Badge>
+      <Text fontSize="xs" color="fg.muted" mt="2">Mark where the route begins and finishes with a start and an end line, as in a roadmap. A roadmap that places this block joins its route to the start step and carries on from the end step.</Text>
+    </Box>
+  )
+}

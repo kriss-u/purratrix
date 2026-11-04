@@ -1,0 +1,204 @@
+import { fitNodeWidth, minNodeHeight, type Registry } from '@ecm/graph-core'
+import type { Dispatch, SetStateAction } from 'react'
+import { useCallback } from 'react'
+import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, edgeStyle, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
+import { isGroupType } from '../editorUtils'
+import { decoOf, fitGroups, groupNeeds, pushUpFrom } from '../layout'
+
+type Args = {
+  registry: Registry
+  snap: boolean
+  setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  setEdges: Dispatch<SetStateAction<FlowEdge[]>>
+}
+
+/** The edits made to existing steps, stages and groups: patching their data, moving them between groups, and resizing them. */
+export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
+  /** With "fit width" on, a step is as wide as its title needs (never narrower than its type's default width), so the title does not wrap. */
+  const fitWidth = useCallback(
+    (d: StepData): StepData => {
+      if (!d.autoFit || CONTAINER_TYPES.includes(d.typeKey)) return d
+      return { ...d, w: fitNodeWidth(d.content.title, registry.nodes[d.typeKey], MIN_FIT_W, decoOf(d)) }
+    },
+    [registry],
+  )
+
+  /** Applies a partial update to a step's data and keeps the React Flow size and layer in step with it. */
+  const patchStep = useCallback(
+    (id: string, patch: Partial<StepData>) =>
+      setNodes((ns) =>
+        ns.map((n) => {
+          if (n.id !== id || n.data.kind !== 'step') return n
+          const merged = fitWidth({ ...n.data, ...patch })
+          // Never leave a shape smaller than its text needs.
+          const data = { ...merged, h: Math.max(merged.h, minNodeHeight(merged.content.title, merged.w, registry.nodes[merged.typeKey], decoOf(merged))) }
+          return { ...n, data, width: data.w, height: data.h, zIndex: CONTAINER_TYPES.includes(data.typeKey) ? 0 : 1 }
+        }),
+      ),
+    [setNodes, registry, fitWidth],
+  )
+
+  const patchContent = useCallback(
+    (id: string, patch: Partial<StepData['content']>) =>
+      setNodes((ns) =>
+        ns.map((n) => {
+          if (n.id !== id || n.data.kind !== 'step') return n
+          const content = { ...n.data.content, ...patch }
+          const fitted = fitWidth({ ...n.data, content })
+          // The shape follows its text: a longer title wraps onto more lines and grows it, a shorter one shrinks it back (down to the type's usual
+          // height). Shapes resized by hand and containers keep their height, and never go below what the text needs.
+          const needed = minNodeHeight(content.title, fitted.w, registry.nodes[fitted.typeKey], decoOf(fitted))
+          const follows = fitted.autoFit !== false && !CONTAINER_TYPES.includes(fitted.typeKey)
+          const h = follows ? Math.max(needed, Math.min(fitted.h, defaultSize(fitted.typeKey)[1])) : Math.max(fitted.h, needed)
+          return { ...n, width: fitted.w, height: h, data: { ...fitted, h } }
+        }),
+      ),
+    [setNodes, registry, fitWidth],
+  )
+
+  const patchStage = useCallback(
+    (id: string, patch: Partial<StageData>) =>
+      setNodes((ns) =>
+        ns.map((n) => {
+          if (n.id !== id || n.data.kind !== 'stage') return n
+          const before = n.data.orientation ?? 'vertical'
+          // Turning the bar by hand takes over from the automatic turning.
+          const data = { ...n.data, ...patch, ...(patch.orientation !== undefined || patch.labelSide !== undefined || patch.at !== undefined ? { autoOrient: false } : {}) }
+          // Turning the bar the other way keeps its start point where it was.
+          const position = (data.orientation ?? 'vertical') === before ? n.position : stageCorner(stageAnchor(n.position, before), data.orientation)
+          return { ...n, position, data }
+        }),
+      ),
+    [setNodes],
+  )
+
+  const setParent = useCallback(
+    (id: string, parentId: string | null) =>
+      setNodes((ns) => {
+        const child = ns.find((n) => n.id === id)
+        if (!child) return ns
+        const oldParent = child.parentId ? ns.find((n) => n.id === child.parentId) : undefined
+        const parent = parentId ? ns.find((n) => n.id === parentId) : undefined
+        const absX = child.position.x + (oldParent?.position.x ?? 0)
+        const absY = child.position.y + (oldParent?.position.y ?? 0)
+        const moved: FlowNode = {
+          ...child,
+          parentId: parent?.id,
+          position: { x: absX - (parent?.position.x ?? 0), y: absY - (parent?.position.y ?? 0) },
+        }
+        return [...ns.filter((n) => n.id !== id), moved]
+      }),
+    [setNodes],
+  )
+
+  const setConnector = useCallback(
+    (id: string, key: string) =>
+      setEdges((es) => es.map((e) => (e.id === id ? { ...e, data: { ...e.data, connectorKey: key }, style: edgeStyle(registry.connectors[key]) } : e))),
+    [setEdges, registry],
+  )
+
+  /** Resizes a step to a box given in canvas coordinates. The steps inside a group are moved the other way, so they stay where they are. */
+  const resizeNode = useCallback(
+    (id: string, r: { x: number; y: number; w: number; h: number; fit?: boolean }) =>
+      setNodes((ns) => {
+        const self = ns.find((n) => n.id === id)
+        if (!self || self.data.kind !== 'step') return ns
+        const parent = self.parentId ? ns.find((n) => n.id === self.parentId) : undefined
+        const rel = { x: Math.round(r.x - (parent?.position.x ?? 0)), y: Math.round(r.y - (parent?.position.y ?? 0)) }
+        const dx = rel.x - self.position.x
+        const dy = rel.y - self.position.y
+        const w = Math.round(r.w)
+        const h = Math.round(r.h)
+        return ns.map((n) => {
+          if (n.id === id) {
+            // A group's title stays where it was on the canvas, like the steps inside it, so it moves the other way from the edge that moved.
+            const tp = (n.data as StepData).titlePos ?? { x: 14, y: 10 }
+            const titlePos = isGroupType((n.data as StepData).typeKey) && (dx || dy) ? { x: tp.x - dx, y: tp.y - dy } : (n.data as StepData).titlePos
+            return { ...n, position: rel, width: w, height: h, data: { ...n.data, w, h, autoFit: r.fit ?? false, titlePos } }
+          }
+          if (n.parentId === id && (dx || dy)) return { ...n, position: { x: n.position.x - dx, y: n.position.y - dy } }
+          return n
+        })
+      }),
+    [setNodes],
+  )
+
+  /** Keeps room for a group's title at its top while the title is being typed. The group grows upward and what is above it gives way. */
+  const labelEditing = useCallback(
+    (id: string, on: boolean) => {
+      setNodes((ns) => {
+        const flagged = ns.map((n) => (n.id === id && n.data.kind === 'step' ? { ...n, data: { ...n.data, editingLabel: on || undefined } } : n))
+        if (!on) return flagged
+        // The group grows upward to make room for the title, and whatever was above it is pushed further up.
+        const fitted = fitGroups(flagged, registry)
+        const before = ns.find((n) => n.id === id)
+        const after = fitted.find((n) => n.id === id)
+        return before && after && after.position.y < before.position.y ? pushUpFrom(fitted, id) : fitted
+      })
+    },
+    [setNodes, registry],
+  )
+
+  /** Double clicking a group's border: that side moves in to just what the steps inside (and the title) need. The steps stay where they are on the canvas. */
+  const reclaimGroup = useCallback(
+    (id: string, dir: 'n' | 's' | 'e' | 'w') =>
+      setNodes((ns) => {
+        const group = ns.find((n) => n.id === id)
+        if (!group || group.data.kind !== 'step') return ns
+        const g = group.data as StepData
+        const need = groupNeeds(group, ns, registry, 16)
+        if (!need) return ns
+        let dx = 0
+        let dy = 0
+        let w = g.w
+        let h = g.h
+        const labelW = need.labeled ? need.labelW : 0
+        if (dir === 'n') dy = Math.max(0, Math.round(need.y0))
+        if (dir === 'w') dx = Math.max(0, Math.min(Math.round(need.x0), g.w - Math.max(labelW, 40)))
+        if (dir === 's') h = Math.min(g.h, Math.round(need.y1))
+        if (dir === 'e') w = Math.min(g.w, Math.max(Math.round(need.x1), Math.round(need.x0 + labelW)))
+        w -= dx
+        h -= dy
+        if (!dx && !dy && w === g.w && h === g.h) return ns
+        return ns.map((n) => {
+          if (n.id === id) return { ...n, position: { x: n.position.x + dx, y: n.position.y + dy }, width: w, height: h, data: { ...g, w, h } }
+          if (n.parentId === id && (dx || dy)) return { ...n, position: { x: n.position.x - dx, y: n.position.y - dy } }
+          return n
+        })
+      }),
+    [setNodes, registry],
+  )
+
+  /**
+   * Changes a stage divider's length by dragging one end to a point. The other end stays where it is; a stage glued to a connector grows and
+   * shrinks equally on both sides, since it stays centered on the connector.
+   */
+  const resizeStage = useCallback(
+    (id: string, end: 'n' | 's' | 'w' | 'e', p: { x: number; y: number }) =>
+      setNodes((ns) =>
+        ns.map((n) => {
+          if (n.id !== id || n.data.kind !== 'stage') return n
+          const d = n.data as StageData
+          const vertical = (d.orientation ?? 'vertical') === 'vertical'
+          const grid = (v: number) => (snap ? Math.round(v / 10) * 10 : Math.round(v))
+          const MIN = 20
+          const anchor = stageAnchor(n.position, d.orientation)
+          // Position of the pointer along the bar, and where the bar starts along it.
+          const along = vertical ? p.y : p.x
+          const start = vertical ? anchor.y : anchor.x
+          if (d.connectorId) {
+            const mid = start + d.h / 2
+            return { ...n, data: { ...d, h: Math.max(MIN, grid(Math.abs(along - mid) * 2)) } }
+          }
+          const atFarEnd = end === 's' || end === 'e'
+          const newStart = atFarEnd ? start : Math.min(start + d.h - MIN, grid(along))
+          const newH = atFarEnd ? Math.max(MIN, grid(along) - start) : start + d.h - newStart
+          const position = stageCorner(vertical ? { x: anchor.x, y: newStart } : { x: newStart, y: anchor.y }, d.orientation)
+          return { ...n, position, data: { ...d, h: newH } }
+        }),
+      ),
+    [setNodes, snap],
+  )
+
+  return { patchStep, patchContent, patchStage, setParent, setConnector, resizeNode, labelEditing, reclaimGroup, resizeStage }
+}

@@ -1,0 +1,34 @@
+import type { DeadlineTypeSpecT, DegreeLevelSpecT } from '../terms'
+
+export type NodeSpec = {
+  key: string
+  name: string
+  shape: string
+  fill: string
+  border: string
+  borderWidth: number
+  radius: number
+  text: string
+  weight: number
+  icon: string | null
+  meaning: string
+}
+
+export type ConnectorSpec = {
+  key: string
+  name: string
+  color: string
+  width: number
+  dash: string | null
+  /** What the connector means to a reader, shown in the legend. */
+  meaning?: string
+}
+
+export type Registry = {
+  nodes: Record<string, NodeSpec>
+  connectors: Record<string, ConnectorSpec>
+  /** The kinds of deadline and when each falls in each season. */
+  deadlineTypes?: Record<string, DeadlineTypeSpecT>
+  /** The degree levels a roadmap can be for. */
+  degreeLevels?: Record<string, DegreeLevelSpecT>
+}

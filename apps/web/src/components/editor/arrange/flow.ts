@@ -1,0 +1,56 @@
+import { type Density, type Registry } from '@ecm/graph-core'
+import { autoRoute, autoSides, clearStages, fitGroups, nearestConnector, placeStages, pushForLabels, resolveOverlaps, squareUpBends } from '../layout'
+import { type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
+import { fitHeights } from './fit'
+import { arrangeLayout } from './layout'
+import { tidyGroups } from './groups'
+
+/**
+ * Runs the whole auto-arrange on a canvas: tidies the groups (when asked), fits the heights, places the route (see arrangeLayout), glues stages to the
+ * nearest route connector, lengthens the end line past everything, and hands every connector back to automatic routing. Returns the new nodes and
+ * connectors and the ids of the top level steps that should then be moved off anything they overlap (see `settleFlow`), or nothing when there is
+ * nothing to arrange. The editor and the server (when a shared block changes) both use it, so a roadmap arranges the same either way.
+ */
+export function arrangeFlow(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, density: Density, tidy: boolean, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[]; settleIds: string[] } | undefined {
+  // Heights are fitted first, so the rows and columns are spaced for the boxes the steps will have, not the tall ones they grew into.
+  const fitted = fitHeights(tidy ? tidyGroups(nodes, density, registry) : nodes, registry)
+  const placed = arrangeLayout(fitted, edges, rootNodeId, density, registry)
+  if (placed.length === 0) return undefined
+  const at = new Map(placed.map((p) => [p.id, p]))
+  const routeEdges = edges.filter((x) => (x.data?.connectorKey ?? 'route') === 'route')
+  const arranged = fitted.map((n) => {
+    if (n.data.kind === 'stage') {
+      const d = n.data as StageData
+      // A stage already glued to a connector stays on it; one that is not is glued to the nearest route connector. Either way it is set to turn
+      // itself to cross the connector, since which way the connector runs there changes with the new arrangement.
+      if (d.connectorId) return { ...n, data: { ...d, autoOrient: true } as StageData }
+      const hit = nearestConnector(fitted, routeEdges, n, 400)
+      return hit ? { ...n, data: { ...d, connectorId: hit.connectorId, at: hit.at, autoOrient: true } as StageData } : n
+    }
+    const p = at.get(n.id)
+    const moved = p ? { ...n, position: { x: p.x, y: p.y } } : n
+    // The end line reaches past everything on the canvas, so nothing ends up beyond the end of the route.
+    const sd = moved.data as StepData
+    if (sd.endLine?.side === 'bottom' && !moved.parentId) {
+      const bottomOf = (m: FlowNode) => (at.get(m.id)?.y ?? m.position.y) + (m.data as StepData).h
+      const lowest = Math.max(...fitted.filter((m) => m.data.kind === 'step' && !m.parentId).map(bottomOf))
+      const length = Math.min(400, Math.max(60, Math.ceil((lowest + 30 - bottomOf(n)) / 10) * 10))
+      return { ...moved, data: { ...sd, endLine: { ...sd.endLine, length } } as StepData }
+    }
+    return moved
+  })
+  const cleared = edges.map((x) => ({ ...x, data: { ...x.data!, via: undefined, viaAuto: undefined, pinned: undefined } }))
+  return { nodes: arranged, edges: cleared, settleIds: nodes.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => n.id) }
+}
+
+/**
+ * What the editor does after every change, for a canvas nobody is dragging on: stages follow their connectors, groups hug their steps (and are pushed
+ * apart by their labels), the given steps are moved off anything they overlap, and every connector is routed again around the steps in its way.
+ */
+export function settleFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Registry, ids: string[] = []): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  let next = fitGroups(pushForLabels(placeStages(nodes, edges), registry), registry)
+  if (ids.length) next = fitGroups(resolveOverlaps(next, ids), registry)
+  const routed = squareUpBends(next, autoRoute(next, autoSides(next, edges)))
+  next = placeStages(clearStages(next, routed), routed)
+  return { nodes: next, edges: routed }
+}

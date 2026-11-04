@@ -1,0 +1,56 @@
+import type { CompiledGraph } from '../compile'
+import { leadAnchor, leadEnd } from '../markers'
+import { type Registry } from './types'
+import { FONT, SMALL_WEIGHT, textStyle, esc } from './text'
+import { edgePath, leadMarker, LEAD_CONNECTOR } from './edges'
+import { stageGeometry } from './stage'
+import { renderNode } from './nodeRender'
+
+/**
+ * Renders a compiled roadmap as a standalone SVG string. The registry supplies every style, so a node
+ * only needs its type key. The same output is used for the public page, previews and file export.
+ */
+export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): string {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+  const out: string[] = []
+  out.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${graph.originX ?? 0} ${graph.originY ?? 0} ${graph.width} ${graph.height}" width="${graph.width}" height="${graph.height}" role="img" aria-label="Roadmap graph" font-family="${FONT}">`,
+  )
+
+  const containers = graph.nodes.filter((n) => registry.nodes[n.typeKey]?.shape === 'container' || registry.nodes[n.typeKey]?.shape === 'group')
+  const others = graph.nodes.filter((n) => !containers.includes(n))
+  containers.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey])))
+
+  const dividerSpec = registry.connectors['stage_divider']
+  for (const stage of graph.stages) {
+    const g = stageGeometry(stage)
+    out.push(`<rect x="${g.bar.x}" y="${g.bar.y}" width="${g.bar.w}" height="${g.bar.h}" fill="${dividerSpec?.color ?? '#000'}"/>`)
+    out.push(`<text x="${g.label.x}" y="${g.label.y}" text-anchor="${g.label.anchor}" ${textStyle(14, SMALL_WEIGHT)} fill="#000">${esc(stage.label)}</text>`)
+  }
+
+  for (const edge of graph.edges) {
+    const a = byId.get(edge.source)
+    const b = byId.get(edge.target)
+    const style = registry.connectors[edge.connectorKey]
+    if (!a || !b || !style) continue
+    const dash = style.dash ? ` stroke-dasharray="${style.dash}" stroke-linecap="round"` : ''
+    out.push(`<path d="${edgePath(edge, a, b)}" fill="none" stroke="${style.color}" stroke-width="${style.width}"${dash}/>`)
+  }
+
+  // Start and end lines: a straight dashed line out of one side of a step.
+  const lead = registry.connectors['lead'] ?? LEAD_CONNECTOR
+  const leadDash = lead.dash ? ` stroke-dasharray="${lead.dash}" stroke-linecap="round"` : ''
+  for (const n of graph.nodes) {
+    for (const [kind, line] of [['start', n.startLine], ['end', n.endLine]] as const) {
+      if (!line) continue
+      const a = leadAnchor(n, line.side)
+      const b = leadEnd(n, line)
+      out.push(`<path d="M${a.x} ${a.y}L${b.x} ${b.y}" fill="none" stroke="${lead.color}" stroke-width="${lead.width}"${leadDash}/>`)
+      out.push(leadMarker(kind, b, lead.color, line.side))
+    }
+  }
+
+  others.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey])))
+  out.push('</svg>')
+  return out.join('')
+}

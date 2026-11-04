@@ -1,0 +1,59 @@
+import { Box, Button, Flex, Text } from '@chakra-ui/react'
+import NextLink from 'next/link'
+import { Logo } from '../../Logo'
+import { STATUS_TEXT } from '../editorConstants'
+import type { Banner, SaveStatus } from '../editorTypes'
+import { BackIcon } from '../icons'
+
+type Props = {
+  isBlock: boolean
+  status: SaveStatus
+  published: boolean
+  publishing: boolean
+  onPreview: () => void
+  onDiscard: () => void
+  onPublish: () => void
+}
+
+/** The bar across the top: back link, save status, and the Preview, Discard draft and Publish buttons. */
+export function EditorHeader({ isBlock, status, published, publishing, onPreview, onDiscard, onPublish }: Props) {
+  return (
+    <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
+      <Logo href="/admin" compact />
+      <Button asChild size="sm" variant="ghost">
+        <NextLink href={isBlock ? '/admin/blocks' : '/admin'}>
+          <BackIcon />
+          {isBlock ? 'Shared nodes' : 'Roadmaps'}
+        </NextLink>
+      </Button>
+      <Box flex="1" />
+      <Text fontSize="sm" color={status === 'conflict' || status === 'error' || status === 'invalid' ? 'fg.error' : 'fg.muted'} aria-live="polite">
+        {STATUS_TEXT[status]}
+      </Text>
+      {!isBlock && (
+        <Button size="sm" variant="outline" onClick={onPreview} disabled={status === 'conflict'}>
+          Preview
+        </Button>
+      )}
+      {published && (
+        <Button size="sm" variant="ghost" onClick={onDiscard} disabled={status === 'conflict'} title="Throw away your changes and go back to the published version">
+          Discard draft
+        </Button>
+      )}
+      <Button size="sm" loading={publishing} onClick={onPublish} disabled={status === 'conflict'}>
+        Publish
+      </Button>
+    </Flex>
+  )
+}
+
+/** The one-line message under the header after publishing, renaming or a failure. */
+export function EditorBanner({ banner }: { banner: Banner }) {
+  const ok = banner.tone === 'ok'
+  return (
+    <Flex role="status" px="4" py="2" gap="2" fontSize="sm" borderBottomWidth="1px" borderColor={ok ? 'border.muted' : 'border.error'} bg={ok ? 'bg.muted' : 'bg.error'} color={ok ? 'fg' : 'fg.error'}>
+      <Box as="span" aria-hidden fontWeight="bold">{ok ? '✓' : '!'}</Box>
+      {banner.text}
+    </Flex>
+  )
+}
