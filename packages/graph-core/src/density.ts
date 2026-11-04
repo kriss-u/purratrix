@@ -1,6 +1,6 @@
 /**
  * How much room an arrangement leaves, as three presets. `gap` is the space between two things that share a column, `connected` between a step and the one the
- * route leaves it for, `note` for a note under its step, `run` along a row, and `inner` between the steps inside a group or a shared block.
+ * route leaves it for, `note` for a note under its step, `run` along a row, and `inner` between the steps inside a group.
  */
 export type Density = 'compact' | 'balanced' | 'comfortable'
 

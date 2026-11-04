@@ -1,19 +1,18 @@
 import { Badge, Box, Button, Flex, Stack, Text } from '@chakra-ui/react'
 import { LEGACY_MARKER_TYPES, BLOCK_TYPE_KEY, termLabel, type Registry } from '@ecm/graph-core'
 import { OVERLAY_TYPES } from '../convert'
-import { BLOCK_KEY, STAGE_KEY } from '../editorConstants'
-import type { Banner, LibraryBlock, LibraryBucket } from '../editorTypes'
+import { STAGE_KEY } from '../editorConstants'
+import type { Banner, LibraryBucket } from '../editorTypes'
 import { PaletteSwatch } from '../PaletteSwatch'
 import type { TermState } from '../RegistryContext'
-import { BlockTitleField } from './BlockTitleField'
+import { BucketTitleField } from './BucketTitleField'
 import { ImportList, ItemsPanel } from './BucketPalette'
 import type { RoadmapDocT } from '@ecm/graph-core'
 import { PaletteItem } from './PaletteItem'
 
 type Props = {
-  isBlock: boolean
+  isBucket: boolean
   registry: Registry
-  library?: LibraryBlock[]
   /** Roadmap: the buckets items can be imported from. */
   buckets?: LibraryBucket[]
   onImport?: (bucketId: string, itemId: string) => boolean
@@ -29,18 +28,18 @@ type Props = {
   termState: TermState
   onOpenTerm: () => void
   // Block header
-  blockTitle: string
+  bucketTitle: string
   rename?: (title: string) => Promise<unknown>
   onBanner: (banner: Banner) => void
 }
 
 /** The left column: what is being edited (roadmap term or block title) and the palette of things to add to the map. */
-export function PaletteSidebar({ isBlock, registry, library, buckets, onImport, bucketItems, published, armed, onToggle, onDragStart, program, degree, termState, onOpenTerm, blockTitle, rename, onBanner }: Props) {
+export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketItems, published, armed, onToggle, onDragStart, program, degree, termState, onOpenTerm, bucketTitle, rename, onBanner }: Props) {
   const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key) && s.key !== BLOCK_TYPE_KEY)
   return (
     <Flex direction="column" w="260px" borderRightWidth="1px" borderColor="border.muted" flexShrink={0}>
-      {isBlock ? (
-        <BlockTitleField initialTitle={blockTitle} published={published} rename={rename} onBanner={onBanner} />
+      {isBucket ? (
+        <BucketTitleField initialTitle={bucketTitle} published={published} rename={rename} onBanner={onBanner} />
       ) : (
         <Box px="5" pt="5" pb="4" borderBottomWidth="1px" borderColor="border.muted">
           <Text fontSize="lg" fontWeight="semibold" lineHeight="1.3">{program}, {(termState.degreeLevel && registry.degreeLevels?.[termState.degreeLevel]?.name) || degree}</Text>
@@ -57,7 +56,7 @@ export function PaletteSidebar({ isBlock, registry, library, buckets, onImport, 
         {armed && (
           <Text fontSize="xs" color="fg.muted" mb="1">Click the map to place it. To cancel, right-click the map or click the item again (Esc also works, but leaves full screen).</Text>
         )}
-        {!isBlock && (
+        {!isBucket && (
           <PaletteItem dragKey={STAGE_KEY} label="Stage divider" armed={armed === STAGE_KEY} onClick={() => onToggle(STAGE_KEY)} onDragStart={onDragStart}>
             <Flex align="center" gap="3">
               <Flex w="48px" justify="center" flexShrink={0}><Box w="3px" h="20px" bg="black" /></Flex>
@@ -73,20 +72,7 @@ export function PaletteSidebar({ isBlock, registry, library, buckets, onImport, 
             </Flex>
           </PaletteItem>
         ))}
-        {!isBlock && (library?.length ?? 0) > 0 && (
-          <>
-            <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mt="3" mb="1">SHARED BLOCKS</Text>
-            {library!.map((b) => (
-              <PaletteItem key={b.id} dragKey={`${BLOCK_KEY}${b.id}`} label={b.title} armed={armed === `${BLOCK_KEY}${b.id}`} onClick={() => onToggle(`${BLOCK_KEY}${b.id}`)} onDragStart={onDragStart}>
-                <Flex align="center" gap="3">
-                  <Flex w="48px" h="24px" flexShrink={0} borderWidth="2px" borderColor="teal.600" borderRadius="md" aria-hidden />
-                  <Text fontSize="13px" truncate>{b.title}</Text>
-                </Flex>
-              </PaletteItem>
-            ))}
-          </>
-        )}
-        {!isBlock && buckets && onImport && <ImportList buckets={buckets} onImport={onImport} />}
+        {!isBucket && buckets && onImport && <ImportList buckets={buckets} onImport={onImport} />}
         {bucketItems && <ItemsPanel {...bucketItems} />}
         <Text fontSize="sm" color="fg.muted" mt="3">Drag an item onto the canvas, or click it and then click where it should go. Esc cancels.</Text>
       </Stack>

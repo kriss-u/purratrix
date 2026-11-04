@@ -47,8 +47,7 @@ function boxOf(list: FlowNode[], byId: Map<string, FlowNode>) {
 /**
  * Copy, cut and paste for the selection, with Cmd/Ctrl+C, X and V. A copied group takes the steps inside it, and connectors between copied
  * steps come along. A paste lands under the selected steps, left edges lined up (or just below the copied ones when nothing is selected), and
- * the pasted steps become the selection, so pasting again stacks another copy under that one. Steps of shared blocks are left out: they
- * belong to the block, not to this roadmap.
+ * the pasted steps become the selection, so pasting again stacks another copy under that one.
  */
 export function useClipboard({ nodes, edges, setNodes, setEdges }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
@@ -57,12 +56,12 @@ export function useClipboard({ nodes, edges, setNodes, setEdges }: Args) {
   /** The selected steps, with the steps inside selected groups, and the connectors that join two of them. */
   const gather = useCallback((): { picked: FlowNode[]; joining: FlowEdge[] } => {
     const take = new Set<string>()
-    for (const n of nodes) if (n.selected && !(n.data.kind === 'step' && n.data.shared)) take.add(n.id)
+    for (const n of nodes) if (n.selected) take.add(n.id)
     // Everything inside a selected group, at any depth.
     for (let grew = true; grew; ) {
       grew = false
       for (const n of nodes) {
-        if (!take.has(n.id) && n.parentId && take.has(n.parentId) && !(n.data.kind === 'step' && n.data.shared)) {
+        if (!take.has(n.id) && n.parentId && take.has(n.parentId)) {
           take.add(n.id)
           grew = true
         }
@@ -117,8 +116,8 @@ export function useClipboard({ nodes, edges, setNodes, setEdges }: Args) {
         return { ...copyOf, data: rest }
       }
       const d = n.data as StepData
-      const raw = d.raw && typeof d.raw === 'object' ? { ...(d.raw as object), id: copyOf.id } : d.raw
-      return { ...copyOf, data: { ...d, raw, startLine: undefined, endLine: undefined, dropTarget: undefined, editingLabel: undefined, content: { ...d.content, links: [...d.content.links] } } }
+      // A pasted copy of a linked step is its own step: it keeps the values it has and no longer follows the bucket.
+      return { ...copyOf, data: { ...d, ref: undefined, overrides: undefined, startLine: undefined, endLine: undefined, dropTarget: undefined, editingLabel: undefined, content: { ...d.content, links: [...d.content.links] } } }
     })
     const joined: FlowEdge[] = c.edges.map((e) => ({
       ...e,

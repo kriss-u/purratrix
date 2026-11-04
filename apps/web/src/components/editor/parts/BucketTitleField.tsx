@@ -9,8 +9,8 @@ type Props = {
   onBanner: (banner: Banner) => void
 }
 
-/** The sidebar header when a shared block is being edited: its title (renamed in place) and a note on how to mark the route. */
-export function BlockTitleField({ initialTitle, published, rename, onBanner }: Props) {
+/** The sidebar header when a bucket is being edited: its name (renamed in place) and a note on items. */
+export function BucketTitleField({ initialTitle, published, rename, onBanner }: Props) {
   const [title, setTitle] = useState(initialTitle)
   const savedTitle = useRef(initialTitle)
 
@@ -25,7 +25,7 @@ export function BlockTitleField({ initialTitle, published, rename, onBanner }: P
       onBanner({ tone: 'ok', text: 'Renamed. Every roadmap that places this block shows the new title.' })
     } catch (error) {
       setTitle(savedTitle.current)
-      onBanner({ tone: 'error', text: error instanceof Error ? error.message : 'Could not rename the block.' })
+      onBanner({ tone: 'error', text: error instanceof Error ? error.message : 'Could not rename the bucket.' })
     }
   }
 
@@ -48,7 +48,7 @@ export function BlockTitleField({ initialTitle, published, rename, onBanner }: P
         }}
         onBlur={() => void commit()}
       />
-      <Badge mt="2" variant="outline" colorPalette="teal">{published ? 'Editing draft of a shared block' : 'Shared block, draft'}</Badge>
+      <Badge mt="2" variant="outline" colorPalette="teal">{published ? 'Editing draft of a bucket' : 'Bucket, draft'}</Badge>
       <Text fontSize="xs" color="fg.muted" mt="2">Mark where the route begins and finishes with a start and an end line, as in a roadmap. A roadmap that places this block joins its route to the start step and carries on from the end step.</Text>
     </Box>
   )

@@ -95,7 +95,7 @@ export function pushUpFrom(nodes: FlowNode[], groupId: string, gap = OVERLAP_GAP
 /**
  * Makes room for steps that were just dropped: they stay exactly where they were put, and whatever they overlap is pushed away from them, the shorter way
  * out, to leave a small gap. A step that is pushed can in turn run into the next one, which is pushed too. Steps are only checked against those beside them
- * (the same group, or the open canvas), and a group takes the steps inside it along. The steps of placed shared blocks are never pushed.
+ * (the same group, or the open canvas), and a group takes the steps inside it along.
  */
 export function makeRoomFor(nodes: FlowNode[], ids: string[], gap = OVERLAP_GAP): FlowNode[] {
   const fixed = new Set(ids)
@@ -109,7 +109,7 @@ export function makeRoomFor(nodes: FlowNode[], ids: string[], gap = OVERLAP_GAP)
     const pb = fullBox(pusher, byId)
     const pushed = new Map<string, { x: number; y: number }>()
     for (const o of result) {
-      if (o.id === pusherId || fixed.has(o.id) || o.data.kind !== 'step' || (o.data as StepData).shared) continue
+      if (o.id === pusherId || fixed.has(o.id) || o.data.kind !== 'step') continue
       if ((o.parentId ?? null) !== (pusher.parentId ?? null)) continue
       // Inside a group only plain steps matter; on the canvas a step also keeps off groups.
       if (pusher.parentId && isContainer(o)) continue

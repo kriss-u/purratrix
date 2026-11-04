@@ -5,7 +5,6 @@ import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion } from '../
 import { activeNodeTypes, emptyDoc } from '../drafts.js'
 import { slugify } from '../programs.js'
 import { roadmapTermDates } from '../terms.js'
-import { blocksForDoc } from '../blocks.js'
 import { bucketsForDoc } from '../buckets.js'
 
 const MESSAGE = {
@@ -115,7 +114,7 @@ async function compileDependants(bucketId: string, candidate?: BucketInput) {
   for (const r of rows) {
     const buckets = await bucketsForDoc(r.doc)
     if (candidate) buckets.set(bucketId, candidate)
-    const { graph, issues } = compileRoadmap(r.doc, types, await roadmapTermDates(r.roadmapId), await blocksForDoc(r.doc), false, buckets)
+    const { graph, issues } = compileRoadmap(r.doc, types, await roadmapTermDates(r.roadmapId), buckets)
     out.push({ ...r, graph, blocked: issues.some((i) => i.kind === 'unknown_type' || i.kind.startsWith('ref_')) })
   }
   return out

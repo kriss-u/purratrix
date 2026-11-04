@@ -16,7 +16,7 @@ const FORMAT_OPTIONS: { key: keyof FormatOptions; name: string; hint: string; ic
 const DENSITY_ICON: Record<Density, React.ReactNode> = { compact: <CompactIcon />, balanced: <BalancedIcon />, comfortable: <ComfortableIcon /> }
 
 type Props = {
-  isBlock: boolean
+  isBucket: boolean
   tool: Tool
   onTool: (tool: Tool) => void
   undo: () => void

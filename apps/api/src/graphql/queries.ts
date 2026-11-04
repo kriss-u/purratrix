@@ -1,60 +1,17 @@
 import { builder } from '../builder.js'
 import { and, asc, eq, sql } from 'drizzle-orm'
-import { block, blockVersion, db, program, registryEntry, roadmap, roadmapPublished } from '../db.js'
+import { db, program, registryEntry, roadmap, roadmapPublished } from '../db.js'
 import { bucket, bucketVersion } from '../db.js'
 import { bucketProblems, getOrCreateBucketDraft, listBuckets, publishedBuckets } from '../bucket/index.js'
 import { bucketsForDoc } from '../buckets.js'
 import { BucketRef, BucketDraftRef, PublishedBucketRef } from './refs.js'
-import { blockUsage, getOrCreateBlockDraft, listBlocks } from '../blocks.js'
 import { listPrograms, roadmapWithProgram } from '../programs.js'
 import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.js'
 import { listDeadlineTypes, listDegreeLevels } from '../terms.js'
-import { blockProblems, parseRoadmapDoc } from '@ecm/graph-core'
-import { ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, BlockRef, BlockUsageRef, BlockDraftRef, PublishedBlockRef, PublishedRoadmapRef, DraftRef } from './refs.js'
+import { parseRoadmapDoc } from '@ecm/graph-core'
+import { ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.js'
 
 builder.queryFields((t) => ({
-  blocks: t.field({ type: [BlockRef], authScopes: { editor: true }, resolve: () => listBlocks() }),
-  blockUsage: t.field({
-    type: [BlockUsageRef],
-    authScopes: { editor: true },
-    args: { blockId: t.arg.id({ required: true }) },
-    resolve: (_root, { blockId }) => blockUsage(String(blockId)),
-  }),
-  publishedBlocks: t.field({
-    type: [PublishedBlockRef],
-    authScopes: { editor: true },
-    resolve: async () => {
-      const rows = await db
-        .select({ id: block.id, title: block.title, doc: blockVersion.doc, entryNodeId: blockVersion.entryNodeId, exitNodeId: blockVersion.exitNodeId })
-        .from(block)
-        .innerJoin(blockVersion, and(eq(blockVersion.blockId, block.id), eq(blockVersion.state, 'published')))
-        .where(eq(block.state, 'active'))
-        .orderBy(asc(block.title))
-      return rows
-    },
-  }),
-  blockDraft: t.field({
-    type: BlockDraftRef,
-    authScopes: { editor: true },
-    args: { blockId: t.arg.id({ required: true }) },
-    resolve: async (_root, { blockId }) => {
-      const id = String(blockId)
-      const draft = await getOrCreateBlockDraft(id)
-      const [found] = await db.select().from(block).where(eq(block.id, id)).limit(1)
-      const [published] = await db.select({ id: blockVersion.id }).from(blockVersion).where(and(eq(blockVersion.blockId, id), eq(blockVersion.state, 'published'))).limit(1)
-      return {
-        blockId: id,
-        versionId: draft.id,
-        rev: draft.rev,
-        doc: draft.doc,
-        title: found!.title,
-        entryNodeId: draft.entryNodeId,
-        exitNodeId: draft.exitNodeId,
-        problems: blockProblems(parseRoadmapDoc(draft.doc), await activeNodeTypes()),
-        isPublished: !!published,
-      }
-    },
-  }),
   draft: t.field({
     type: DraftRef,
     authScopes: { editor: true },

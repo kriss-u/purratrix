@@ -37,13 +37,13 @@ import { DiscardDraftDialog, PublishHeldBackDialog } from './parts/EditorDialogs
 import { EditorBanner, EditorHeader } from './parts/EditorHeader'
 import { GuideLines } from './parts/GuideLines'
 import { PaletteSidebar } from './parts/PaletteSidebar'
-import { BlockLibraryProvider, RegistryProvider, TermProvider, type TermState } from './RegistryContext'
+import { RegistryProvider, TermProvider, type TermState } from './RegistryContext'
 import { getSelection } from './selection'
 import { StartEndDialog } from './StartEndDialog'
 import { TermDialog } from './TermDialog'
 import { useEditorBackend } from './useEditorBackend'
 
-export type { EditorProps, LibraryBlock } from './editorTypes'
+export type { EditorProps, LibraryBucket } from './editorTypes'
 
 const nodeTypes = { step: StepNode, stage: StageNode }
 const edgeTypes = { route: RouteEdge }
@@ -54,19 +54,19 @@ const edgeTypes = { route: RouteEdge }
  */
 function EditorInner(props: EditorProps) {
   const { registry } = props
-  const backend = useEditorBackend(props.roadmapId, props.block?.id, props.bucket?.id)
+  const backend = useEditorBackend(props.roadmapId, props.bucket?.id)
   const { x: vx, y: vy, zoom } = useViewport()
 
   const d = useEditorDoc(props)
-  const { nodes, edges, setNodes, setEdges, doc, isBlock, library } = d
+  const { nodes, edges, setNodes, setEdges, doc, isBucket } = d
 
   const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates, locked: props.deadlinesLocked })
   const [termOpen, setTermOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
-  // The map as readers would see it, compiled from what is on the canvas right now (shared blocks expanded, deadlines resolved).
-  const exportGraph = useCallback(() => compileRoadmap(doc, new Set(Object.keys(registry.nodes)), termState.termDates, library, isBlock).graph, [doc, registry, termState.termDates, library, isBlock])
+  // The map as readers would see it, compiled from what is on the canvas right now (linked steps read, deadlines resolved).
+  const exportGraph = useCallback(() => compileRoadmap(doc, new Set(Object.keys(registry.nodes)), termState.termDates, d.buckets, isBucket).graph, [doc, registry, termState.termDates, d.buckets, isBucket])
 
-  const local = useLocalIssues({ doc, valid: d.valid, registry, termDates: termState.termDates, library, isBlock })
+  const local = useLocalIssues({ doc, valid: d.valid, registry, termDates: termState.termDates, buckets: d.buckets, isBucket: isBucket })
   const autosave = useAutosave({ backend, docJson: d.docJson, latestJson: d.latestJson, valid: d.valid, initialJson: d.initialJson, rev: props.rev, base: d.base, registry, setNodes, setEdges })
   const history = useUndoRedo({ docJson: d.docJson, nodes, edges, base: d.base, setNodes, setEdges })
   const keys = useEditorKeys()
@@ -76,7 +76,7 @@ function EditorInner(props: EditorProps) {
   const connectorEdits = useConnectorEdits({ registry, nodes, edges, setNodes, setEdges })
   useClipboard({ nodes, edges, setNodes, setEdges })
   const format = useMemo(() => ({ shrinkNodes: d.tidy, spread: d.spread, shrinkGroups: d.shrinkGroups }), [d.tidy, d.spread, d.shrinkGroups])
-  const layout = useCanvasLayout({ registry, library, nodes, edges, setNodes, setEdges, density: d.density, format, isBlock, base: d.base })
+  const layout = useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, density: d.density, format, isBucket, base: d.base })
   const fitAll = useFitAll()
   // Cmd+S on a Mac, Ctrl+S elsewhere saves now instead of waiting for the autosave (and keeps the browser's own "save page" from opening, even in a text field).
   const { save } = autosave
@@ -126,15 +126,14 @@ function EditorInner(props: EditorProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [keys.isMac, nodes, ungroup, groupSelected])
 
-  const publishing = usePublishing({ props, isBlock, backend, save: autosave.save, revRef: autosave.revRef, queue: autosave.queue, discarding: autosave.discarding, setTermState })
+  const publishing = usePublishing({ props, isBucket, backend, save: autosave.save, revRef: autosave.revRef, queue: autosave.queue, discarding: autosave.discarding, setTermState })
   const lines = useRouteLines({ doc, setNodes, setEdges, selectedCount: selection.selectedCount, selectedEdgeCount: selection.selectedEdgeCount, publish: publishing.publish })
-  const drag = useDragFeedback({ snap: d.snap, onNodesChange: d.onNodesChange, setNodes, setEdges, settle: layout.settle, makeRoom: layout.makeRoom, patchStage: nodeEdits.patchStage, setParent: nodeEdits.setParent, onSharedMoved: layout.saveSharedPositions })
-  const add = useAddItems({ registry, library, setNodes, setEdges, hintNew: drag.hintNew, attachNew: drag.attachNew, orientNew: drag.orientNew })
+  const drag = useDragFeedback({ snap: d.snap, onNodesChange: d.onNodesChange, setNodes, setEdges, settle: layout.settle, makeRoom: layout.makeRoom, patchStage: nodeEdits.patchStage, setParent: nodeEdits.setParent })
+  const add = useAddItems({ registry, setNodes, setEdges, hintNew: drag.hintNew, attachNew: drag.attachNew, orientNew: drag.orientNew })
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const links = useLinkActions({
     doc,
     registry,
-    library,
     buckets: d.buckets,
     setNodes,
     setEdges,
@@ -167,8 +166,8 @@ function EditorInner(props: EditorProps) {
     [patchContent, patchStage, resizeNode, reclaimGroup, labelEditing, settle, resizeStage, setLine, selectedLine, selectLine, d.snap],
   )
 
-  // A block's saved check lists only its own problems and leaves out the route, so it would replace the live check with a different list after every save.
-  const issues = !isBlock && autosave.serverIssues && autosave.status === 'saved' ? autosave.serverIssues : local.issues
+  // A bucket's saved check lists only its own problems and leaves out the route, so it would replace the live check with a different list after every save.
+  const issues = !isBucket && autosave.serverIssues && autosave.status === 'saved' ? autosave.serverIssues : local.issues
 
   const revert = () => {
     if (autosave.revertToSaved()) publishing.clearMessages()
@@ -176,12 +175,11 @@ function EditorInner(props: EditorProps) {
 
   return (
     <RegistryProvider value={registry}>
-      <BlockLibraryProvider value={library}>
         <TermProvider value={termState}>
           <NodeActionsProvider value={nodeActions}>
             <Flex direction="column" h="100vh" bg="bg">
               <EditorHeader
-                isBlock={isBlock}
+                isBucket={isBucket}
                 status={autosave.status}
                 published={publishing.published}
                 publishing={backend.publishing}
@@ -194,9 +192,8 @@ function EditorInner(props: EditorProps) {
               {publishing.banner && <EditorBanner banner={publishing.banner} />}
               <Flex flex="1" minH="0">
                 <PaletteSidebar
-                  isBlock={isBlock}
+                  isBucket={isBucket}
                   registry={registry}
-                  library={props.library}
                   buckets={props.buckets}
                   onImport={links.importOne}
                   bucketItems={props.bucket ? { items: d.items ?? [], selectedCount: nodes.filter((n) => n.selected && n.data.kind === 'step').length, onMake: links.makeItem, onRemove: links.removeItem, onRename: links.renameItem } : undefined}
@@ -211,7 +208,7 @@ function EditorInner(props: EditorProps) {
                   degree={props.degree}
                   termState={termState}
                   onOpenTerm={() => setTermOpen(true)}
-                  blockTitle={props.block?.title ?? props.bucket?.title ?? ''}
+                  bucketTitle={props.bucket?.title ?? ''}
                   rename={backend.rename}
                   onBanner={publishing.setBanner}
                 />
@@ -243,16 +240,6 @@ function EditorInner(props: EditorProps) {
                     onReconnectStart={() => setConnecting(true)}
                     onReconnectEnd={() => setConnecting(false)}
                     reconnectRadius={reconnectRadiusFor(zoom)}
-                    onBeforeDelete={async ({ nodes: gone, edges: goneEdges }) => {
-                      // A shared step can't go on its own: deleting one removes its whole block placement (the block node and all its steps).
-                      const placements = new Set(gone.flatMap((n) => (n.data.kind === 'step' && n.data.shared ? [n.data.shared as string] : [])))
-                      if (placements.size === 0) return { nodes: gone, edges: goneEdges }
-                      const ids = new Set(gone.map((n) => n.id))
-                      const extra = nodes.filter((n) => !ids.has(n.id) && (placements.has(n.id) || (n.data.kind === 'step' && placements.has(n.data.shared as string))))
-                      const all = new Set([...ids, ...extra.map((n) => n.id)])
-                      const have = new Set(goneEdges.map((e) => e.id))
-                      return { nodes: [...gone, ...extra], edges: [...goneEdges, ...edges.filter((e) => !have.has(e.id) && (all.has(e.source) || all.has(e.target)))] }
-                    }}
                     onNodesDelete={connectorEdits.onNodesDelete}
                     onNodeDragStop={drag.onNodeDragStop}
                     onNodeClick={lines.onNodeClick}
@@ -280,7 +267,7 @@ function EditorInner(props: EditorProps) {
                   {dropHint && <DropHintBubble hint={dropHint} vx={vx} vy={vy} zoom={zoom} isMac={keys.isMac} />}
                   {add.armed && add.ghost && <ArmedGhost armed={add.armed} ghost={add.ghost} zoom={zoom} registry={registry} size={add.sizeOf(add.armed)} />}
                   <CanvasToolbar
-                    isBlock={isBlock}
+                    isBucket={isBucket}
                     tool={keys.tool}
                     onTool={keys.setTool}
                     undo={history.undo}
@@ -295,8 +282,8 @@ function EditorInner(props: EditorProps) {
                     onFormat={(patch) => {
                       if (patch.shrinkNodes !== undefined) {
                         d.setTidyChoice(patch.shrinkNodes)
-                        // Turning it on for a block shows its effect at once, since a block's sizes are what every roadmap that places it uses.
-                        if (isBlock && patch.shrinkNodes) layout.shrinkBlock()
+                        // Turning it on for a bucket shows its effect at once.
+                        if (isBucket && patch.shrinkNodes) layout.shrinkAll()
                       }
                       if (patch.spread !== undefined) d.setSpreadChoice(patch.spread)
                       if (patch.shrinkGroups !== undefined) d.setShrinkGroupsChoice(patch.shrinkGroups)
@@ -355,11 +342,10 @@ function EditorInner(props: EditorProps) {
               onClose={() => publishing.setConfirm(null)}
               onPublish={() => void publishing.publish(true)}
             />
-            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.block?.title ?? props.bucket?.title ?? `${props.program} ${props.degree}`} />
-            {!isBlock && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
+            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.bucket?.title ?? `${props.program} ${props.degree}`} />
+            {!isBucket && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
           </NodeActionsProvider>
         </TermProvider>
-      </BlockLibraryProvider>
     </RegistryProvider>
   )
 }

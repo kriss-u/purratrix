@@ -33,13 +33,6 @@ const EditorQuery = graphql(`
       title
       doc
     }
-    publishedBlocks {
-      id
-      title
-      doc
-      entryNodeId
-      exitNodeId
-    }
     registry {
       kind
       key
@@ -77,7 +70,6 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
       termDates={(data.draft.termDates as Record<string, string>) ?? {}}
       deadlinesLocked={data.draft.deadlinesLocked}
       registry={buildRegistry(data.registry)}
-      library={data.publishedBlocks}
       buckets={data.publishedBuckets}
     />
   )

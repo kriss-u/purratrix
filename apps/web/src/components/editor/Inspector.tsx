@@ -8,7 +8,6 @@ import { ConnectorPanel } from './inspector/ConnectorPanel'
 import { LinePanel } from './inspector/LinePanel'
 import { LinkedStepPanel } from './inspector/LinkedStepPanel'
 import { PublishCheckPanel } from './inspector/PublishCheckPanel'
-import { BlockStepPanel, PlacedBlockPanel } from './inspector/SharedBlockPanels'
 import { StagePanel } from './inspector/StagePanel'
 import { StepPanel } from './inspector/StepPanel'
 import type { LineSpec, PickedLine, RouteState } from './inspector/types'
@@ -62,15 +61,6 @@ export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues
 
   if (edge) {
     return <ConnectorPanel edge={edge} nodes={nodes} registry={registry} onConnector={onConnector} onEdgeSide={onEdgeSide} onEdgeAuto={onEdgeAuto} onDelete={onDelete} />
-  }
-
-  const raw = node?.data.kind === 'step' ? (node.data.raw as { source?: string; blockId?: string } | undefined) : undefined
-  if (node && raw?.source === 'block') {
-    return <PlacedBlockPanel node={node} blockId={raw.blockId as string} onDelete={onDelete} />
-  }
-
-  if (node?.data.kind === 'step' && node.data.shared) {
-    return <BlockStepPanel node={node} nodes={nodes} />
   }
 
   if (node?.data.kind === 'stage') {

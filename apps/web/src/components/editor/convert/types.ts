@@ -12,7 +12,6 @@ export type StepData = {
   flag?: boolean
   /** What is wrong with the step, shown in place of the default message when flagged. */
   flagText?: string
-  raw?: unknown
   /** The bucket step this one is an instance of, and which of its fields are its own. See `NodeRef`. */
   ref?: NodeRefT
   overrides?: string[]
@@ -21,11 +20,6 @@ export type StepData = {
   endLine?: LeadLineT
   /** On: the step is as wide as its title needs, and a group hugs its steps. Resizing by hand turns it off. */
   autoFit?: boolean
-  /**
-   * Set on a step that belongs to a shared block placed in this roadmap (the value is the placement's id). Its words, type and connectors come from the block, so here
-   * it can only be moved and resized: that arrangement is the roadmap's own and is saved with the placement. Not saved as a step.
-   */
-  shared?: string
   /** Only while a step is dragged over this group: the group it would join. Drawn as feedback, never saved. */
   dropTarget?: boolean
   /** For a labeled group: how many lines its label took when its steps were last laid out. Not saved. A change pushes the steps below it. */

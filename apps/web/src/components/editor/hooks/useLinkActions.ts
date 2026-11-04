@@ -1,5 +1,5 @@
 import { useReactFlow } from '@xyflow/react'
-import { detach, importItem, itemFromSelection, resetAll, resetField, resolveRefs, type BlockInput, type BucketInput, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { detach, importItem, itemFromSelection, resetAll, resetField, resolveRefs, type BucketInput, type Registry, type RoadmapDocT } from '@ecm/graph-core'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { docToFlow, type FlowEdge, type FlowNode } from '../convert'
 import { newId } from '../editorUtils'
@@ -7,7 +7,6 @@ import { newId } from '../editorUtils'
 type Args = {
   doc: RoadmapDocT
   registry: Registry
-  library: Map<string, BlockInput>
   buckets: Map<string, BucketInput>
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
@@ -22,17 +21,17 @@ type Args = {
  * What the author can do with linked steps and with a bucket's items: import an item, take a field back from its master, cut a link, and mark a selection as an item.
  * Each one works out the new document and puts it on the canvas, so undo and autosave see it like any other change.
  */
-export function useLinkActions({ doc, registry, library, buckets, setNodes, setEdges, setItems, setHiddenRefs, center, selectedIds }: Args) {
+export function useLinkActions({ doc, registry, buckets, setNodes, setEdges, setItems, setHiddenRefs, center, selectedIds }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
 
   const show = useCallback(
     (next: RoadmapDocT) => {
-      const f = docToFlow(next, registry, library)
+      const f = docToFlow(next, registry)
       setNodes(f.nodes)
       setEdges(f.edges)
       setHiddenRefs(next.hiddenRefs ?? [])
     },
-    [registry, library, setNodes, setEdges, setHiddenRefs],
+    [registry, setNodes, setEdges, setHiddenRefs],
   )
   const read = useCallback((d: RoadmapDocT) => resolveRefs(d, buckets).doc, [buckets])
 

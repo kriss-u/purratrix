@@ -1,8 +1,7 @@
-import { expandBlocks, type BlockInput } from './blocks'
 import { resolveRefs, type BucketInput } from './links'
 import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers'
 import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render'
-import { BLOCK_TYPE_KEY, HOLDER_TYPES } from './route'
+import { HOLDER_TYPES } from './route'
 import { audienceLabel, conditionPill, type ConditionClauseT } from './conditions'
 import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema'
 import { resolveDeadline, type ResolvedDeadline } from './terms'
@@ -67,26 +66,17 @@ export type CompileResult = { graph: CompiledGraph; issues: CompileIssue[] }
  * Compiles a roadmap document into the flat graph served to readers: inline nodes are resolved,
  * disconnected nodes are held back, and the reading order is computed along route edges.
  * Steps linked to a bucket (`buckets`, by id) take the values they do not override from their masters first (see `resolveRefs`).
- * Shared blocks (`blocks`, by id) are expanded in place; a block that is not there is reported as `block_missing`.
  * A step's deadline takes its own date if it has one, otherwise the roadmap term's date for that kind of deadline (`termDates`).
  */
-export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>, blocks?: Map<string, BlockInput>, asBlock = false, buckets?: Map<string, BucketInput>): CompileResult {
+export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>, buckets?: Map<string, BucketInput>, asBucket = false): CompileResult {
   const linked = resolveRefs(migrateMarkers(parseRoadmapDoc(input)), buckets)
   const parsed = linked.doc
-  // The teal group is only ever the place a shared block is put. One drawn by hand (an inline node) is reported before blocks are expanded into such groups.
-  const issues: CompileIssue[] = parsed.nodes.flatMap((n) =>
-    n.source === 'inline' && n.typeKey === BLOCK_TYPE_KEY
-      ? [{ kind: 'inline_shared_group', nodeId: n.id, message: 'A shared group is placed from the Shared blocks list, not drawn by hand. Make it a shared block first.' }]
-      : [],
-  )
+  const issues: CompileIssue[] = []
   issues.push(...linked.issues)
-  const expanded = expandBlocks(parsed, blocks)
-  const doc: RoadmapDocT = expanded.doc
-  issues.push(...expanded.issues)
+  const doc: RoadmapDocT = parsed
   const nodes: CompiledNode[] = []
 
   for (const n of doc.nodes) {
-    if (n.source === 'block') continue
     if (knownTypes && !knownTypes.has(n.typeKey)) {
       issues.push({ kind: 'unknown_type', nodeId: n.id, message: `Unknown node type ${n.typeKey}` })
     }
@@ -130,9 +120,9 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
 
   const fullRoute = routeChain(doc.rootNodeId, nodes, doc.edges)
   const rootId = fullRoute[0] ?? doc.rootNodeId
-  // In a shared block (`asBlock`), the root counts as on the route only when something is connected to it: a lone, unconnected first step is asked about
+  // In a bucket (`asBucket`), the root counts as on the route only when something is connected to it: a lone, unconnected first step is asked about
   // like any other step (it needs a connection to the route, or to be marked as do any time). A roadmap's root is always the start of its route.
-  const rootAlone = asBlock && nodes.length > 1 && !adjacency.get(rootId)?.size
+  const rootAlone = asBucket && nodes.length > 1 && !adjacency.get(rootId)?.size
   const reachable = new Set<string>(rootAlone ? [] : [rootId])
   const queue = rootAlone ? [] : [rootId]
   while (queue.length) {
@@ -156,7 +146,6 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
   const isAnytime = (id: string) => anytimeIds.has(id) || underOneOf(id, anytimeIds)
   // Groups only organise: they are never asked to be on the route, and the steps inside one are placed by it. Only the steps outside any group need a
   // place on the route (or to be marked as do any time).
-  // (A placed shared block is a step like any other, so it does need its place; only the steps inside it are placed by it.)
   const isGroup = (id: string) => typeOf.get(id) === 'group_box'
   const inHolder = (id: string) => {
     for (let p = parentOf.get(id); p; p = parentOf.get(p)) if (HOLDER_TYPES.includes(typeOf.get(p) ?? '')) return true

@@ -1,6 +1,6 @@
 import { builder } from '../builder.js'
 import { and, eq } from 'drizzle-orm'
-import { block, db, program, roadmap, roadmapPublished } from '../db.js'
+import { db, program, roadmap, roadmapPublished } from '../db.js'
 
 export const ViewerRef = builder.objectRef<{ email: string; role: string }>('Viewer')
 ViewerRef.implement({
@@ -88,70 +88,6 @@ DegreeLevelRef.implement({
     name: t.exposeString('name'),
     state: t.exposeString('state'),
     inUse: t.exposeInt('inUse'),
-  }),
-})
-
-export const BlockRef = builder.objectRef<{ id: string; slug: string; title: string; state: string; isPublished: boolean; inUse: number }>('Block')
-BlockRef.implement({
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    slug: t.exposeString('slug'),
-    title: t.exposeString('title'),
-    state: t.exposeString('state'),
-    isPublished: t.exposeBoolean('isPublished'),
-    inUse: t.exposeInt('inUse'),
-  }),
-})
-
-export const BlockUsageRef = builder.objectRef<{ id: string; title: string; program: string; degree: string; inDraft: boolean; inPublished: boolean }>('BlockUsage')
-BlockUsageRef.implement({
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    title: t.exposeString('title'),
-    program: t.exposeString('program'),
-    degree: t.exposeString('degree'),
-    inDraft: t.exposeBoolean('inDraft'),
-    inPublished: t.exposeBoolean('inPublished'),
-  }),
-})
-
-export const BlockDraftRef = builder.objectRef<{ blockId: string; versionId: string; rev: number; doc: unknown; title: string; entryNodeId: string; exitNodeId: string; problems: string[]; isPublished: boolean }>('BlockDraft')
-BlockDraftRef.implement({
-  fields: (t) => ({
-    blockId: t.exposeID('blockId'),
-    versionId: t.exposeID('versionId'),
-    rev: t.exposeInt('rev'),
-    doc: t.field({ type: 'JSON', resolve: (d) => d.doc }),
-    title: t.exposeString('title'),
-    entryNodeId: t.exposeString('entryNodeId'),
-    exitNodeId: t.exposeString('exitNodeId'),
-    problems: t.exposeStringList('problems'),
-    isPublished: t.exposeBoolean('isPublished'),
-  }),
-})
-
-/** A block's newest published version, for the roadmap editor to draw and size a block it places. */
-export const PublishedBlockRef = builder.objectRef<{ id: string; title: string; doc: unknown; entryNodeId: string; exitNodeId: string }>('PublishedBlock')
-PublishedBlockRef.implement({
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    title: t.exposeString('title'),
-    doc: t.field({ type: 'JSON', resolve: (b) => b.doc }),
-    entryNodeId: t.exposeString('entryNodeId'),
-    exitNodeId: t.exposeString('exitNodeId'),
-  }),
-})
-
-export const SaveBlockResultRef = builder.objectRef<{ rev: number; problems: string[] }>('SaveBlockResult')
-SaveBlockResultRef.implement({ fields: (t) => ({ rev: t.exposeInt('rev'), problems: t.exposeStringList('problems') }) })
-
-export const PublishBlockResultRef = builder.objectRef<{ ok: boolean; problems: string[]; blockedRoadmaps: string[]; draft?: NextDraft }>('PublishBlockResult')
-PublishBlockResultRef.implement({
-  fields: (t) => ({
-    ok: t.exposeBoolean('ok'),
-    problems: t.exposeStringList('problems'),
-    blockedRoadmaps: t.exposeStringList('blockedRoadmaps'),
-    draft: t.field({ type: NextDraftRef, nullable: true, resolve: (r) => r.draft ?? null }),
   }),
 })
 

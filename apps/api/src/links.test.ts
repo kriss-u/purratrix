@@ -95,7 +95,7 @@ test('instances of instances work to four levels and a loop is reported', () => 
 
 test('the compiler applies links', () => {
   const d = doc([step('r', 'Start', 0, 0), inst('i', 'i20', 300, 0)], [{ id: 'e', source: 'r', target: 'i', connectorKey: 'route' }])
-  const { graph } = compileRoadmap(d, undefined, {}, undefined, false, buckets)
+  const { graph } = compileRoadmap(d, undefined, {}, buckets)
   assert.equal(graph.nodes.find((n) => n.id === 'i')?.title, 'Obtain I-20')
 })
 

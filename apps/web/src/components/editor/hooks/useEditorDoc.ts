@@ -1,5 +1,5 @@
 import { useEdgesState, useNodesState } from '@xyflow/react'
-import { hasLinks, migrateMarkers, parseRoadmapDoc, resolveRefs, RoadmapDoc, trackOverrides, type BlockInput, type BucketInput, type RoadmapDocT } from '@ecm/graph-core'
+import { hasLinks, migrateMarkers, parseRoadmapDoc, resolveRefs, RoadmapDoc, trackOverrides, type BucketInput, type RoadmapDocT } from '@ecm/graph-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Density } from '../arrange'
 import { docToFlow, flowToDoc, type FlowEdge, type FlowNode } from '../convert'
@@ -11,10 +11,8 @@ import type { EditorProps } from '../editorTypes'
  */
 export function useEditorDoc(props: EditorProps) {
   const { registry } = props
-  // A bucket is edited like a shared block (no route, no term), so the screens that differ for blocks differ for it too.
-  const isBlock = !!props.block || !!props.bucket
-
-  const library = useMemo(() => new Map((props.library ?? []).map((b) => [b.id, { ...b, doc: parseRoadmapDoc(b.doc), specs: registry.nodes } as BlockInput])), [props.library, registry])
+  // A bucket has no route, term or start and end lines, so some screens differ for it.
+  const isBucket = !!props.bucket
 
   /** The buckets this document links to. A bucket's own links are already read. */
   const buckets = useMemo(() => new Map((props.buckets ?? []).map((b) => [b.id, { id: b.id, title: b.title, doc: parseRoadmapDoc(b.doc) } as BucketInput])), [props.buckets])
@@ -23,14 +21,14 @@ export function useEditorDoc(props: EditorProps) {
   // Steps linked to a bucket are shown with the master's current values, and carry on from there: what the author changes becomes an override.
   const startDoc = useMemo(() => resolveRefs(migrateMarkers(parseRoadmapDoc(props.doc)), buckets).doc, [props.doc, buckets])
   const base = useRef<RoadmapDocT>(startDoc)
-  const initial = useMemo(() => docToFlow(startDoc, registry, library), [startDoc, registry, library])
+  const initial = useMemo(() => docToFlow(startDoc, registry), [startDoc, registry])
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initial.edges)
 
   // These toolbar choices are saved with the roadmap once they have been made (undefined means never chosen: snap is then on, tidy off).
   const [snapChoice, setSnapChoice] = useState<boolean | undefined>(startDoc.snap)
   const snap = snapChoice ?? true
-  /** When on, auto-arrange also tidies the groups: their steps are fitted and spread evenly, and each group shrinks to hold them. Shared blocks follow it too. */
+  /** When on, auto-arrange also tidies the groups: their steps are fitted and spread evenly, and each group shrinks to hold them. */
   const [tidyChoice, setTidyChoice] = useState<boolean | undefined>(startDoc.tidy)
   const tidy = tidyChoice ?? true
   /** When on, auto format spreads the steps inside each group evenly. */
@@ -40,8 +38,8 @@ export function useEditorDoc(props: EditorProps) {
   const [shrinkGroupsChoice, setShrinkGroupsChoice] = useState<boolean | undefined>(startDoc.shrinkGroups)
   const shrinkGroups = shrinkGroupsChoice ?? true
 
-  // How much room the arrangement leaves. It belongs to the roadmap and is saved with it once someone picks one, so the steps of a shared block are
-  // spread the same way for everyone, and again whenever the block changes. Until then the roadmap is balanced and nothing is saved.
+  // How much room the arrangement leaves. It belongs to the roadmap and is saved with it once someone picks one, so every
+  // editor arranges it the same way. Until then the roadmap is balanced and nothing is saved.
   const [densityChoice, setDensityChoice] = useState<Density | undefined>(startDoc.density)
   const density: Density = densityChoice ?? 'balanced'
 
@@ -83,8 +81,7 @@ export function useEditorDoc(props: EditorProps) {
   const valid = useMemo(() => RoadmapDoc.safeParse(doc).success, [doc])
 
   return {
-    isBlock,
-    library,
+    isBucket,
     buckets,
     items,
     setItems,

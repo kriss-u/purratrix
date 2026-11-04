@@ -8,7 +8,7 @@ export type FormatOptions = { shrinkNodes: boolean; spread: boolean; shrinkGroup
 
 /**
  * Gives every step the least width and height its text needs, exactly what double clicking its border does: wrapped text stays wrapped, so the width
- * becomes that of its widest line, and the height follows. A step stays where its top left corner is. The steps of shared blocks are left alone (a step resized
+ * becomes that of its widest line, and the height follows. A step stays where its top left corner is. (a step resized
  * by hand is shrunk too, as double clicking its border would). Groups then shrink to hold their shrunk steps and their title, so a group is never narrower than
  * what is in it. Returns the same array when nothing changes.
  */
@@ -17,7 +17,7 @@ export function shrinkNodes(nodes: FlowNode[], registry: Registry): FlowNode[] {
   const next = nodes.map((n) => {
     if (n.data.kind !== 'step') return n
     const d = n.data as StepData
-    if (d.shared || CONTAINER_TYPES.includes(d.typeKey)) return n
+    if (CONTAINER_TYPES.includes(d.typeKey)) return n
     const spec = registry.nodes[d.typeKey]
     const w = Math.max(40, tightNodeWidth(d.content.title, d.w, spec, decoOf(d)))
     const h = Math.max(32, minNodeHeight(d.content.title, w, spec, decoOf(d)))

@@ -2,7 +2,6 @@ import { and, isNull, sql } from 'drizzle-orm'
 import { db, registryEntry, roadmap } from './db.js'
 import { DEADLINE_TYPES } from './deadline-types.js'
 import { DEGREE_LEVELS } from './degree-levels.js'
-import { seedSampleRoadmap } from './seed-roadmap.js'
 
 const NODE_TYPES = [
   { key: 'key_step', name: 'Key step', shape: 'rounded_box', fill: '#FDE047', border: '#000000', borderWidth: 3, radius: 8, text: '#000000', weight: 600, icon: null, meaning: 'Key step' },
@@ -16,7 +15,7 @@ const NODE_TYPES = [
   { key: 'callout', name: 'Callout', shape: 'rounded_box', fill: '#E0F2FE', border: '#0369A1', borderWidth: 1, radius: 8, text: '#0C4A6E', weight: 400, icon: 'info', meaning: 'Note on a step' },
   { key: 'milestone', name: 'Milestone', shape: 'rounded_box', fill: '#000000', border: '#000000', borderWidth: 1, radius: 16, text: '#FFFFFF', weight: 600, icon: 'flag', meaning: 'Goal at the end of the route' },
   { key: 'group_box', name: 'Group', shape: 'group', fill: '#FFFFFF', border: '#A1A1AA', borderWidth: 1.5, radius: 10, text: '#000000', weight: 400, icon: null, meaning: 'Group of tasks under a step' },
-  { key: 'subroadmap_group', name: 'Shared block', shape: 'container', fill: 'transparent', border: '#0F766E', borderWidth: 2, radius: 12, text: '#0F766E', weight: 500, icon: null, meaning: 'Shared steps used by more than one roadmap' },
+  { key: 'subroadmap_group', name: 'Sub-roadmap group', shape: 'container', fill: 'transparent', border: '#0F766E', borderWidth: 2, radius: 12, text: '#0F766E', weight: 500, icon: null, meaning: 'A group of steps that belong together' },
 ]
 
 const CONNECTORS = [
@@ -66,5 +65,4 @@ async function backfillDegreeLevels(): Promise<void> {
 
 await seedRegistry()
 await backfillDegreeLevels()
-await seedSampleRoadmap()
 await db.$client.end()

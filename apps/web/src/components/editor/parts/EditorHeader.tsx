@@ -6,7 +6,7 @@ import type { Banner, SaveStatus } from '../editorTypes'
 import { BackIcon } from '../icons'
 
 type Props = {
-  isBlock: boolean
+  isBucket: boolean
   status: SaveStatus
   published: boolean
   publishing: boolean
@@ -18,14 +18,14 @@ type Props = {
 }
 
 /** The bar across the top: back link, save status, and the Preview, Discard draft and Publish buttons. */
-export function EditorHeader({ isBlock, status, published, publishing, onPreview, onExport, canExport, onDiscard, onPublish }: Props) {
+export function EditorHeader({ isBucket, status, published, publishing, onPreview, onExport, canExport, onDiscard, onPublish }: Props) {
   return (
     <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
       <Logo href="/admin" compact />
       <Button asChild size="sm" variant="ghost">
-        <NextLink href={isBlock ? '/admin/blocks' : '/admin'}>
+        <NextLink href={isBucket ? '/admin/buckets' : '/admin'}>
           <BackIcon />
-          {isBlock ? 'Shared nodes' : 'Roadmaps'}
+          {isBucket ? 'Shared nodes' : 'Roadmaps'}
         </NextLink>
       </Button>
       <Box flex="1" />
@@ -35,7 +35,7 @@ export function EditorHeader({ isBlock, status, published, publishing, onPreview
       <Button size="sm" variant="outline" onClick={onExport} disabled={!canExport} title={canExport ? 'Download or copy the map as PNG, JPEG, SVG or PDF' : 'Fix the empty or invalid fields first'}>
         Export
       </Button>
-      {!isBlock && (
+      {!isBucket && (
         <Button size="sm" variant="outline" onClick={onPreview} disabled={status === 'conflict'}>
           Preview
         </Button>

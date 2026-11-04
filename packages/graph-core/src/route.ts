@@ -3,7 +3,7 @@ export type Box = { x: number; y: number; w: number; h: number }
 type SideName = 'top' | 'right' | 'bottom' | 'left'
 
 /** Node types that only hold other steps, so a connector may cross them. Everything else is something a connector has to go around. */
-/** The node type a shared block is drawn as in a roadmap: the teal group that holds the block's steps. */
+/** The teal sub-roadmap group. Older roadmaps drew shared blocks as this type; it is now an ordinary group that holds steps. */
 export const BLOCK_TYPE_KEY = 'subroadmap_group'
 
 export const HOLDER_TYPES = ['group_box', BLOCK_TYPE_KEY]

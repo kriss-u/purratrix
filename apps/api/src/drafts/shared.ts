@@ -1,7 +1,6 @@
 import { compileRoadmap, type CompileIssue, type RoadmapDocT } from '@ecm/graph-core'
 import { and, eq } from 'drizzle-orm'
 import { db, registryEntry, roadmap } from '../db.js'
-import { blocksForDoc } from '../blocks.js'
 import { bucketsForDoc } from '../buckets.js'
 
 export const BLOCKING_KINDS = new Set(['unknown_type', 'block_missing', 'inline_shared_group'])
@@ -46,6 +45,6 @@ export async function activeNodeTypes(): Promise<Set<string>> {
  * Compiles a document against the active registry and returns the problems an editor should see.
  */
 export async function checkDoc(doc: unknown, termDates: Record<string, string>): Promise<{ issues: CompileIssue[]; heldBack: string[] }> {
-  const { graph, issues } = compileRoadmap(doc, await activeNodeTypes(), termDates, await blocksForDoc(doc), false, await bucketsForDoc(doc))
+  const { graph, issues } = compileRoadmap(doc, await activeNodeTypes(), termDates, await bucketsForDoc(doc))
   return { issues, heldBack: graph.needsReview }
 }

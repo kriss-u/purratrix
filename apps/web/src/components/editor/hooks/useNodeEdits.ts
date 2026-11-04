@@ -114,7 +114,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
   )
 
   /**
-   * Puts the given nodes in a new group that just holds them (stages and the steps of shared blocks are left out), and returns its id. Nodes already inside
+   * Puts the given nodes in a new group that just holds them (stages are left out), and returns its id. Nodes already inside
    * another of the given nodes keep their place there. The group goes in the group the nodes share, or on the canvas when they are in different ones.
    */
   const groupNodes = useCallback(
@@ -122,7 +122,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
       const gid = newId('n')
       setNodes((ns) => {
         const byId = new Map(ns.map((n) => [n.id, n]))
-        const chosen = new Set(ids.filter((i) => { const n = byId.get(i); return n && n.data.kind === 'step' && !(n.data as StepData).shared }))
+        const chosen = new Set(ids.filter((i) => { const n = byId.get(i); return n && n.data.kind === 'step' }))
         // Only the outermost of the chosen: a node whose group is also chosen goes along with it.
         const top = [...chosen].map((i) => byId.get(i)!).filter((n) => { for (let p = n.parentId; p; p = byId.get(p)?.parentId) if (chosen.has(p)) return false; return true })
         if (top.length === 0) return ns

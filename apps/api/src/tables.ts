@@ -71,37 +71,6 @@ export const roadmapPublished = pgTable('roadmap_published', {
 })
 
 /**
- * A shared block: a small graph (a sub-roadmap or a single step) that many roadmaps place and follow. Its content lives in `block_version`.
- */
-export const block = pgTable('block', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  slug: text('slug').notNull().unique('block_slug_key'),
-  title: text('title').notNull(),
-  state: text('state').notNull().default('active'),
-  createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
-})
-
-export const blockVersion = pgTable(
-  'block_version',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    blockId: uuid('block_id')
-      .notNull()
-      .references(() => block.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
-    number: integer('number').notNull(),
-    /** draft, published or archived. Roadmaps always follow the newest published version. */
-    state: text('state').notNull(),
-    rev: integer('rev').notNull().default(0),
-    doc: jsonb('doc').notNull(),
-    /** The step the route enters the block at, and the step it leaves from. Both are ids in `doc`. */
-    entryNodeId: text('entry_node_id').notNull(),
-    exitNodeId: text('exit_node_id').notNull(),
-    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
-  },
-  (t) => [unique('block_version_block_id_number_key').on(t.blockId, t.number)],
-)
-
-/**
  * A bucket: a document of reusable items (steps, groups, routed notes) that roadmaps link to, like a component library on one page. Its layout does not matter.
  * Roadmaps follow the newest published version of the bucket. Its content lives in `bucket_version`.
  */

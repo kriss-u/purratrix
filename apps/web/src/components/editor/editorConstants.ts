@@ -8,8 +8,6 @@ export const NO_GUIDES = { lines: [] as Guide[], boxes: [] as GuideBox[] }
 
 export const DRAG_TYPE = 'application/x-ecm-palette'
 export const STAGE_KEY = '__stage__'
-/** Palette keys that start with this place the shared block with the id after it. */
-export const BLOCK_KEY = 'block:'
 
 export const HISTORY_LIMIT = 100
 export const HISTORY_MERGE_MS = 500

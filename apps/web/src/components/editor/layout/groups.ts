@@ -121,8 +121,6 @@ export function fitGroups(nodes: FlowNode[], registry: Registry): FlowNode[] {
     const group = result.find((n) => n.id === first.id) ?? first
     const g = group.data as StepData
     if (!isContainer(group)) continue
-    // A shared block's group is sized by the block's own layout (see blockLayout), never by the usual fitting.
-    if ((g.raw as { source?: string } | undefined)?.source === 'block') continue
     // Fitting to the steps inside is the default for a group; only one that has been resized by hand (or switched off) keeps its own size.
     const hug = g.autoFit !== false
     // Every group keeps a fixed padding between its border and its steps, so a step never sits against the border.

@@ -1,14 +1,13 @@
 import { useReactFlow } from '@xyflow/react'
-import { blockFootprint, BLOCK_TYPE_KEY, fitNodeWidth, minNodeHeight, type BlockInput, type Registry } from '@ecm/graph-core'
+import { fitNodeWidth, minNodeHeight, type Registry } from '@ecm/graph-core'
 import type { Dispatch, DragEvent, SetStateAction } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, stageCorner, type FlowEdge, type FlowNode } from '../convert'
-import { BLOCK_KEY, DRAG_TYPE, STAGE_KEY } from '../editorConstants'
+import { DRAG_TYPE, STAGE_KEY } from '../editorConstants'
 import { newId, snapTo10 } from '../editorUtils'
 
 type Args = {
   registry: Registry
-  library: Map<string, BlockInput>
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
   /** Shows which group or connector a node dropped here would attach to (null clears it). */
@@ -23,7 +22,7 @@ type Args = {
  * Putting new things on the canvas: dropping a palette item, or arming it with a click and then clicking where it goes. While armed, a
  * preview follows the cursor and Escape (or a right-click) puts the item down.
  */
-export function useAddItems({ registry, library, setNodes, setEdges, hintNew, attachNew, orientNew }: Args) {
+export function useAddItems({ registry, setNodes, setEdges, hintNew, attachNew, orientNew }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const canvasRef = useRef<HTMLDivElement>(null)
   // The palette item picked by clicking it. While set, a preview follows the cursor and the next canvas click places it.
@@ -43,25 +42,9 @@ export function useAddItems({ registry, library, setNodes, setEdges, hintNew, at
     [centreOfView],
   )
 
-  /** Builds a node of the given registry type (or shared block), centred on `at` or at the middle of the visible canvas. Null for an unknown block. */
+  /** Builds a node of the given registry type, centred on `at` or at the middle of the visible canvas. */
   const buildStep = useCallback(
     (typeKey: string, at?: { x: number; y: number }): FlowNode | null => {
-      if (typeKey.startsWith(BLOCK_KEY)) {
-        const lib = library.get(typeKey.slice(BLOCK_KEY.length))
-        if (!lib) return null
-        const fp = blockFootprint(lib.doc)
-        const raw = { source: 'block' as const, id: newId('n'), blockId: lib.id, typeKey: BLOCK_TYPE_KEY, x: 0, y: 0, w: fp.w, h: fp.h, anytime: false, params: {} }
-        return {
-          id: raw.id,
-          type: 'step',
-          position: place(at, fp.w, fp.h),
-          width: fp.w,
-          height: fp.h,
-          zIndex: 0,
-          selected: true,
-          data: { kind: 'step', typeKey: BLOCK_TYPE_KEY, anytime: false, w: fp.w, h: fp.h, raw, content: { title: lib.title, details: '', links: [], condition: [], rule: null } },
-        }
-      }
       const spec = registry.nodes[typeKey]
       const title = typeKey === 'group_box' ? '' : (spec?.name ?? 'New step')
       // A new step starts as small as its title allows, not at the type's large default. Groups and notes keep their default size.
@@ -81,7 +64,7 @@ export function useAddItems({ registry, library, setNodes, setEdges, hintNew, at
         data: { kind: 'step', typeKey, anytime: false, autoFit: true, w, h, content: { title, details: '', links: [], condition: [], rule: null } },
       }
     },
-    [registry, library, place],
+    [registry, place],
   )
 
   /** Adds a node of the given registry type at the middle of the visible canvas (or at `at`) and selects it. */

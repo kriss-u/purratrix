@@ -3,24 +3,24 @@ import { depthOf, fitGroups, groupNeeds, reach } from '../layout'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
 
 /**
- * Auto-arrange inside a group, with the same two parts the roadmap has (see `arrangeItems` in graph-core, which a placed shared block uses too): steps joined by
+ * Auto-arrange inside a group, with the same two parts the roadmap has (see `arrangeItems` in graph-core): steps joined by
  * connectors are laid out along those connectors, straight, with the connector lengths the density preset gives the roadmap's own route; and the pieces (a set
  * of linked steps, or a step nothing links to another) are spread evenly. Even spacing is for steps that stand apart; it never re-spaces steps a route joins.
  * The group is then made to fit its steps again.
  */
 export function distributeGroupItems(nodes: FlowNode[], density: Density, registry?: Registry, only?: string, edges: FlowEdge[] = []): FlowNode[] {
-  // A shared block has no outer group to draw, but its steps are spread as if it did: `BLOCK_ROOT` stands for the whole canvas as one implicit group.
-  const wholeBlock = only === BLOCK_ROOT
-  if (wholeBlock) only = undefined
+  // A bucket has no outer group to draw, but its steps are spread as if it did: `BUCKET_ROOT` stands for the whole canvas as one implicit group.
+  const wholeBucket = only === BUCKET_ROOT
+  if (wholeBucket) only = undefined
   const links: Link[] = edges.map((e) => ({ source: e.source, target: e.target, route: (e.data?.connectorKey ?? 'route') === 'route', sourceSide: e.sourceHandle ?? undefined, targetSide: e.targetHandle ?? undefined }))
   // Groups are arranged from the innermost outwards: a group is arranged and fitted to its steps before the group it is in arranges it as one of its own.
   let current = nodes
   const byId0 = new Map(nodes.map((n) => [n.id, n]))
-  const containers = nodes.filter((n) => nodes.some((k) => k.parentId === n.id && k.data.kind === 'step' && !(k.data as StepData).shared))
+  const containers = nodes.filter((n) => nodes.some((k) => k.parentId === n.id && k.data.kind === 'step'))
   const levels = [...new Set(containers.map((g) => depthOf(g, byId0)))].sort((a, b) => b - a)
   for (const level of levels) {
     const children = new Map<string, FlowNode[]>()
-    for (const n of current) if (n.parentId && n.data.kind === 'step' && !(n.data as StepData).shared) children.set(n.parentId, [...(children.get(n.parentId) ?? []), n])
+    for (const n of current) if (n.parentId && n.data.kind === 'step') children.set(n.parentId, [...(children.get(n.parentId) ?? []), n])
     const byId = new Map(current.map((n) => [n.id, n]))
     const moved = new Map<string, { x: number; y: number }>()
     for (const [groupId, kids] of children) {
@@ -36,9 +36,9 @@ export function distributeGroupItems(nodes: FlowNode[], density: Density, regist
     // This level's groups take their new contents' size, so the next level out sees them as they now are.
     if (registry) current = fitGroups(current, registry)
   }
-  if (wholeBlock) {
+  if (wholeBucket) {
     // The implicit group last, once every real group inside it has its final size.
-    const top = current.filter((n) => !n.parentId && n.data.kind === 'step' && !(n.data as StepData).shared)
+    const top = current.filter((n) => !n.parentId && n.data.kind === 'step')
     if (top.length > 1) {
       const all = new Map(current.map((n) => [n.id, n]))
       const spots = arrangeItems(withPorts(top, links, all), liftLinks(links, top.map((k) => k.id), all), density)
@@ -106,8 +106,8 @@ function liftLinks(links: Link[], itemIds: string[], byId: Map<string, FlowNode>
   return out
 }
 
-/** Stands for the whole canvas of a shared block, treated as one group that is not drawn. */
-export const BLOCK_ROOT = '__block__'
+/** Stands for the whole canvas of a bucket, treated as one group that is not drawn. */
+export const BUCKET_ROOT = '__block__'
 
 /** Whether a node is inside the group `groupId`, at any depth. */
 function isInside(n: FlowNode, groupId: string, byId: Map<string, FlowNode>): boolean {
@@ -133,7 +133,6 @@ export function shrinkGroups(nodes: FlowNode[], registry: Registry): FlowNode[] 
     const group = result.find((n) => n.id === listed.id)!
     const g = group.data as StepData
     if (group.data.kind !== 'step' || !CONTAINER_TYPES.includes(g.typeKey)) continue
-    if ((g.raw as { source?: string } | undefined)?.source === 'block') continue
     const need = groupNeeds(group, result, registry, 16)
     if (!need) continue
     const x1 = Math.max(need.x1, need.x0 + need.labelW)

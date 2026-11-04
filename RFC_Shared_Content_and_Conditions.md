@@ -74,7 +74,7 @@ The Inspector's "Who needs this step?" has, for each question, a select (Everyon
 
 ## 4. Phase 2: linked items from buckets (replaces shared blocks)
 
-Status: engine, storage, compile, the bucket editor and the import and override screens are written on `feat/linked-items`. The screens have not been tried in a browser. The shared blocks of the first attempt were removed from the data (Nov 4, 2026) and their screens are still in the code, to be deleted once the new screens exist.
+Status: engine, storage, compile, the bucket editor and the import and override screens are written on `feat/linked-items`. The screens have not been tried in a browser. The shared blocks of the first attempt were removed from the data and the code (Nov 4, 2026).
 
 ### 4.1 Why not blocks
 
@@ -114,7 +114,7 @@ A master stores a deadline *type* (priority, regular, ...). Each roadmap resolve
 | Draft preview reads buckets | Built |
 | Overrides on connectors in the inspector; viewing which connector fields are own | Not built (connector overrides are tracked and saved) |
 | Layout sync notice and edit warnings (section 5) | Not built |
-| Remove block code and screens (`/admin/blocks`, shared block palette, `blocks` API) | Not done |
+| Remove block code and screens (`/admin/blocks`, shared block palette, `blocks` API, block-based sample roadmaps in the seed) | Done. Migration `0009_drop_blocks.sql` drops the two empty block tables; apply it once the running app is on this code |
 
 ## 5. Layout when shared content changes
 

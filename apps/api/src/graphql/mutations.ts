@@ -4,64 +4,14 @@ import { builder } from '../builder.js'
 import { and } from 'drizzle-orm'
 import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket, renameBucket, restoreBucket, saveBucketDraft } from '../bucket/index.js'
 import { BucketRef, SaveBucketResultRef, PublishBucketResultRef } from './refs.js'
-import { archiveBlock, createBlock, listBlocks, publishBlock, renameBlock, restoreBlock, saveBlockDraft } from '../blocks.js'
 import { archiveProgram, listPrograms, saveProgram } from '../programs.js'
 import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft } from '../drafts.js'
 import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.js'
 import { Term } from '@ecm/graph-core'
 import { env } from '../env.js'
-import { ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, BlockRef, SaveBlockResultRef, PublishBlockResultRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
+import { ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
 
 builder.mutationFields((t) => ({
-  createBlock: t.field({
-    type: BlockRef,
-    authScopes: { editor: true },
-    args: { title: t.arg.string({ required: true }) },
-    resolve: async (_root, { title }) => {
-      const created = await createBlock(title)
-      return (await listBlocks()).find((b) => b.id === created.id)!
-    },
-  }),
-  renameBlock: t.boolean({
-    authScopes: { editor: true },
-    args: { blockId: t.arg.id({ required: true }), title: t.arg.string({ required: true }) },
-    resolve: async (_root, { blockId, title }) => {
-      await renameBlock(String(blockId), title)
-      return true
-    },
-  }),
-  archiveBlock: t.boolean({
-    authScopes: { editor: true },
-    args: { blockId: t.arg.id({ required: true }) },
-    resolve: async (_root, { blockId }) => {
-      await archiveBlock(String(blockId))
-      return true
-    },
-  }),
-  restoreBlock: t.boolean({
-    authScopes: { editor: true },
-    args: { blockId: t.arg.id({ required: true }) },
-    resolve: async (_root, { blockId }) => {
-      await restoreBlock(String(blockId))
-      return true
-    },
-  }),
-  saveBlockDraft: t.field({
-    type: SaveBlockResultRef,
-    authScopes: { editor: true },
-    args: {
-      blockId: t.arg.id({ required: true }),
-      doc: t.arg({ type: 'JSON', required: true }),
-      baseRev: t.arg.int({ required: true }),
-    },
-    resolve: (_root, a) => saveBlockDraft(String(a.blockId), a.doc, a.baseRev),
-  }),
-  publishBlock: t.field({
-    type: PublishBlockResultRef,
-    authScopes: { editor: true },
-    args: { blockId: t.arg.id({ required: true }) },
-    resolve: (_root, { blockId }) => publishBlock(String(blockId)),
-  }),
   createRoadmap: t.field({
     type: RoadmapSummaryRef,
     authScopes: { editor: true },

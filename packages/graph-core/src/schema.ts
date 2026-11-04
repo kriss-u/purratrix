@@ -17,8 +17,6 @@ export const LeadLine = z.object({
   length: z.number().min(20).max(400),
 })
 
-export const ParamValue = z.union([z.string(), z.number(), z.boolean()])
-
 /** A step's detail page: what the step is, in markdown. Drafts saved before the field was renamed from `why` are read as if they said `details`. */
 const NodeContentShape = z.object({
   title: z.string().max(120),
@@ -88,32 +86,16 @@ const Placement = z.object({
   titlePos: z.object({ x: z.number(), y: z.number() }).optional(),
 })
 
-export const DocNode = z.discriminatedUnion('source', [
-  Placement.extend({ source: z.literal('inline'), content: NodeContent, ref: NodeRef.optional(), overrides: z.array(z.string()).optional() }),
-  Placement.extend({
-    source: z.literal('block'),
-    blockId: z.string(),
-    params: z.record(z.string(), ParamValue).default({}),
-    /**
-     * Where this roadmap puts the block's steps, when it moved them from the places the density gives them: each step's top left corner measured from the
-     * top left of the block's steps area (see `blockLayout`). Only positions are kept here; the steps' words, types and connectors always come from the block.
-     * Auto-arrange and changing the density clear it.
-     */
-    stepOffsets: z.record(z.string(), z.object({ x: z.number(), y: z.number() })).optional(),
-
-  }),
-])
+export const DocNode = Placement.extend({ source: z.literal('inline'), content: NodeContent, ref: NodeRef.optional(), overrides: z.array(z.string()).optional() })
 
 export const RoadmapDoc = z.object({
   schemaVersion: z.literal(1),
   /**
-   * The spacing preset this roadmap is arranged with. The steps of a shared block are spread with it, and again whenever the block changes, so they always
-   * sit the way this roadmap's own steps do. Missing means balanced.
+   * The spacing preset this roadmap is arranged with. Missing means balanced.
    */
   density: z.enum(['compact', 'balanced', 'comfortable']).optional(),
   /**
-   * Whether this roadmap's arrangement also tidies: groups (and the steps of shared blocks) are fitted to their text and shrunk to hold what is in them.
-   * Missing means off. Stored with the density so a changed shared block is laid out the same way again.
+   * Whether this roadmap's arrangement also tidies: groups are fitted to their text and shrunk to hold what is in them. Missing means off.
    */
   tidy: z.boolean().optional(),
   /** Whether auto format spreads the steps inside each group evenly. Missing means on. */

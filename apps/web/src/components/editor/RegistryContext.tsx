@@ -1,6 +1,6 @@
 'use client'
 
-import type { BlockInput, Registry, TermT } from '@ecm/graph-core'
+import type { Registry, TermT } from '@ecm/graph-core'
 import { createContext, useContext } from 'react'
 
 const RegistryContext = createContext<Registry>({ nodes: {}, connectors: {} })
@@ -12,17 +12,6 @@ export const RegistryProvider = RegistryContext.Provider
  */
 export function useRegistry(): Registry {
   return useContext(RegistryContext)
-}
-
-const BlockLibraryContext = createContext<Map<string, BlockInput>>(new Map())
-
-export const BlockLibraryProvider = BlockLibraryContext.Provider
-
-/**
- * Reads the shared blocks (by id) that the roadmap editor can place and draw.
- */
-export function useBlockLibrary(): Map<string, BlockInput> {
-  return useContext(BlockLibraryContext)
 }
 
 export type TermState = { term: TermT | null; degreeLevel: string | null; termDates: Record<string, string>; locked: boolean }

@@ -27,7 +27,7 @@ pnpm run dev
 
 Docker Desktop must be running. Press Ctrl+C to stop all four. `pnpm dev:down` stops the database. Data stays in the Docker volume.
 
-On the first run, load the node types and the sample roadmap:
+On the first run, load the node types, connectors, degree levels and deadline types (create roadmaps and buckets in the admin):
 
 ```
 pnpm --filter @ecm/api db:seed

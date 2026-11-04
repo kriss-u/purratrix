@@ -6,7 +6,7 @@ import type { useEditorBackend } from '../useEditorBackend'
 
 type Args = {
   props: EditorProps
-  isBlock: boolean
+  isBucket: boolean
   backend: ReturnType<typeof useEditorBackend>
   save: () => Promise<void>
   revRef: MutableRefObject<number>
@@ -16,7 +16,7 @@ type Args = {
 }
 
 /** Publishing, previewing and discarding the draft, with the banner and dialogs state that goes with them. */
-export function usePublishing({ props, isBlock, backend, save, revRef, queue, discarding, setTermState }: Args) {
+export function usePublishing({ props, isBucket, backend, save, revRef, queue, discarding, setTermState }: Args) {
   const [banner, setBanner] = useState<Banner | null>(null)
   // The steps that are not on the route, when publishing needs the author to confirm leaving them out.
   const [confirm, setConfirm] = useState<string[] | null>(null)
@@ -58,15 +58,15 @@ export function usePublishing({ props, isBlock, backend, save, revRef, queue, di
         }
         setConfirm(null)
         setPublished(true)
-        if (!isBlock) setTermState((t) => ({ ...t, locked: true }))
+        if (!isBucket) setTermState((t) => ({ ...t, locked: true }))
         const unplaced = data.heldBack.length
         const review = unplaced ? ` ${unplaced} ${unplaced === 1 ? 'step is' : 'steps are'} not on the route and shown as they are; the roadmap is marked as needing review.` : ''
-        return setBanner({ tone: 'ok', text: (isBlock ? 'Published. Every roadmap that uses this block now shows this version.' : 'Published. Everyone can now see this version.') + review })
+        return setBanner({ tone: 'ok', text: (isBucket ? 'Published. Every roadmap that uses this block now shows this version.' : 'Published. Everyone can now see this version.') + review })
       }
       if (data.needsConfirm) return setConfirm(data.heldBack)
       setBanner({ tone: 'error', text: data.message })
     },
-    [save, backend, isBlock, revRef, setTermState],
+    [save, backend, isBucket, revRef, setTermState],
   )
 
   /** Saves pending changes so the preview shows the latest draft, then opens the draft preview in a new tab. */

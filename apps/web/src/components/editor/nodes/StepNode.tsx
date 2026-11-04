@@ -30,9 +30,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   const spec = registry.nodes[data.typeKey]
   // Steps and groups can be renamed in place. A plain group's title is optional, so it may be emptied.
   const holder = spec?.shape === 'container' || spec?.shape === 'group'
-  // A placed shared block is edited in the block itself: here its group can only be moved, connected or removed, and its steps moved and resized.
-  const sharedBlock = (data.raw as { source?: string } | undefined)?.source === 'block'
-  const canEdit = !!actions && !!spec && !sharedBlock && !data.shared
+  const canEdit = !!actions && !!spec
   const [editing, setEditing] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const measured = useMeasureVersion()
@@ -115,7 +113,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
           style={editorStyle(spec, data.w, editBox, editFont)}
         />
       )}
-      {resizable && !editing && actions && !sharedBlock && !data.shared && (
+      {resizable && !editing && actions && (
         <>
           {SIDE_DIRS.map((d) => (
             <div key={d} className={`nopan nodrag rz rz-side rz-${d}`} onPointerDown={(e) => startResize(e, d)} onDoubleClick={(e) => reclaim(e, d)} />

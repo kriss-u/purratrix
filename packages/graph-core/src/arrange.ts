@@ -1,4 +1,4 @@
-import { DEFAULT_DENSITY, DENSITIES, type Density } from '../density'
+import { DEFAULT_DENSITY, DENSITIES, type Density } from './density'
 
 /** Something to arrange: its box (top left corner and size) and how far what hangs off it (its start and end lines) reaches past that box. */
 export type ArrangeItem = { id: string; x: number; y: number; w: number; h: number; reach: { top: number; right: number; bottom: number; left: number }; port?: { x: number; y: number } }
@@ -88,7 +88,7 @@ function routeOrder(members: ArrangeItem[], links: ArrangeLink[], at: Map<string
 }
 
 /**
- * Arranges the items of a group, or of a shared block's frame, the way the roadmap arranges its own route. There are two parts, for different items.
+ * Arranges the items of a group, the way the roadmap arranges its own route. There are two parts, for different items.
  *
  * The route part: items joined by connectors are laid out along those connectors, in the order the connectors lead through them, one after the other down a column
  * (or along a row, when they sit in a row), lined up on their centres so the connectors run straight. A connector is as long as the density preset makes the

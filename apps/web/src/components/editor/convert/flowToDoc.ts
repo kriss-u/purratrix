@@ -42,11 +42,10 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
     .sort((a, b) => a.x - b.x)
 
   const docNodes = nodes
-    .filter((n) => n.data.kind === 'step' && !(n.data as StepData).shared)
+    .filter((n) => n.data.kind === 'step')
     .map((n) => {
       const d = n.data as StepData
       const pos = absolute(n)
-      if (d.raw) return { ...(d.raw as RoadmapDocT['nodes'][number]), x: pos.x, y: pos.y, w: d.w, h: d.h, parentId: n.parentId, startLine: d.startLine, endLine: d.endLine, autoFit: d.autoFit, titlePos: d.titlePos }
       return {
         source: 'inline' as const,
         id: n.id,
@@ -66,7 +65,7 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
       }
     })
 
-  const docEdges = edges.filter((e) => !(e.id.includes('/') && byId.get(e.source)?.parentId && (byId.get(e.source)?.data as StepData).shared)).map((e) => ({
+  const docEdges = edges.map((e) => ({
     id: e.id,
     source: e.source,
     target: e.target,

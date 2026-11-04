@@ -36,15 +36,13 @@ type Args = {
   makeRoom: (...ids: string[]) => void
   patchStage: (id: string, patch: Partial<StageData>) => void
   setParent: (id: string, parentId: string | null) => void
-  /** Called with the steps of placed shared blocks that were just moved, so their new places are kept. */
-  onSharedMoved: (stepIds: string[]) => void
 }
 
 /**
  * Everything that happens while nodes are dragged: snapping to the grid and to other steps (with smart guides), stages sliding along the
  * connector they are glued to, the hints for which group or connector a drop would attach to, and the attaching itself on release.
  */
-export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settle, makeRoom, patchStage, setParent, onSharedMoved }: Args) {
+export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settle, makeRoom, patchStage, setParent }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const { zoom } = useViewport()
   const zoomRef = useRef(1)
@@ -112,8 +110,7 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
     let leaving: Point | null = null
     for (const c of draggedSteps) {
       const node = byId.get(c.id)
-      // A step of a shared block always stays in its block's group, so it never joins or leaves a group by being moved.
-      if (!node || node.data.kind !== 'step' || (node.data as StepData).shared || !c.position) continue
+      if (!node || node.data.kind !== 'step' || !c.position) continue
       const moved = { ...node, position: c.position }
       const to = groupAfterDrop(all, moved, withDescendants(all, draggedIds))
       if (to && to !== node.parentId) target = to
@@ -206,8 +203,8 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
       setGroupHint(null)
       setLeaveHint(null)
       setGuides(NO_GUIDES)
-      // A dropped step keeps its place and the others make room; shared block steps (and stages) are still moved off whatever they overlap.
-      const own = (d: FlowNode) => d.data.kind === 'step' && !(d.data as StepData).shared
+      // A dropped step keeps its place and the others make room; stages are still moved off whatever they overlap.
+      const own = (d: FlowNode) => d.data.kind === 'step'
       makeRoom(...dragged.filter(own).map((d) => d.id))
       settle(...dragged.filter((d) => !own(d)).map((d) => d.id))
       const all = rf.getNodes()
@@ -221,16 +218,13 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
           if ((n.data as StageData).connectorId) continue
           const hit = nearestConnector(all, allEdges, n, GLUE_REACH)
           if (hit) patchStage(n.id, { connectorId: hit.connectorId, at: hit.at })
-        } else if (!(n.data as StepData).shared) {
+        } else {
           const target = groupAfterDrop(all, n, withDescendants(all, dropped))
           if (target !== (n.parentId ?? null)) setParent(n.id, target)
         }
       }
-      // Steps of a placed shared block stay in their block; where the roadmap put them is kept with the placement.
-      const movedShared = dragged.filter((n) => n.data.kind === 'step' && (n.data as StepData).shared).map((n) => n.id)
-      if (movedShared.length) onSharedMoved(movedShared)
     },
-    [rf, patchStage, setParent, settle, makeRoom, onSharedMoved],
+    [rf, patchStage, setParent, settle, makeRoom],
   )
 
   /** The ids a node being added is never matched against: its own drag preview. */
