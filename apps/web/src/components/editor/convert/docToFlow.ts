@@ -47,6 +47,8 @@ export function docToFlow(doc: RoadmapDocT, registry: Registry, blocks?: Map<str
       w: size.w,
       h: size.h,
       raw: inline ? undefined : n,
+      ref: inline ? n.ref : undefined,
+      overrides: inline ? n.overrides : undefined,
       startLine: n.startLine,
       endLine: n.endLine,
       autoFit: n.autoFit,

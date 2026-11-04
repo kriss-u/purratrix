@@ -2,16 +2,23 @@ import { Badge, Box, Button, Flex, Stack, Text } from '@chakra-ui/react'
 import { LEGACY_MARKER_TYPES, BLOCK_TYPE_KEY, termLabel, type Registry } from '@ecm/graph-core'
 import { OVERLAY_TYPES } from '../convert'
 import { BLOCK_KEY, STAGE_KEY } from '../editorConstants'
-import type { Banner, LibraryBlock } from '../editorTypes'
+import type { Banner, LibraryBlock, LibraryBucket } from '../editorTypes'
 import { PaletteSwatch } from '../PaletteSwatch'
 import type { TermState } from '../RegistryContext'
 import { BlockTitleField } from './BlockTitleField'
+import { ImportList, ItemsPanel } from './BucketPalette'
+import type { RoadmapDocT } from '@ecm/graph-core'
 import { PaletteItem } from './PaletteItem'
 
 type Props = {
   isBlock: boolean
   registry: Registry
   library?: LibraryBlock[]
+  /** Roadmap: the buckets items can be imported from. */
+  buckets?: LibraryBucket[]
+  onImport?: (bucketId: string, itemId: string) => boolean
+  /** Bucket: the items it offers and how to change them. */
+  bucketItems?: { items: NonNullable<RoadmapDocT['items']>; selectedCount: number; onMake: (name: string) => boolean; onRemove: (id: string) => void; onRename: (id: string, name: string) => void }
   published: boolean
   armed: string | null
   onToggle: (key: string) => void
@@ -28,7 +35,7 @@ type Props = {
 }
 
 /** The left column: what is being edited (roadmap term or block title) and the palette of things to add to the map. */
-export function PaletteSidebar({ isBlock, registry, library, published, armed, onToggle, onDragStart, program, degree, termState, onOpenTerm, blockTitle, rename, onBanner }: Props) {
+export function PaletteSidebar({ isBlock, registry, library, buckets, onImport, bucketItems, published, armed, onToggle, onDragStart, program, degree, termState, onOpenTerm, blockTitle, rename, onBanner }: Props) {
   const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key) && s.key !== BLOCK_TYPE_KEY)
   return (
     <Flex direction="column" w="260px" borderRightWidth="1px" borderColor="border.muted" flexShrink={0}>
@@ -79,7 +86,9 @@ export function PaletteSidebar({ isBlock, registry, library, published, armed, o
             ))}
           </>
         )}
-        <Text fontSize="sm" color="fg.muted">Drag an item onto the canvas, or click it and then click where it should go. Esc cancels.</Text>
+        {!isBlock && buckets && onImport && <ImportList buckets={buckets} onImport={onImport} />}
+        {bucketItems && <ItemsPanel {...bucketItems} />}
+        <Text fontSize="sm" color="fg.muted" mt="3">Drag an item onto the canvas, or click it and then click where it should go. Esc cancels.</Text>
       </Stack>
     </Flex>
   )

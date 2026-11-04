@@ -62,6 +62,7 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
         endLine: d.endLine,
         autoFit: d.autoFit,
         titlePos: d.titlePos,
+        ...(d.ref ? { ref: d.ref, overrides: d.overrides ?? [] } : {}),
       }
     })
 
@@ -74,8 +75,9 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
     connectorKey: e.data?.connectorKey ?? 'route',
     via: e.data?.via?.length ? e.data.via : undefined,
     viaAuto: e.data?.via?.length && e.data.viaAuto ? true : undefined,
+    ...(e.data?.ref ? { ref: e.data.ref, overrides: e.data.overrides ?? [] } : {}),
   }))
 
   const rootNodeId = docNodes.some((n) => n.id === base.rootNodeId) ? base.rootNodeId : (docNodes[0]?.id ?? base.rootNodeId)
-  return { schemaVersion: 1, ...(settings?.density ? { density: settings.density } : {}), ...(settings?.tidy !== undefined ? { tidy: settings.tidy } : {}), ...(settings?.spread !== undefined ? { spread: settings.spread } : {}), ...(settings?.shrinkGroups !== undefined ? { shrinkGroups: settings.shrinkGroups } : {}), ...(settings?.snap !== undefined ? { snap: settings.snap } : {}), rootNodeId, stages, nodes: docNodes, edges: docEdges }
+  return { schemaVersion: 1, ...(settings?.density ? { density: settings.density } : {}), ...(settings?.tidy !== undefined ? { tidy: settings.tidy } : {}), ...(settings?.spread !== undefined ? { spread: settings.spread } : {}), ...(settings?.shrinkGroups !== undefined ? { shrinkGroups: settings.shrinkGroups } : {}), ...(settings?.snap !== undefined ? { snap: settings.snap } : {}), rootNodeId, stages, nodes: docNodes, edges: docEdges, ...(settings?.items ? { items: settings.items } : {}), ...(settings?.hiddenRefs?.length ? { hiddenRefs: settings.hiddenRefs } : {}) }
 }

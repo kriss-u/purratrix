@@ -1,0 +1,193 @@
+'use client'
+
+import { Badge, Box, Button, Dialog, Field, Flex, Input, Portal, Stack, Table, Text } from '@chakra-ui/react'
+import { useMutation } from '@apollo/client/react'
+import NextLink from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
+import { graphql } from '@/gql'
+
+const CreateBucketMutation = graphql(`
+  mutation CreateBucket($title: String!) {
+    createBucket(title: $title) {
+      id
+    }
+  }
+`)
+
+const RenameBucketMutation = graphql(`
+  mutation RenameBucket($bucketId: ID!, $title: String!) {
+    renameBucket(bucketId: $bucketId, title: $title)
+  }
+`)
+
+const ArchiveBucketMutation = graphql(`
+  mutation ArchiveBucket($bucketId: ID!) {
+    archiveBucket(bucketId: $bucketId)
+  }
+`)
+
+const RestoreBucketMutation = graphql(`
+  mutation RestoreBucket($bucketId: ID!) {
+    restoreBucket(bucketId: $bucketId)
+  }
+`)
+
+export type BucketRow = { id: string; slug: string; title: string; state: string; isPublished: boolean; items: number; inUse: number }
+
+type Draft = { id: string | null; title: string }
+
+/**
+ * The list of buckets, with the number of items each offers and the number of roadmaps that link to it. Create, rename, archive and restore from here; the steps are edited in the bucket editor.
+ */
+export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
+  const router = useRouter()
+  const [create, creating] = useMutation(CreateBucketMutation)
+  const [rename, renaming] = useMutation(RenameBucketMutation)
+  const [archive] = useMutation(ArchiveBucketMutation)
+  const [restore] = useMutation(RestoreBucketMutation)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pageError, setPageError] = useState<string | null>(null)
+  const active = buckets.filter((b) => b.state === 'active')
+  const archived = buckets.filter((b) => b.state !== 'active')
+  const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
+
+  const submit = async () => {
+    if (!draft) return
+    setError(null)
+    try {
+      if (draft.id) {
+        await rename({ variables: { bucketId: draft.id, title: draft.title } })
+        setDraft(null)
+        router.refresh()
+      } else {
+        const result = await create({ variables: { title: draft.title } })
+        const id = result.data?.createBucket.id
+        setDraft(null)
+        if (id) router.push(`/admin/buckets/${id}`)
+      }
+    } catch (e) {
+      setError(messageOf(e))
+    }
+  }
+
+  const run = async (action: () => Promise<unknown>) => {
+    setPageError(null)
+    try {
+      await action()
+      router.refresh()
+    } catch (e) {
+      setPageError(messageOf(e))
+    }
+  }
+
+  return (
+    <Stack gap="6">
+      <Flex justify="flex-end">
+        <Button onClick={() => { setError(null); setDraft({ id: null, title: '' }) }}>New bucket</Button>
+      </Flex>
+
+      {pageError && <Text role="alert" color="fg.error" fontSize="sm">{pageError}</Text>}
+
+      <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflow="hidden">
+        <Table.Root size="lg">
+          <Table.Header>
+            <Table.Row>
+              <Table.ColumnHeader pl="6" fontWeight="medium" color="gray.700">Bucket</Table.ColumnHeader>
+              <Table.ColumnHeader fontWeight="medium" color="gray.700">Status</Table.ColumnHeader>
+              <Table.ColumnHeader fontWeight="medium" color="gray.700">Used in</Table.ColumnHeader>
+              <Table.ColumnHeader />
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {active.length === 0 && (
+              <Table.Row>
+                <Table.Cell colSpan={4} pl="6" color="gray.700">No buckets yet. Create one for steps, groups and notes that more than one roadmap needs.</Table.Cell>
+              </Table.Row>
+            )}
+            {active.map((b) => (
+              <Table.Row key={b.id}>
+                <Table.Cell pl="6" fontWeight="semibold">{b.title}</Table.Cell>
+                <Table.Cell>
+                  <Text as="span" bg={b.isPublished ? 'black' : 'transparent'} color={b.isPublished ? 'white' : 'black'} borderWidth="1px" borderColor="black" borderRadius="sm" px="2" py="0.5" fontSize="sm">
+                    {b.isPublished ? 'Published' : 'Draft only'}
+                  </Text>
+                </Table.Cell>
+                <Table.Cell color="gray.700">{b.inUse === 0 ? 'No roadmaps' : `${b.inUse} roadmap${b.inUse === 1 ? '' : 's'}`}</Table.Cell>
+                <Table.Cell textAlign="end" pr="6">
+                  <Flex gap="2" justify="flex-end">
+                    <Button asChild size="sm" variant="outline">
+                      <NextLink href={`/admin/buckets/${b.id}`}>Edit</NextLink>
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setError(null); setDraft({ id: b.id, title: b.title }) }}>Rename</Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      title={b.inUse > 0 ? 'Roadmaps still link to this bucket, so it cannot be archived yet' : 'Stop offering this bucket'}
+                      onClick={() => void run(() => archive({ variables: { bucketId: b.id } }))}
+                    >
+                      Archive
+                    </Button>
+                  </Flex>
+                </Table.Cell>
+              </Table.Row>
+            ))}
+          </Table.Body>
+        </Table.Root>
+      </Box>
+
+      {archived.length > 0 && (
+        <Box>
+          <Text fontWeight="semibold" mb="2">Archived</Text>
+          <Stack gap="2">
+            {archived.map((b) => (
+              <Flex key={b.id} align="center" gap="3">
+                <Text>{b.title}</Text>
+                <Badge variant="outline">Archived</Badge>
+                <Button size="xs" variant="outline" onClick={() => void run(() => restore({ variables: { bucketId: b.id } }))}>Restore</Button>
+              </Flex>
+            ))}
+          </Stack>
+        </Box>
+      )}
+
+      <Dialog.Root open={draft !== null} onOpenChange={(e) => !e.open && setDraft(null)}>
+        <Portal>
+          <Dialog.Backdrop />
+          <Dialog.Positioner>
+            <Dialog.Content
+              as="form"
+              onSubmit={(e: React.FormEvent) => {
+                e.preventDefault()
+                void submit()
+              }}
+            >
+              <Dialog.Header>
+                <Dialog.Title>{draft?.id ? 'Rename the bucket' : 'New bucket'}</Dialog.Title>
+              </Dialog.Header>
+              <Dialog.Body>
+                {draft && (
+                  <Stack gap="3">
+                    <Field.Root required>
+                      <Field.Label>Title</Field.Label>
+                      <Input value={draft.title} placeholder="Graduate admission" onChange={(e) => setDraft({ ...draft, title: e.target.value })} borderColor="gray.400" />
+                      <Field.HelperText fontSize="xs">
+                        {draft.id ? 'The title is only the name shown in the list.' : 'You will add its steps and mark the items in the editor next.'}
+                      </Field.HelperText>
+                    </Field.Root>
+                    {error && <Text role="alert" color="fg.error" fontSize="sm">{error}</Text>}
+                  </Stack>
+                )}
+              </Dialog.Body>
+              <Dialog.Footer>
+                <Button variant="outline" type="button" onClick={() => setDraft(null)}>Cancel</Button>
+                <Button type="submit" loading={creating.loading || renaming.loading} disabled={!draft?.title.trim()}>{draft?.id ? 'Save' : 'Create and open editor'}</Button>
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Portal>
+      </Dialog.Root>
+    </Stack>
+  )
+}

@@ -1,6 +1,10 @@
 import { builder } from '../builder.js'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { block, blockVersion, db, program, registryEntry, roadmap, roadmapPublished } from '../db.js'
+import { bucket, bucketVersion } from '../db.js'
+import { bucketProblems, getOrCreateBucketDraft, listBuckets, publishedBuckets } from '../bucket/index.js'
+import { bucketsForDoc } from '../buckets.js'
+import { BucketRef, BucketDraftRef, PublishedBucketRef } from './refs.js'
 import { blockUsage, getOrCreateBlockDraft, listBlocks } from '../blocks.js'
 import { listPrograms, roadmapWithProgram } from '../programs.js'
 import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.js'
@@ -140,5 +144,23 @@ builder.queryFields((t) => ({
     type: [RoadmapSummaryRef],
     authScopes: { editor: true },
     resolve: () => db.select(roadmapWithProgram).from(roadmap).innerJoin(program, eq(program.id, roadmap.programId)).orderBy(asc(program.name), asc(roadmap.title)),
+  }),
+}))
+
+builder.queryFields((t) => ({
+  buckets: t.field({ type: [BucketRef], authScopes: { editor: true }, resolve: () => listBuckets() }),
+  publishedBuckets: t.field({ type: [PublishedBucketRef], authScopes: { editor: true }, resolve: () => publishedBuckets() }),
+  bucketDraft: t.field({
+    type: BucketDraftRef,
+    authScopes: { editor: true },
+    args: { bucketId: t.arg.id({ required: true }) },
+    resolve: async (_root, { bucketId }) => {
+      const id = String(bucketId)
+      const draft = await getOrCreateBucketDraft(id)
+      const [found] = await db.select().from(bucket).where(eq(bucket.id, id)).limit(1)
+      const [published] = await db.select({ id: bucketVersion.id }).from(bucketVersion).where(and(eq(bucketVersion.bucketId, id), eq(bucketVersion.state, 'published'))).limit(1)
+      const doc = parseRoadmapDoc(draft.doc)
+      return { bucketId: id, versionId: draft.id, rev: draft.rev, doc: draft.doc, title: found!.title, problems: bucketProblems(doc, await bucketsForDoc(doc)), isPublished: !!published }
+    },
   }),
 }))

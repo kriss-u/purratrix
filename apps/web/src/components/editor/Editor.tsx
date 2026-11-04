@@ -1,6 +1,6 @@
 'use client'
 
-import { Background, ConnectionMode, ReactFlow, ReactFlowProvider, SelectionMode, useViewport } from '@xyflow/react'
+import { Background, ConnectionMode, ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, useViewport } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Box, Flex } from '@chakra-ui/react'
@@ -10,7 +10,7 @@ import { ExportDialog } from '../ExportDialog'
 import { computeDropHint } from './dropHint'
 import { reconnectRadiusFor } from './editorConstants'
 import type { EditorProps } from './editorTypes'
-import { CONTAINER_TYPES, type FlowNode, type StepData } from './convert'
+import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from './convert'
 import { RouteEdge } from './edges'
 import { useAddItems } from './hooks/useAddItems'
 import { useAutosave } from './hooks/useAutosave'
@@ -26,6 +26,7 @@ import { useLocalIssues } from './hooks/useLocalIssues'
 import { useNodeEdits } from './hooks/useNodeEdits'
 import { usePublishing } from './hooks/usePublishing'
 import { useRouteLines } from './hooks/useRouteLines'
+import { useLinkActions } from './hooks/useLinkActions'
 import { useUndoRedo } from './hooks/useUndoRedo'
 import { isTypingTarget } from './editorUtils'
 import { Inspector } from './Inspector'
@@ -53,7 +54,7 @@ const edgeTypes = { route: RouteEdge }
  */
 function EditorInner(props: EditorProps) {
   const { registry } = props
-  const backend = useEditorBackend(props.roadmapId, props.block?.id)
+  const backend = useEditorBackend(props.roadmapId, props.block?.id, props.bucket?.id)
   const { x: vx, y: vy, zoom } = useViewport()
 
   const d = useEditorDoc(props)
@@ -129,6 +130,22 @@ function EditorInner(props: EditorProps) {
   const lines = useRouteLines({ doc, setNodes, setEdges, selectedCount: selection.selectedCount, selectedEdgeCount: selection.selectedEdgeCount, publish: publishing.publish })
   const drag = useDragFeedback({ snap: d.snap, onNodesChange: d.onNodesChange, setNodes, setEdges, settle: layout.settle, makeRoom: layout.makeRoom, patchStage: nodeEdits.patchStage, setParent: nodeEdits.setParent, onSharedMoved: layout.saveSharedPositions })
   const add = useAddItems({ registry, library, setNodes, setEdges, hintNew: drag.hintNew, attachNew: drag.attachNew, orientNew: drag.orientNew })
+  const rf = useReactFlow<FlowNode, FlowEdge>()
+  const links = useLinkActions({
+    doc,
+    registry,
+    library,
+    buckets: d.buckets,
+    setNodes,
+    setEdges,
+    setItems: d.setItems,
+    setHiddenRefs: d.setHiddenRefs,
+    center: () => {
+      const r = add.canvasRef.current?.getBoundingClientRect()
+      return r ? rf.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 }) : { x: 0, y: 0 }
+    },
+    selectedIds: () => nodes.filter((n) => n.selected && n.data.kind === 'step').map((n) => n.id),
+  })
   const display = useDisplayGraph({ nodes, edges, held: local.held, groupHint: drag.groupHint, glueHint: drag.glueHint })
 
   // True while a connection is being dragged out of a point, so every point on every step shows as a place to drop it.
@@ -180,6 +197,9 @@ function EditorInner(props: EditorProps) {
                   isBlock={isBlock}
                   registry={registry}
                   library={props.library}
+                  buckets={props.buckets}
+                  onImport={links.importOne}
+                  bucketItems={props.bucket ? { items: d.items ?? [], selectedCount: nodes.filter((n) => n.selected && n.data.kind === 'step').length, onMake: links.makeItem, onRemove: links.removeItem, onRename: links.renameItem } : undefined}
                   published={publishing.published}
                   armed={add.armed}
                   onToggle={add.toggleArmed}
@@ -191,7 +211,7 @@ function EditorInner(props: EditorProps) {
                   degree={props.degree}
                   termState={termState}
                   onOpenTerm={() => setTermOpen(true)}
-                  blockTitle={props.block?.title ?? ''}
+                  blockTitle={props.block?.title ?? props.bucket?.title ?? ''}
                   rename={backend.rename}
                   onBanner={publishing.setBanner}
                 />
@@ -303,6 +323,7 @@ function EditorInner(props: EditorProps) {
                     onStage={nodeEdits.patchStage}
                     onConnector={nodeEdits.setConnector}
                     onDelete={connectorEdits.deleteSelected}
+                    linked={{ bucketTitle: (id) => d.buckets.get(id)?.title ?? '', onReset: links.resetOne, onResetAll: links.resetEvery, onDetach: links.cut }}
                     onDistribute={layout.distributeGroup}
                     onUngroup={ungroupNode}
                     selectedCount={selection.selectedCount}
@@ -334,7 +355,7 @@ function EditorInner(props: EditorProps) {
               onClose={() => publishing.setConfirm(null)}
               onPublish={() => void publishing.publish(true)}
             />
-            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.block?.title ?? `${props.program} ${props.degree}`} />
+            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.block?.title ?? props.bucket?.title ?? `${props.program} ${props.degree}`} />
             {!isBlock && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
           </NodeActionsProvider>
         </TermProvider>

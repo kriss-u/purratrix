@@ -74,7 +74,7 @@ The Inspector's "Who needs this step?" has, for each question, a select (Everyon
 
 ## 4. Phase 2: linked items from buckets (replaces shared blocks)
 
-Status: engine, storage and compile are implemented on `feat/linked-items`. The bucket editor and the import and override screens are not built. The shared blocks of the first attempt were removed from the data (Nov 4, 2026) and their screens are still in the code, to be deleted once the new screens exist.
+Status: engine, storage, compile, the bucket editor and the import and override screens are written on `feat/linked-items`. The screens have not been tried in a browser. The shared blocks of the first attempt were removed from the data (Nov 4, 2026) and their screens are still in the code, to be deleted once the new screens exist.
 
 ### 4.1 Why not blocks
 
@@ -107,12 +107,14 @@ A master stores a deadline *type* (priority, regular, ...). Each roadmap resolve
 | Piece | State |
 | --- | --- |
 | Document fields (`ref`, `overrides`, `items`, `hiddenRefs`), `resolveRefs`, compile | Done, with tests (`pnpm --filter @ecm/api test`) |
-| `bucket` and `bucket_version` tables, loader `bucketsForDoc`, used when saving, publishing and re-compiling | Done. Migration `0008_buckets.sql` is written and **not applied** |
-| Create, edit and publish buckets (API and screen) | Not built |
-| Import an item, override badges, reset to shared, detach, unlink a step | Not built |
-| Editor and preview compile with buckets | Not built |
+| Editing helpers: import an item, track overrides, reset a field, detach, own layout, hide a member, item from selection | Done, with tests |
+| `bucket` and `bucket_version` tables, loader, create, save, publish, rename, archive; publishing recompiles linking roadmaps | Done and checked on a scratch database. Migration `0008_buckets.sql` is **not applied** to the main database |
+| Buckets list and bucket editor (`/admin/buckets`), item panel | Built, type-checked, not tried in a browser |
+| Roadmap editor: import list, linked badge, reset and detach, overrides tracked as you edit, removed members stay removed | Built, type-checked, not tried in a browser |
+| Draft preview reads buckets | Built |
+| Overrides on connectors in the inspector; viewing which connector fields are own | Not built (connector overrides are tracked and saved) |
 | Layout sync notice and edit warnings (section 5) | Not built |
-| Remove block code and screens | After the screens above |
+| Remove block code and screens (`/admin/blocks`, shared block palette, `blocks` API) | Not done |
 
 ## 5. Layout when shared content changes
 

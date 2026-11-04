@@ -16,17 +16,23 @@ import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-
 type Documents = {
     "\n  query EditorBlock($id: ID!) {\n    viewer {\n      email\n    }\n    blockDraft(blockId: $id) {\n      blockId\n      versionId\n      rev\n      doc\n      title\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.EditorBlockDocument,
     "\n  query AdminBlocks {\n    viewer {\n      email\n    }\n    blocks {\n      id\n      slug\n      title\n      state\n      isPublished\n      inUse\n    }\n  }\n": typeof types.AdminBlocksDocument,
+    "\n  query EditorBucket($id: ID!) {\n    viewer {\n      email\n    }\n    bucketDraft(bucketId: $id) {\n      bucketId\n      versionId\n      rev\n      doc\n      title\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.EditorBucketDocument,
+    "\n  query AdminBuckets {\n    viewer {\n      email\n    }\n    buckets {\n      id\n      slug\n      title\n      state\n      isPublished\n      items\n      inUse\n    }\n  }\n": typeof types.AdminBucketsDocument,
     "\n  query AdminDeadlines {\n    viewer {\n      email\n    }\n    degreeLevels {\n      key\n      name\n      state\n      inUse\n    }\n    deadlineTypes {\n      key\n      name\n      rules\n      state\n      inUse\n    }\n  }\n": typeof types.AdminDeadlinesDocument,
     "\n  query AdminRoadmaps {\n    viewer {\n      email\n    }\n    degreeLevels {\n      key\n      name\n      state\n    }\n    programs {\n      id\n      name\n      state\n    }\n    adminRoadmaps {\n      id\n      slug\n      title\n      programId\n      program\n      degreeLevel\n      degree\n      term\n      isPublished\n      needsReview\n    }\n  }\n": typeof types.AdminRoadmapsDocument,
     "\n  query AdminPrograms {\n    viewer {\n      email\n    }\n    programs {\n      id\n      slug\n      name\n      state\n      inUse\n    }\n  }\n": typeof types.AdminProgramsDocument,
-    "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.EditorDraftDocument,
-    "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PreviewDraftDocument,
+    "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.EditorDraftDocument,
+    "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PreviewDraftDocument,
     "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n": typeof types.HomeRoadmapsDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
     "\n  mutation CreateBlock($title: String!) {\n    createBlock(title: $title) {\n      id\n    }\n  }\n": typeof types.CreateBlockDocument,
     "\n  mutation RenameBlock($blockId: ID!, $title: String!) {\n    renameBlock(blockId: $blockId, title: $title)\n  }\n": typeof types.RenameBlockDocument,
     "\n  mutation ArchiveBlock($blockId: ID!) {\n    archiveBlock(blockId: $blockId)\n  }\n": typeof types.ArchiveBlockDocument,
     "\n  mutation RestoreBlock($blockId: ID!) {\n    restoreBlock(blockId: $blockId)\n  }\n": typeof types.RestoreBlockDocument,
+    "\n  mutation CreateBucket($title: String!) {\n    createBucket(title: $title) {\n      id\n    }\n  }\n": typeof types.CreateBucketDocument,
+    "\n  mutation RenameBucket($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n": typeof types.RenameBucketDocument,
+    "\n  mutation ArchiveBucket($bucketId: ID!) {\n    archiveBucket(bucketId: $bucketId)\n  }\n": typeof types.ArchiveBucketDocument,
+    "\n  mutation RestoreBucket($bucketId: ID!) {\n    restoreBucket(bucketId: $bucketId)\n  }\n": typeof types.RestoreBucketDocument,
     "\n  mutation CloneRoadmap($roadmapId: ID!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    cloneRoadmap(roadmapId: $roadmapId, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": typeof types.CloneRoadmapDocument,
     "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": typeof types.SignInDocument,
     "\n  mutation CreateRoadmap($title: String!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": typeof types.CreateRoadmapDocument,
@@ -48,21 +54,30 @@ type Documents = {
     "\n  mutation SaveBlockDraft($blockId: ID!, $doc: JSON!, $baseRev: Int!) {\n    saveBlockDraft(blockId: $blockId, doc: $doc, baseRev: $baseRev) {\n      rev\n      problems\n    }\n  }\n": typeof types.SaveBlockDraftDocument,
     "\n  mutation RenameBlockFromEditor($blockId: ID!, $title: String!) {\n    renameBlock(blockId: $blockId, title: $title)\n  }\n": typeof types.RenameBlockFromEditorDocument,
     "\n  mutation PublishBlock($blockId: ID!) {\n    publishBlock(blockId: $blockId) {\n      ok\n      problems\n      blockedRoadmaps\n      draft {\n        rev\n        versionId\n      }\n    }\n  }\n": typeof types.PublishBlockDocument,
+    "\n  mutation SaveBucketDraft($bucketId: ID!, $doc: JSON!, $baseRev: Int!) {\n    saveBucketDraft(bucketId: $bucketId, doc: $doc, baseRev: $baseRev) {\n      rev\n      problems\n    }\n  }\n": typeof types.SaveBucketDraftDocument,
+    "\n  mutation RenameBucketFromEditor($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n": typeof types.RenameBucketFromEditorDocument,
+    "\n  mutation PublishBucket($bucketId: ID!) {\n    publishBucket(bucketId: $bucketId) {\n      ok\n      problems\n      blockedRoadmaps\n      draft {\n        rev\n        versionId\n      }\n    }\n  }\n": typeof types.PublishBucketDocument,
 };
 const documents: Documents = {
     "\n  query EditorBlock($id: ID!) {\n    viewer {\n      email\n    }\n    blockDraft(blockId: $id) {\n      blockId\n      versionId\n      rev\n      doc\n      title\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.EditorBlockDocument,
     "\n  query AdminBlocks {\n    viewer {\n      email\n    }\n    blocks {\n      id\n      slug\n      title\n      state\n      isPublished\n      inUse\n    }\n  }\n": types.AdminBlocksDocument,
+    "\n  query EditorBucket($id: ID!) {\n    viewer {\n      email\n    }\n    bucketDraft(bucketId: $id) {\n      bucketId\n      versionId\n      rev\n      doc\n      title\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.EditorBucketDocument,
+    "\n  query AdminBuckets {\n    viewer {\n      email\n    }\n    buckets {\n      id\n      slug\n      title\n      state\n      isPublished\n      items\n      inUse\n    }\n  }\n": types.AdminBucketsDocument,
     "\n  query AdminDeadlines {\n    viewer {\n      email\n    }\n    degreeLevels {\n      key\n      name\n      state\n      inUse\n    }\n    deadlineTypes {\n      key\n      name\n      rules\n      state\n      inUse\n    }\n  }\n": types.AdminDeadlinesDocument,
     "\n  query AdminRoadmaps {\n    viewer {\n      email\n    }\n    degreeLevels {\n      key\n      name\n      state\n    }\n    programs {\n      id\n      name\n      state\n    }\n    adminRoadmaps {\n      id\n      slug\n      title\n      programId\n      program\n      degreeLevel\n      degree\n      term\n      isPublished\n      needsReview\n    }\n  }\n": types.AdminRoadmapsDocument,
     "\n  query AdminPrograms {\n    viewer {\n      email\n    }\n    programs {\n      id\n      slug\n      name\n      state\n      inUse\n    }\n  }\n": types.AdminProgramsDocument,
-    "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.EditorDraftDocument,
-    "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PreviewDraftDocument,
+    "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.EditorDraftDocument,
+    "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PreviewDraftDocument,
     "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n": types.HomeRoadmapsDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
     "\n  mutation CreateBlock($title: String!) {\n    createBlock(title: $title) {\n      id\n    }\n  }\n": types.CreateBlockDocument,
     "\n  mutation RenameBlock($blockId: ID!, $title: String!) {\n    renameBlock(blockId: $blockId, title: $title)\n  }\n": types.RenameBlockDocument,
     "\n  mutation ArchiveBlock($blockId: ID!) {\n    archiveBlock(blockId: $blockId)\n  }\n": types.ArchiveBlockDocument,
     "\n  mutation RestoreBlock($blockId: ID!) {\n    restoreBlock(blockId: $blockId)\n  }\n": types.RestoreBlockDocument,
+    "\n  mutation CreateBucket($title: String!) {\n    createBucket(title: $title) {\n      id\n    }\n  }\n": types.CreateBucketDocument,
+    "\n  mutation RenameBucket($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n": types.RenameBucketDocument,
+    "\n  mutation ArchiveBucket($bucketId: ID!) {\n    archiveBucket(bucketId: $bucketId)\n  }\n": types.ArchiveBucketDocument,
+    "\n  mutation RestoreBucket($bucketId: ID!) {\n    restoreBucket(bucketId: $bucketId)\n  }\n": types.RestoreBucketDocument,
     "\n  mutation CloneRoadmap($roadmapId: ID!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    cloneRoadmap(roadmapId: $roadmapId, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": types.CloneRoadmapDocument,
     "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": types.SignInDocument,
     "\n  mutation CreateRoadmap($title: String!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": types.CreateRoadmapDocument,
@@ -84,6 +99,9 @@ const documents: Documents = {
     "\n  mutation SaveBlockDraft($blockId: ID!, $doc: JSON!, $baseRev: Int!) {\n    saveBlockDraft(blockId: $blockId, doc: $doc, baseRev: $baseRev) {\n      rev\n      problems\n    }\n  }\n": types.SaveBlockDraftDocument,
     "\n  mutation RenameBlockFromEditor($blockId: ID!, $title: String!) {\n    renameBlock(blockId: $blockId, title: $title)\n  }\n": types.RenameBlockFromEditorDocument,
     "\n  mutation PublishBlock($blockId: ID!) {\n    publishBlock(blockId: $blockId) {\n      ok\n      problems\n      blockedRoadmaps\n      draft {\n        rev\n        versionId\n      }\n    }\n  }\n": types.PublishBlockDocument,
+    "\n  mutation SaveBucketDraft($bucketId: ID!, $doc: JSON!, $baseRev: Int!) {\n    saveBucketDraft(bucketId: $bucketId, doc: $doc, baseRev: $baseRev) {\n      rev\n      problems\n    }\n  }\n": types.SaveBucketDraftDocument,
+    "\n  mutation RenameBucketFromEditor($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n": types.RenameBucketFromEditorDocument,
+    "\n  mutation PublishBucket($bucketId: ID!) {\n    publishBucket(bucketId: $bucketId) {\n      ok\n      problems\n      blockedRoadmaps\n      draft {\n        rev\n        versionId\n      }\n    }\n  }\n": types.PublishBucketDocument,
 };
 
 /**
@@ -111,6 +129,14 @@ export function graphql(source: "\n  query AdminBlocks {\n    viewer {\n      em
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  query EditorBucket($id: ID!) {\n    viewer {\n      email\n    }\n    bucketDraft(bucketId: $id) {\n      bucketId\n      versionId\n      rev\n      doc\n      title\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query EditorBucket($id: ID!) {\n    viewer {\n      email\n    }\n    bucketDraft(bucketId: $id) {\n      bucketId\n      versionId\n      rev\n      doc\n      title\n      isPublished\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query AdminBuckets {\n    viewer {\n      email\n    }\n    buckets {\n      id\n      slug\n      title\n      state\n      isPublished\n      items\n      inUse\n    }\n  }\n"): (typeof documents)["\n  query AdminBuckets {\n    viewer {\n      email\n    }\n    buckets {\n      id\n      slug\n      title\n      state\n      isPublished\n      items\n      inUse\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  query AdminDeadlines {\n    viewer {\n      email\n    }\n    degreeLevels {\n      key\n      name\n      state\n      inUse\n    }\n    deadlineTypes {\n      key\n      name\n      rules\n      state\n      inUse\n    }\n  }\n"): (typeof documents)["\n  query AdminDeadlines {\n    viewer {\n      email\n    }\n    degreeLevels {\n      key\n      name\n      state\n      inUse\n    }\n    deadlineTypes {\n      key\n      name\n      rules\n      state\n      inUse\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -123,11 +149,11 @@ export function graphql(source: "\n  query AdminPrograms {\n    viewer {\n      
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
+export function graphql(source: "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
+export function graphql(source: "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    publishedBlocks {\n      id\n      title\n      doc\n      entryNodeId\n      exitNodeId\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -152,6 +178,22 @@ export function graphql(source: "\n  mutation ArchiveBlock($blockId: ID!) {\n   
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation RestoreBlock($blockId: ID!) {\n    restoreBlock(blockId: $blockId)\n  }\n"): (typeof documents)["\n  mutation RestoreBlock($blockId: ID!) {\n    restoreBlock(blockId: $blockId)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CreateBucket($title: String!) {\n    createBucket(title: $title) {\n      id\n    }\n  }\n"): (typeof documents)["\n  mutation CreateBucket($title: String!) {\n    createBucket(title: $title) {\n      id\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RenameBucket($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n"): (typeof documents)["\n  mutation RenameBucket($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation ArchiveBucket($bucketId: ID!) {\n    archiveBucket(bucketId: $bucketId)\n  }\n"): (typeof documents)["\n  mutation ArchiveBucket($bucketId: ID!) {\n    archiveBucket(bucketId: $bucketId)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RestoreBucket($bucketId: ID!) {\n    restoreBucket(bucketId: $bucketId)\n  }\n"): (typeof documents)["\n  mutation RestoreBucket($bucketId: ID!) {\n    restoreBucket(bucketId: $bucketId)\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -236,6 +278,18 @@ export function graphql(source: "\n  mutation RenameBlockFromEditor($blockId: ID
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation PublishBlock($blockId: ID!) {\n    publishBlock(blockId: $blockId) {\n      ok\n      problems\n      blockedRoadmaps\n      draft {\n        rev\n        versionId\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation PublishBlock($blockId: ID!) {\n    publishBlock(blockId: $blockId) {\n      ok\n      problems\n      blockedRoadmaps\n      draft {\n        rev\n        versionId\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SaveBucketDraft($bucketId: ID!, $doc: JSON!, $baseRev: Int!) {\n    saveBucketDraft(bucketId: $bucketId, doc: $doc, baseRev: $baseRev) {\n      rev\n      problems\n    }\n  }\n"): (typeof documents)["\n  mutation SaveBucketDraft($bucketId: ID!, $doc: JSON!, $baseRev: Int!) {\n    saveBucketDraft(bucketId: $bucketId, doc: $doc, baseRev: $baseRev) {\n      rev\n      problems\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RenameBucketFromEditor($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n"): (typeof documents)["\n  mutation RenameBucketFromEditor($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation PublishBucket($bucketId: ID!) {\n    publishBucket(bucketId: $bucketId) {\n      ok\n      problems\n      blockedRoadmaps\n      draft {\n        rev\n        versionId\n      }\n    }\n  }\n"): (typeof documents)["\n  mutation PublishBucket($bucketId: ID!) {\n    publishBucket(bucketId: $bucketId) {\n      ok\n      problems\n      blockedRoadmaps\n      draft {\n        rev\n        versionId\n      }\n    }\n  }\n"];
 
 export function graphql(source: string) {
   return (documents as any)[source] ?? {};

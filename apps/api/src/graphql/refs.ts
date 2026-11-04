@@ -254,3 +254,52 @@ PublishResultRef.implement({
     draft: t.field({ type: NextDraftRef, nullable: true, resolve: (r) => r.draft ?? null }),
   }),
 })
+
+export const BucketRef = builder.objectRef<{ id: string; slug: string; title: string; state: string; isPublished: boolean; items: number; inUse: number }>('Bucket')
+BucketRef.implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    slug: t.exposeString('slug'),
+    title: t.exposeString('title'),
+    state: t.exposeString('state'),
+    isPublished: t.exposeBoolean('isPublished'),
+    items: t.exposeInt('items'),
+    inUse: t.exposeInt('inUse'),
+  }),
+})
+
+export const BucketDraftRef = builder.objectRef<{ bucketId: string; versionId: string; rev: number; doc: unknown; title: string; problems: string[]; isPublished: boolean }>('BucketDraft')
+BucketDraftRef.implement({
+  fields: (t) => ({
+    bucketId: t.exposeID('bucketId'),
+    versionId: t.exposeID('versionId'),
+    rev: t.exposeInt('rev'),
+    doc: t.field({ type: 'JSON', resolve: (d) => d.doc }),
+    title: t.exposeString('title'),
+    problems: t.exposeStringList('problems'),
+    isPublished: t.exposeBoolean('isPublished'),
+  }),
+})
+
+/** A bucket's newest published version with its own links read, for the roadmap editor's import picker and for reading linked steps. */
+export const PublishedBucketRef = builder.objectRef<{ id: string; title: string; doc: unknown }>('PublishedBucket')
+PublishedBucketRef.implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    title: t.exposeString('title'),
+    doc: t.field({ type: 'JSON', resolve: (b) => b.doc }),
+  }),
+})
+
+export const SaveBucketResultRef = builder.objectRef<{ rev: number; problems: string[] }>('SaveBucketResult')
+SaveBucketResultRef.implement({ fields: (t) => ({ rev: t.exposeInt('rev'), problems: t.exposeStringList('problems') }) })
+
+export const PublishBucketResultRef = builder.objectRef<{ ok: boolean; problems: string[]; blockedRoadmaps: string[]; draft?: NextDraft }>('PublishBucketResult')
+PublishBucketResultRef.implement({
+  fields: (t) => ({
+    ok: t.exposeBoolean('ok'),
+    problems: t.exposeStringList('problems'),
+    blockedRoadmaps: t.exposeStringList('blockedRoadmaps'),
+    draft: t.field({ type: NextDraftRef, nullable: true, resolve: (r) => r.draft ?? null }),
+  }),
+})

@@ -6,6 +6,7 @@ import type { FlowEdge, FlowNode, StageData, StepData } from './convert'
 import type { LineKind } from './editorTypes'
 import { ConnectorPanel } from './inspector/ConnectorPanel'
 import { LinePanel } from './inspector/LinePanel'
+import { LinkedStepPanel } from './inspector/LinkedStepPanel'
 import { PublishCheckPanel } from './inspector/PublishCheckPanel'
 import { BlockStepPanel, PlacedBlockPanel } from './inspector/SharedBlockPanels'
 import { StagePanel } from './inspector/StagePanel'
@@ -46,13 +47,15 @@ type Props = {
   onEdgeSide: (id: string, end: 'source' | 'target', side: Side) => void
   /** Hands a connector back to automatic routing. */
   onEdgeAuto: (id: string) => void
+  /** For steps linked to a bucket: the bucket's name, and the ways to take a field back from it or to cut the link. */
+  linked?: { bucketTitle: (bucketId: string) => string; onReset: (nodeId: string, field: string) => void; onResetAll: (nodeId: string) => void; onDetach: (nodeId: string) => void }
 }
 
 /**
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check. It only decides which panel to show;
  * each panel lives in ./inspector.
  */
-export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onConnector, onDelete, onDistribute, onUngroup, selectedCount, onGroup, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
+export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onConnector, onDelete, onDistribute, onUngroup, selectedCount, onGroup, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto, linked }: Props) {
   if (pickedLine && !node && !edge) {
     return <LinePanel picked={pickedLine} nodes={nodes} registry={registry} onLine={onLine} onClear={onClearLine} />
   }
@@ -75,7 +78,13 @@ export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues
   }
 
   if (node?.data.kind === 'step') {
-    return <StepPanel node={node} nodes={nodes} registry={registry} offRoute={offRoute} onStep={onStep} onContent={onContent} onDistribute={onDistribute} onUngroup={onUngroup} onDelete={onDelete} />
+    const ref = (node.data as StepData).ref
+    return (
+      <>
+        {ref && linked && <LinkedStepPanel node={node} bucketTitle={linked.bucketTitle(ref.bucketId)} onReset={linked.onReset} onResetAll={linked.onResetAll} onDetach={linked.onDetach} />}
+        <StepPanel node={node} nodes={nodes} registry={registry} offRoute={offRoute} onStep={onStep} onContent={onContent} onDistribute={onDistribute} onUngroup={onUngroup} onDelete={onDelete} />
+      </>
+    )
   }
 
   if (selectedCount > 1) {

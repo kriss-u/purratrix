@@ -28,6 +28,11 @@ const EditorQuery = graphql(`
       id
       slug
     }
+    publishedBuckets {
+      id
+      title
+      doc
+    }
     publishedBlocks {
       id
       title
@@ -73,6 +78,7 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
       deadlinesLocked={data.draft.deadlinesLocked}
       registry={buildRegistry(data.registry)}
       library={data.publishedBlocks}
+      buckets={data.publishedBuckets}
     />
   )
 }

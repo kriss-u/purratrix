@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Flex, Text } from '@chakra-ui/react'
-import { compileRoadmap, parseRoadmapDoc, type BlockInput } from '@ecm/graph-core'
+import { compileRoadmap, parseRoadmapDoc, type BlockInput, type BucketInput } from '@ecm/graph-core'
 import NextLink from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { PreviewLive } from '@/components/PreviewLive'
@@ -22,6 +22,11 @@ const PreviewQuery = graphql(`
       degree
       termDates
       isPublished
+    }
+    publishedBuckets {
+      id
+      title
+      doc
     }
     publishedBlocks {
       id
@@ -67,7 +72,9 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
   const registry = buildRegistry(data.registry)
   // Shared blocks are expanded from their newest published version, as the editor and the published page do. Without them every placed block is reported missing and left out.
   const library = new Map(data.publishedBlocks.map((b) => [b.id, { ...b, doc: parseRoadmapDoc(b.doc), specs: registry.nodes } as BlockInput]))
-  const { graph, issues } = compileRoadmap(draft.doc, new Set(Object.keys(registry.nodes)), (draft.termDates as Record<string, string>) ?? {}, library)
+  // Steps linked to a bucket read their master from the bucket's newest published version.
+  const buckets = new Map(data.publishedBuckets.map((b) => [b.id, { id: b.id, title: b.title, doc: parseRoadmapDoc(b.doc) } as BucketInput]))
+  const { graph, issues } = compileRoadmap(draft.doc, new Set(Object.keys(registry.nodes)), (draft.termDates as Record<string, string>) ?? {}, library, false, buckets)
   const editorHref = `/admin/roadmaps/${id}`
 
   const bar = (

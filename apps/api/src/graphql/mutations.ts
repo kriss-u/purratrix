@@ -2,6 +2,8 @@ import { GraphQLError } from 'graphql'
 import { SESSION_COOKIE, verifyEditor } from '../auth.js'
 import { builder } from '../builder.js'
 import { and } from 'drizzle-orm'
+import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket, renameBucket, restoreBucket, saveBucketDraft } from '../bucket/index.js'
+import { BucketRef, SaveBucketResultRef, PublishBucketResultRef } from './refs.js'
 import { archiveBlock, createBlock, listBlocks, publishBlock, renameBlock, restoreBlock, saveBlockDraft } from '../blocks.js'
 import { archiveProgram, listPrograms, saveProgram } from '../programs.js'
 import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft } from '../drafts.js'
@@ -231,5 +233,32 @@ builder.mutationFields((t) => ({
       ctx.reply.clearCookie(SESSION_COOKIE, { path: '/' })
       return true
     },
+  }),
+}))
+
+builder.mutationFields((t) => ({
+  createBucket: t.field({
+    type: BucketRef,
+    authScopes: { editor: true },
+    args: { title: t.arg.string({ required: true }) },
+    resolve: async (_root, { title }) => {
+      const created = await createBucket(title)
+      return (await listBucketsB()).find((b) => b.id === created.id)!
+    },
+  }),
+  renameBucket: t.boolean({ authScopes: { editor: true }, args: { bucketId: t.arg.id({ required: true }), title: t.arg.string({ required: true }) }, resolve: async (_r, a) => { await renameBucket(String(a.bucketId), a.title); return true } }),
+  archiveBucket: t.boolean({ authScopes: { editor: true }, args: { bucketId: t.arg.id({ required: true }) }, resolve: async (_r, a) => { await archiveBucket(String(a.bucketId)); return true } }),
+  restoreBucket: t.boolean({ authScopes: { editor: true }, args: { bucketId: t.arg.id({ required: true }) }, resolve: async (_r, a) => { await restoreBucket(String(a.bucketId)); return true } }),
+  saveBucketDraft: t.field({
+    type: SaveBucketResultRef,
+    authScopes: { editor: true },
+    args: { bucketId: t.arg.id({ required: true }), doc: t.arg({ type: 'JSON', required: true }), baseRev: t.arg.int({ required: true }) },
+    resolve: (_root, a) => saveBucketDraft(String(a.bucketId), a.doc, a.baseRev),
+  }),
+  publishBucket: t.field({
+    type: PublishBucketResultRef,
+    authScopes: { editor: true },
+    args: { bucketId: t.arg.id({ required: true }) },
+    resolve: (_root, { bucketId }) => publishBucket(String(bucketId)),
   }),
 }))

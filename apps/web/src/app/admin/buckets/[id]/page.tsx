@@ -1,0 +1,59 @@
+import { notFound, redirect } from 'next/navigation'
+import { EditorLoader } from '@/components/editor/EditorLoader'
+import { graphql } from '@/gql'
+import { buildRegistry } from '@/lib/registry'
+import { serverQuery } from '@/lib/server-api'
+
+const BucketEditorQuery = graphql(`
+  query EditorBucket($id: ID!) {
+    viewer {
+      email
+    }
+    bucketDraft(bucketId: $id) {
+      bucketId
+      versionId
+      rev
+      doc
+      title
+      isPublished
+    }
+    registry {
+      kind
+      key
+      state
+      spec
+    }
+  }
+`)
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * Loads a bucket's draft for the editor. The canvas is the roadmap editor, set up for a bucket.
+ */
+export default async function BucketEditorPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const data = await serverQuery(BucketEditorQuery, { id }).catch(() => null)
+  if (!data?.viewer) redirect('/admin/login')
+  if (!data.bucketDraft) notFound()
+  const draft = data.bucketDraft
+  return (
+    <EditorLoader
+      roadmapId=""
+      bucket={{ id: draft.bucketId, title: draft.title }}
+      versionId={draft.versionId}
+      rev={draft.rev}
+      doc={draft.doc}
+      title={draft.title}
+      program=""
+      degree=""
+      slug=""
+      isPublished={draft.isPublished}
+      degreeLevel={null}
+      term={null}
+      termDates={{}}
+      deadlinesLocked={false}
+      registry={buildRegistry(data.registry)}
+    />
+  )
+}

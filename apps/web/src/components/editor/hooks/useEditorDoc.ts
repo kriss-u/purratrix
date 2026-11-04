@@ -1,6 +1,6 @@
 import { useEdgesState, useNodesState } from '@xyflow/react'
-import { migrateMarkers, parseRoadmapDoc, RoadmapDoc, type BlockInput, type RoadmapDocT } from '@ecm/graph-core'
-import { useMemo, useRef, useState } from 'react'
+import { hasLinks, migrateMarkers, parseRoadmapDoc, resolveRefs, RoadmapDoc, trackOverrides, type BlockInput, type BucketInput, type RoadmapDocT } from '@ecm/graph-core'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Density } from '../arrange'
 import { docToFlow, flowToDoc, type FlowEdge, type FlowNode } from '../convert'
 import type { EditorProps } from '../editorTypes'
@@ -11,12 +11,17 @@ import type { EditorProps } from '../editorTypes'
  */
 export function useEditorDoc(props: EditorProps) {
   const { registry } = props
-  const isBlock = !!props.block
+  // A bucket is edited like a shared block (no route, no term), so the screens that differ for blocks differ for it too.
+  const isBlock = !!props.block || !!props.bucket
 
   const library = useMemo(() => new Map((props.library ?? []).map((b) => [b.id, { ...b, doc: parseRoadmapDoc(b.doc), specs: registry.nodes } as BlockInput])), [props.library, registry])
 
+  /** The buckets this document links to. A bucket's own links are already read. */
+  const buckets = useMemo(() => new Map((props.buckets ?? []).map((b) => [b.id, { id: b.id, title: b.title, doc: parseRoadmapDoc(b.doc) } as BucketInput])), [props.buckets])
+
   // Roadmaps saved before Start and End existed get an unlabeled pair here, so authors can see, move and label them.
-  const startDoc = useMemo(() => migrateMarkers(parseRoadmapDoc(props.doc)), [props.doc])
+  // Steps linked to a bucket are shown with the master's current values, and carry on from there: what the author changes becomes an override.
+  const startDoc = useMemo(() => resolveRefs(migrateMarkers(parseRoadmapDoc(props.doc)), buckets).doc, [props.doc, buckets])
   const base = useRef<RoadmapDocT>(startDoc)
   const initial = useMemo(() => docToFlow(startDoc, registry, library), [startDoc, registry, library])
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
@@ -40,9 +45,38 @@ export function useEditorDoc(props: EditorProps) {
   const [densityChoice, setDensityChoice] = useState<Density | undefined>(startDoc.density)
   const density: Density = densityChoice ?? 'balanced'
 
-  const initialJson = useMemo(() => JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc, { density: startDoc.density, tidy: startDoc.tidy, spread: startDoc.spread, shrinkGroups: startDoc.shrinkGroups, snap: startDoc.snap })), [initial, startDoc])
+  // In a bucket: the items that roadmaps can import. In a roadmap: the steps of imported items that were removed here and must not come back.
+  const [items, setItems] = useState<RoadmapDocT['items']>(startDoc.items)
+  const [hiddenRefs, setHiddenRefs] = useState<string[]>(startDoc.hiddenRefs ?? [])
 
-  const doc = useMemo(() => flowToDoc(nodes, edges, base.current, { density: densityChoice, tidy: tidyChoice, spread: spreadChoice, shrinkGroups: shrinkGroupsChoice, snap: snapChoice }), [nodes, edges, densityChoice, tidyChoice, spreadChoice, shrinkGroupsChoice, snapChoice])
+  const initialJson = useMemo(() => JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc, { density: startDoc.density, tidy: startDoc.tidy, spread: startDoc.spread, shrinkGroups: startDoc.shrinkGroups, snap: startDoc.snap, items: startDoc.items, hiddenRefs: startDoc.hiddenRefs })), [initial, startDoc])
+
+  const doc = useMemo(() => flowToDoc(nodes, edges, base.current, { density: densityChoice, tidy: tidyChoice, spread: spreadChoice, shrinkGroups: shrinkGroupsChoice, snap: snapChoice, items, hiddenRefs }), [nodes, edges, densityChoice, tidyChoice, spreadChoice, shrinkGroupsChoice, snapChoice, items, hiddenRefs])
+
+  // Whatever the author changes on a linked step becomes that step's own value (an override), and a linked step that is deleted stays deleted.
+  const seen = useRef<RoadmapDocT>(startDoc)
+  useEffect(() => {
+    const prev = seen.current
+    seen.current = doc
+    if (!hasLinks(prev) && !hasLinks(doc)) return
+    const now = new Set(doc.nodes.map((n) => n.id))
+    const removed = prev.nodes.flatMap((n) => (n.source === 'inline' && n.ref?.anchorId && !now.has(n.id) && now.has(n.ref.anchorId) ? [n.id] : []))
+    if (removed.length) {
+      setHiddenRefs((h) => [...new Set([...h, ...removed])])
+      return
+    }
+    const tracked = trackOverrides(prev, doc)
+    const nodeOwn = new Map(tracked.nodes.flatMap((n) => (n.source === 'inline' && n.ref ? [[n.id, n.overrides ?? []] as const] : [])))
+    const edgeOwn = new Map(tracked.edges.flatMap((e) => (e.ref ? [[e.id, e.overrides ?? []] as const] : [])))
+    const differs = (id: string, cur: string[] | undefined, want: string[] | undefined) => JSON.stringify(cur ?? []) !== JSON.stringify(want ?? [])
+    const changedNodes = nodes.some((n) => n.data.kind === 'step' && nodeOwn.has(n.id) && differs(n.id, (n.data as { overrides?: string[] }).overrides, nodeOwn.get(n.id)))
+    const changedEdges = edges.some((e) => edgeOwn.has(e.id) && differs(e.id, e.data?.overrides, edgeOwn.get(e.id)))
+    if (!changedNodes && !changedEdges) return
+    seen.current = tracked
+    if (changedNodes) setNodes((ns) => ns.map((n) => (n.data.kind === 'step' && nodeOwn.has(n.id) ? { ...n, data: { ...n.data, overrides: nodeOwn.get(n.id) } } : n)))
+    if (changedEdges) setEdges((es) => es.map((e) => (edgeOwn.has(e.id) && e.data ? { ...e, data: { ...e.data, overrides: edgeOwn.get(e.id) } } : e)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc])
   const docJson = useMemo(() => JSON.stringify(doc), [doc])
   const latestJson = useRef(docJson)
   latestJson.current = docJson
@@ -51,6 +85,11 @@ export function useEditorDoc(props: EditorProps) {
   return {
     isBlock,
     library,
+    buckets,
+    items,
+    setItems,
+    hiddenRefs,
+    setHiddenRefs,
     startDoc,
     base,
     initial,

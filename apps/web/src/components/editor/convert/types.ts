@@ -1,5 +1,6 @@
 import { type Edge, type Node } from '@xyflow/react'
-import { type Density, type LeadLineT, type NodeContentT, type Registry } from '@ecm/graph-core'
+import type { RoadmapDocT } from '@ecm/graph-core'
+import { type Density, type LeadLineT, type NodeContentT, type NodeRefT, type Registry } from '@ecm/graph-core'
 
 export type StepData = {
   kind: 'step'
@@ -12,6 +13,9 @@ export type StepData = {
   /** What is wrong with the step, shown in place of the default message when flagged. */
   flagText?: string
   raw?: unknown
+  /** The bucket step this one is an instance of, and which of its fields are its own. See `NodeRef`. */
+  ref?: NodeRefT
+  overrides?: string[]
   /** The start and end lines on this step, set when publishing. */
   startLine?: LeadLineT
   endLine?: LeadLineT
@@ -48,12 +52,15 @@ export type EdgeData = {
   glue?: { x: number; y: number }
   /** Set when the author picked the connection points by hand (connecting or reconnecting). Such a connector keeps them instead of switching to the side facing the other step. Not saved. */
   pinned?: boolean
+  /** The bucket connector this one is an instance of, and which of its fields are its own. */
+  ref?: { bucketId: string; edgeId: string }
+  overrides?: string[]
 }
 
 export type FlowEdge = Edge<EdgeData>
 
 /** The toolbar choices saved with a roadmap. A choice that was never made is left out, so a roadmap nobody touched stays as it was. */
-export type LayoutSettings = { density?: Density; tidy?: boolean; spread?: boolean; shrinkGroups?: boolean; snap?: boolean }
+export type LayoutSettings = { density?: Density; tidy?: boolean; spread?: boolean; shrinkGroups?: boolean; snap?: boolean; items?: RoadmapDocT['items']; hiddenRefs?: string[] }
 
 export const CONTAINER_TYPES = ['group_box', 'subroadmap_group']
 

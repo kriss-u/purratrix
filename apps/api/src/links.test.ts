@@ -98,3 +98,83 @@ test('the compiler applies links', () => {
   const { graph } = compileRoadmap(d, undefined, {}, undefined, false, buckets)
   assert.equal(graph.nodes.find((n) => n.id === 'i')?.title, 'Obtain I-20')
 })
+
+import { detach, hideMember, importItem, ownLayout, resetField, trackOverrides } from '@ecm/graph-core'
+const ids = () => { let i = 0; return () => `n${++i}` }
+
+test('importing an item makes linked copies of every member and connector', () => {
+  const r = importItem({ bucketId: 'b', master: bucketDoc, itemId: 'eng', at: { x: 1000, y: 500 }, newId: ids() })!
+  assert.deepEqual(r.nodes.map((n) => n.id), ['n1', 'n1/toefl', 'n1/ielts'])
+  assert.equal(r.nodes[0]!.x, 1000)
+  assert.equal(r.nodes[1]!.x, 1020)
+  assert.equal(r.nodes[1]!.parentId, 'n1')
+  assert.deepEqual(r.nodes[1]!.ref, { bucketId: 'b', nodeId: 'toefl', anchorId: 'n1' })
+  assert.equal(r.edges[0]!.source, 'n1/toefl')
+  assert.deepEqual(r.edges[0]!.ref, { bucketId: 'b', edgeId: 'e1' })
+  assert.equal(importItem({ bucketId: 'b', master: bucketDoc, itemId: 'nope', at: { x: 0, y: 0 }, newId: ids() }), null)
+})
+
+const imported = () => {
+  const r = importItem({ bucketId: 'b', master: bucketDoc, itemId: 'eng', at: { x: 1000, y: 500 }, newId: ids() })!
+  return doc([step('r', 'Start', 0, 0), ...r.nodes], r.edges)
+}
+const edit = (d: RoadmapDocT, id: string, f: (n: any) => any) => ({ ...d, nodes: d.nodes.map((n) => (n.id === id ? f(n) : n)) }) as RoadmapDocT
+
+test('editing a linked step marks that field as the roadmap\'s own', () => {
+  const prev = resolveRefs(imported(), buckets).doc
+  const next = trackOverrides(prev, edit(prev, 'n1/toefl', (n) => ({ ...n, content: { ...n.content, title: 'TOEFL iBT' } })))
+  const n = next.nodes.find((x) => x.id === 'n1/toefl') as any
+  assert.deepEqual(n.overrides, ['title'])
+  const again = resolveRefs(next, buckets).doc.nodes.find((x) => x.id === 'n1/toefl') as any
+  assert.equal(again.content.title, 'TOEFL iBT')
+  assert.equal(again.content.details, 'TOEFL details', 'what was not changed still follows the master')
+  const reset = resolveRefs(resetField(next, { node: 'n1/toefl' }, 'title'), buckets).doc.nodes.find((x) => x.id === 'n1/toefl') as any
+  assert.equal(reset.content.title, 'TOEFL')
+})
+
+test('moving the root moves the item and keeps it linked; moving a member makes the layout the roadmap\'s own', () => {
+  const prev = resolveRefs(imported(), buckets).doc
+  const moved = { ...prev, nodes: prev.nodes.map((n) => (n.id === 'n1' || n.id.startsWith('n1/') ? { ...n, x: n.x + 50, y: n.y + 10 } : n)) } as RoadmapDocT
+  const afterMove = trackOverrides(prev, moved)
+  assert.deepEqual((afterMove.nodes.find((x) => x.id === 'n1/toefl') as any).overrides, [])
+  const one = trackOverrides(prev, edit(prev, 'n1/ielts', (n) => ({ ...n, x: n.x + 7 })))
+  for (const id of ['n1/toefl', 'n1/ielts']) assert.ok((one.nodes.find((x) => x.id === id) as any).overrides.includes('x'), `${id} keeps its place now`)
+  const master = { ...bucketDoc, nodes: bucketDoc.nodes.map((n) => (n.id === 'toefl' ? { ...n, x: 999 } : n)) } as RoadmapDocT
+  const still = resolveRefs(one, new Map([['b', { id: 'b', title: 'x', doc: master }]])).doc.nodes.find((x) => x.id === 'n1/toefl')!
+  assert.equal(still.x, 1020, 'a master move no longer moves it')
+})
+
+test('detach keeps the values and cuts the whole item from its root', () => {
+  const d = imported()
+  const resolved = resolveRefs(d, buckets).doc
+  const out = detach(d, resolved, 'n1')
+  assert.ok(out.nodes.every((n) => !('ref' in n) || !(n as any).ref))
+  assert.ok(out.edges.every((e) => !e.ref))
+  assert.equal(((out.nodes.find((x) => x.id === 'n1/toefl') as any).content.title), 'TOEFL')
+  const one = detach(d, resolved, 'n1/toefl')
+  assert.ok((one.nodes.find((x) => x.id === 'n1/toefl') as any).ref === undefined)
+  assert.ok((one.nodes.find((x) => x.id === 'n1/ielts') as any).ref)
+})
+
+test('a removed member stays gone', () => {
+  const out = hideMember(resolveRefs(imported(), buckets).doc, 'n1/ielts')
+  assert.equal(out.nodes.some((n) => n.id === 'n1/ielts'), false)
+  assert.equal(resolveRefs(out, buckets).doc.nodes.some((n) => n.id === 'n1/ielts'), false)
+})
+
+test('own layout can be claimed for a whole item', () => {
+  const d = ownLayout(imported(), 'n1')
+  assert.ok((d.nodes.find((x) => x.id === 'n1/toefl') as any).overrides.includes('y'))
+  assert.ok(d.edges[0]!.overrides!.includes('via'))
+})
+
+import { itemFromSelection } from '@ecm/graph-core'
+test('an item can be made from a selection', () => {
+  let i = 0
+  const group = itemFromSelection(bucketDoc, ['g'], '', () => `i${++i}`)!
+  assert.deepEqual({ rootId: group.rootId, name: group.name, memberIds: group.memberIds }, { rootId: 'g', name: 'English proficiency', memberIds: undefined })
+  const pair = itemFromSelection(bucketDoc, ['toefl', 'ielts'], 'Two tests', () => `i${++i}`)!
+  assert.equal(pair.rootId, 'toefl')
+  assert.deepEqual(pair.memberIds, ['toefl', 'ielts'])
+  assert.equal(itemFromSelection(bucketDoc, ['nope'], '', () => 'x'), null)
+})
