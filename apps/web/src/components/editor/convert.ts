@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react'
-import { edgeSides, type ConnectorSpec, type LeadLineT, type NodeContentT, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { BLOCK_PAD, blockLayout, edgeSides, type BlockInput, type Density, type ConnectorSpec, type LeadLineT, type NodeContentT, type Registry, type RoadmapDocT } from '@ecm/graph-core'
 
 export type StepData = {
   kind: 'step'
@@ -15,10 +15,17 @@ export type StepData = {
   endLine?: LeadLineT
   /** On: the step is as wide as its title needs, and a group hugs its steps. Resizing by hand turns it off. */
   autoFit?: boolean
+  /**
+   * Set on a step that belongs to a shared block placed in this roadmap (the value is the placement's id). Its words, type and connectors come from the block, so here
+   * it can only be moved and resized: that arrangement is the roadmap's own and is saved with the placement. Not saved as a step.
+   */
+  shared?: string
   /** Only while a step is dragged over this group: the group it would join. Drawn as feedback, never saved. */
   dropTarget?: boolean
   /** For a labeled group: how many lines its label took when its steps were last laid out. Not saved. A change pushes the steps below it. */
   labelLines?: number
+  /** True while a group's title is being typed: the group keeps room for it at the top even before there are any letters. Not saved. */
+  editingLabel?: boolean
   /** Where a group's title starts, from the group's top left. See the document field of the same name. */
   titlePos?: { x: number; y: number }
 }
@@ -94,10 +101,74 @@ export function makeFlowEdge(
 }
 
 /**
+ * The steps of the shared blocks placed in a roadmap, and the connectors between them, as React Flow nodes inside each block's group. Their size is the block's
+ * and their place is the density's; the roadmap can neither edit nor move them. The same function lays them out again when the density or a block changes.
+ */
+export function sharedFlow(placements: { id: string; blockId: string }[], blocks: Map<string, BlockInput> | undefined, density: Density | undefined, registry: Registry, tidy?: boolean): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  const nodes: FlowNode[] = []
+  const edges: FlowEdge[] = []
+  for (const p of placements) {
+    const block = blocks?.get(p.blockId)
+    if (!block) continue
+    const placed = blockLayout(block.doc, density, block.title, tidy ? block.specs : undefined)
+    const mine: FlowNode[] = []
+    for (const i of block.doc.nodes) {
+      const box = placed.boxes.get(i.id)
+      if (i.source !== 'inline' || !box) continue
+      mine.push({
+        id: `${p.id}/${i.id}`,
+        type: 'step',
+        parentId: p.id,
+        position: { x: BLOCK_PAD + box.x, y: placed.header + box.y },
+        width: box.w,
+        height: box.h,
+        zIndex: 1,
+        draggable: false,
+        deletable: false,
+        connectable: false,
+        data: { kind: 'step', typeKey: i.typeKey, content: i.content, anytime: i.anytime, w: box.w, h: box.h, shared: p.id },
+      })
+    }
+    nodes.push(...mine)
+    const at = new Map(mine.map((m) => [m.id, m]))
+    for (const e of block.doc.edges) {
+      const a = at.get(`${p.id}/${e.source}`)
+      const b = at.get(`${p.id}/${e.target}`)
+      if (!a || !b) continue
+      const box = (s: FlowNode) => ({ x: s.position.x, y: s.position.y, w: (s.data as StepData).w, h: (s.data as StepData).h })
+      const [sourceHandle, targetHandle] = edgeSides({ sourceHandle: undefined, targetHandle: undefined, via: undefined }, box(a), box(b))
+      edges.push({ ...makeFlowEdge({ ...e, id: `${p.id}/${e.id}`, source: a.id, target: b.id, sourceHandle, targetHandle, via: undefined, viaAuto: undefined }, registry), selectable: false, deletable: false, reconnectable: false, focusable: false })
+    }
+  }
+  return { nodes, edges }
+}
+
+/**
+ * Lays the shared blocks in the canvas out again for a density, after the density or a block has changed: each group is resized to hold its steps, and the
+ * steps (and the connectors between them) are replaced by the ones the preset gives. Everything else on the canvas is left as it is.
+ */
+export function relayoutShared(nodes: FlowNode[], edges: FlowEdge[], blocks: Map<string, BlockInput>, density: Density | undefined, registry: Registry, tidy?: boolean): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  const groups = nodes.flatMap((n) => {
+    const raw = n.data.kind === 'step' ? ((n.data as StepData).raw as { source?: string; blockId?: string } | undefined) : undefined
+    return raw?.source === 'block' && raw.blockId ? [{ node: n, blockId: raw.blockId }] : []
+  })
+  if (groups.length === 0) return { nodes, edges }
+  const fresh = sharedFlow(groups.map((g) => ({ id: g.node.id, blockId: g.blockId })), blocks, density, registry, tidy)
+  const sizes = new Map(groups.flatMap((g) => { const b = blocks.get(g.blockId); return b ? [[g.node.id, blockLayout(b.doc, density, b.title, tidy ? b.specs : undefined)] as const] : [] }))
+  const kept = nodes
+    .filter((n) => !(n.data.kind === 'step' && (n.data as StepData).shared))
+    .map((n) => {
+      const size = sizes.get(n.id)
+      return size && n.data.kind === 'step' ? { ...n, width: size.w, height: size.h, data: { ...n.data, w: size.w, h: size.h } } : n
+    })
+  return { nodes: [...kept, ...fresh.nodes], edges: [...fresh.edges, ...edges.filter((e) => !(e.id.includes('/') && e.selectable === false))] }
+}
+
+/**
  * Turns a saved roadmap document into React Flow nodes and edges. Children of a container get
  * positions relative to it and containers are listed first, as React Flow requires.
  */
-export function docToFlow(doc: RoadmapDocT, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function docToFlow(doc: RoadmapDocT, registry: Registry, blocks?: Map<string, BlockInput>): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const byId = new Map(doc.nodes.map((n) => [n.id, n]))
   const ordered = [...doc.nodes.filter((n) => !n.parentId), ...doc.nodes.filter((n) => n.parentId)]
 
@@ -113,15 +184,18 @@ export function docToFlow(doc: RoadmapDocT, registry: Registry): { nodes: FlowNo
     const parent = n.parentId ? byId.get(n.parentId) : undefined
     const isContainer = CONTAINER_TYPES.includes(n.typeKey)
     const inline = n.source === 'inline'
+    // A placed block is as big as the block currently is, and shows the block's title, so it follows the block when that changes.
+    const block = n.source === 'block' ? blocks?.get(n.blockId) : undefined
+    const size = block ? blockLayout(block.doc, doc.density, block.title, doc.tidy ? block.specs : undefined) : { w: n.w, h: n.h }
     const data: StepData = {
       kind: 'step',
       typeKey: n.typeKey,
       content: inline
         ? n.content
-        : { title: 'Linked block', why: '', links: [], requirement: 'required', rule: null },
+        : { title: block?.title ?? 'Shared block (not available)', why: '', links: [], requirement: 'required', rule: null },
       anytime: n.anytime,
-      w: n.w,
-      h: n.h,
+      w: size.w,
+      h: size.h,
       raw: inline ? undefined : n,
       startLine: n.startLine,
       endLine: n.endLine,
@@ -133,29 +207,37 @@ export function docToFlow(doc: RoadmapDocT, registry: Registry): { nodes: FlowNo
       type: 'step',
       position: parent ? { x: n.x - parent.x, y: n.y - parent.y } : { x: n.x, y: n.y },
       parentId: parent ? parent.id : undefined,
-      width: n.w,
-      height: n.h,
+      width: size.w,
+      height: size.h,
       zIndex: isContainer ? 0 : 1,
       data,
     }
   })
 
+  // Each placed block also brings its own steps and the connectors between them, as nodes the roadmap cannot edit or move: their place comes from the density.
+  const shared = sharedFlow(doc.nodes.flatMap((n) => (n.source === 'block' ? [{ id: n.id, blockId: n.blockId }] : [])), blocks, doc.density, registry, doc.tidy)
+  const sharedNodes = shared.nodes
+  const sharedEdges = shared.edges
+
   return {
-    nodes: [...stageNodes, ...stepNodes],
-    edges: doc.edges.map((e) => {
+    nodes: [...stageNodes, ...stepNodes, ...sharedNodes],
+    edges: [...sharedEdges, ...doc.edges.map((e) => {
       const a = byId.get(e.source)
       const b = byId.get(e.target)
       if (!a || !b) return makeFlowEdge(e, registry)
       const [sourceHandle, targetHandle] = edgeSides(e, a, b)
       return makeFlowEdge({ ...e, sourceHandle, targetHandle }, registry)
-    }),
+    })],
   }
 }
+
+/** The toolbar choices saved with a roadmap. A choice that was never made is left out, so a roadmap nobody touched stays as it was. */
+export type LayoutSettings = { density?: Density; tidy?: boolean; snap?: boolean }
 
 /**
  * Turns the editor state back into a roadmap document. Bend points live on the edge.
  */
-export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDocT): RoadmapDocT {
+export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDocT, settings?: LayoutSettings): RoadmapDocT {
   const byId = new Map(nodes.map((n) => [n.id, n]))
 
   /**
@@ -187,7 +269,7 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
     .sort((a, b) => a.x - b.x)
 
   const docNodes = nodes
-    .filter((n) => n.data.kind === 'step')
+    .filter((n) => n.data.kind === 'step' && !(n.data as StepData).shared)
     .map((n) => {
       const d = n.data as StepData
       const pos = absolute(n)
@@ -210,7 +292,7 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
       }
     })
 
-  const docEdges = edges.map((e) => ({
+  const docEdges = edges.filter((e) => !(e.id.includes('/') && byId.get(e.source)?.parentId && (byId.get(e.source)?.data as StepData).shared)).map((e) => ({
     id: e.id,
     source: e.source,
     target: e.target,
@@ -222,7 +304,7 @@ export function flowToDoc(nodes: FlowNode[], edges: FlowEdge[], base: RoadmapDoc
   }))
 
   const rootNodeId = docNodes.some((n) => n.id === base.rootNodeId) ? base.rootNodeId : (docNodes[0]?.id ?? base.rootNodeId)
-  return { schemaVersion: 1, rootNodeId, stages, nodes: docNodes, edges: docEdges }
+  return { schemaVersion: 1, ...(settings?.density ? { density: settings.density } : {}), ...(settings?.tidy !== undefined ? { tidy: settings.tidy } : {}), ...(settings?.snap !== undefined ? { snap: settings.snap } : {}), rootNodeId, stages, nodes: docNodes, edges: docEdges }
 }
 
 const DEFAULT_SIZES: Record<string, [number, number]> = {
@@ -243,6 +325,9 @@ const DEFAULT_SIZES: Record<string, [number, number]> = {
 /**
  * Returns the width and height a newly added node of this type starts with.
  */
+/** The narrowest a step shrinks to when it fits itself to its title. */
+export const MIN_FIT_W = 60
+
 export function defaultSize(typeKey: string): [number, number] {
   return DEFAULT_SIZES[typeKey] ?? [170, 64]
 }

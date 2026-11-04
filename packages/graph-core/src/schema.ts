@@ -63,11 +63,24 @@ export const DocNode = z.discriminatedUnion('source', [
     source: z.literal('block'),
     blockId: z.string(),
     params: z.record(z.string(), ParamValue).default({}),
+
   }),
 ])
 
 export const RoadmapDoc = z.object({
   schemaVersion: z.literal(1),
+  /**
+   * The spacing preset this roadmap is arranged with. The steps of a shared block are spread with it, and again whenever the block changes, so they always
+   * sit the way this roadmap's own steps do. Missing means balanced.
+   */
+  density: z.enum(['compact', 'balanced', 'comfortable']).optional(),
+  /**
+   * Whether this roadmap's arrangement also tidies: groups (and the steps of shared blocks) are fitted to their text and shrunk to hold what is in them.
+   * Missing means off. Stored with the density so a changed shared block is laid out the same way again.
+   */
+  tidy: z.boolean().optional(),
+  /** Whether the editor snaps steps to the grid for this roadmap. Missing means on. */
+  snap: z.boolean().optional(),
   rootNodeId: z.string(),
   stages: z.array(
     z.object({

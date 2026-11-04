@@ -31,6 +31,14 @@ const SaveDeadlineTypeMutation = graphql(`
   }
 `)
 
+const CopyDeadlineRulesMutation = graphql(`
+  mutation CopyDeadlineRules($key: String!, $fromLevel: String!, $toLevel: String!) {
+    copyDeadlineRules(key: $key, fromLevel: $fromLevel, toLevel: $toLevel) {
+      key
+    }
+  }
+`)
+
 const ArchiveDeadlineTypeMutation = graphql(`
   mutation ArchiveDeadlineType($key: String!) {
     archiveDeadlineType(key: $key) {
@@ -78,6 +86,9 @@ type LevelDraft = { key: string; name: string; isNew: boolean }
 export function DeadlinesAdmin({ types, levels }: { types: DeadlineTypeRow[]; levels: LevelRow[] }) {
   const router = useRouter()
   const [save, saving] = useMutation(SaveDeadlineTypeMutation)
+  const [copyRules, copying] = useMutation(CopyDeadlineRulesMutation)
+  const [copyDraft, setCopyDraft] = useState<{ type: DeadlineTypeRow; toLevel: string } | null>(null)
+  const [copyError, setCopyError] = useState<string | null>(null)
   const [archive] = useMutation(ArchiveDeadlineTypeMutation)
   const [saveLevel, savingLevel] = useMutation(SaveDegreeLevelMutation)
   const [archiveLevel] = useMutation(ArchiveDegreeLevelMutation)
@@ -116,6 +127,22 @@ export function DeadlinesAdmin({ types, levels }: { types: DeadlineTypeRow[]; le
       router.refresh()
     } catch (e) {
       setError(messageOf(e))
+    }
+  }
+
+  // Levels this deadline has no rules for, which its rules here can be copied to.
+  const copyTargets = (t: DeadlineTypeRow) => activeLevels.filter((l) => l.key !== level?.key && Object.keys(t.rules[l.key] ?? {}).length === 0)
+
+  const submitCopy = async () => {
+    if (!copyDraft || !level) return
+    setCopyError(null)
+    try {
+      await copyRules({ variables: { key: copyDraft.type.key, fromLevel: level.key, toLevel: copyDraft.toLevel } })
+      setLevelKey(copyDraft.toLevel)
+      setCopyDraft(null)
+      router.refresh()
+    } catch (e) {
+      setCopyError(messageOf(e))
     }
   }
 
@@ -240,6 +267,9 @@ export function DeadlinesAdmin({ types, levels }: { types: DeadlineTypeRow[]; le
                 <Table.Cell textAlign="end" pr="6" verticalAlign="top">
                   <Flex gap="2" justify="flex-end">
                     <Button size="sm" variant="outline" onClick={() => { setError(null); setDraft({ key: t.key, name: t.name, isNew: false, rules: t.rules }) }}>Edit</Button>
+                    {Object.keys(rulesOf(t)).length > 0 && copyTargets(t).length > 0 && (
+                      <Button size="sm" variant="ghost" title="Start another degree level with these rules" onClick={() => { setCopyError(null); setCopyDraft({ type: t, toLevel: copyTargets(t)[0]!.key }) }}>Copy to level</Button>
+                    )}
                     <Button size="sm" variant="ghost" onClick={() => void archiveType(t.key)} title={t.inUse > 0 ? 'Steps still use this deadline, so it cannot be archived yet' : 'Stop offering this deadline for every degree level'}>Archive</Button>
                   </Flex>
                 </Table.Cell>
@@ -348,6 +378,47 @@ export function DeadlinesAdmin({ types, levels }: { types: DeadlineTypeRow[]; le
               <Dialog.Footer>
                 <Button variant="outline" type="button" onClick={() => setDraft(null)}>Cancel</Button>
                 <Button type="submit" loading={saving.loading} disabled={!draft?.name.trim() || !draft?.key || (draft.isNew && Object.keys(draft.rules).length === 0)}>Save</Button>
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Portal>
+      </Dialog.Root>
+      <Dialog.Root open={copyDraft !== null} onOpenChange={(e) => !e.open && setCopyDraft(null)}>
+        <Portal>
+          <Dialog.Backdrop />
+          <Dialog.Positioner>
+            <Dialog.Content
+              as="form"
+              onSubmit={(e: React.FormEvent) => {
+                e.preventDefault()
+                void submitCopy()
+              }}
+            >
+              <Dialog.Header>
+                <Dialog.Title>Copy {copyDraft?.type.name} to another level</Dialog.Title>
+              </Dialog.Header>
+              <Dialog.Body>
+                {copyDraft && (
+                  <Stack gap="3">
+                    <Field.Root required>
+                      <Field.Label>Copy the {level?.name} rules to</Field.Label>
+                      <NativeSelect.Root>
+                        <NativeSelect.Field value={copyDraft.toLevel} onChange={(e) => setCopyDraft({ ...copyDraft, toLevel: e.target.value })} borderColor="gray.400">
+                          {copyTargets(copyDraft.type).map((l) => (
+                            <option key={l.key} value={l.key}>{l.name}</option>
+                          ))}
+                        </NativeSelect.Field>
+                        <NativeSelect.Indicator />
+                      </NativeSelect.Root>
+                      <Field.HelperText fontSize="xs">Only levels with no rules for this deadline are listed. Adjust the dates for the new level afterwards with Edit.</Field.HelperText>
+                    </Field.Root>
+                    {copyError && <Text role="alert" color="fg.error" fontSize="sm">{copyError}</Text>}
+                  </Stack>
+                )}
+              </Dialog.Body>
+              <Dialog.Footer>
+                <Button variant="outline" type="button" onClick={() => setCopyDraft(null)}>Cancel</Button>
+                <Button type="submit" loading={copying.loading}>Copy rules</Button>
               </Dialog.Footer>
             </Dialog.Content>
           </Dialog.Positioner>

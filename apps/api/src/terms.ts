@@ -2,6 +2,7 @@ import { compileRoadmap, defaultTermDates, DeadlineTypeSpec, DegreeLevelSpec, pa
 import { GraphQLError } from 'graphql'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, registryEntry, roadmap, roadmapPublished, roadmapVersion } from './db.js'
+import { blocksForDoc } from './blocks.js'
 import { activeNodeTypes } from './drafts.js'
 
 /**
@@ -21,15 +22,31 @@ export async function loadDeadlineTypes(): Promise<DeadlineTypeSpecT[]> {
 /**
  * Reads a roadmap's term, degree level and the date of each kind of deadline for the term.
  */
-async function loadTerm(roadmapId: string): Promise<{ term: TermT | null; degreeLevel: string | null; termDates: Record<string, string> }> {
+async function loadTerm(roadmapId: string): Promise<{ term: TermT | null; degreeLevel: string | null; termDates: Record<string, string>; locked: boolean }> {
   const [row] = await db
-    .select({ term: roadmap.term, degreeLevel: roadmap.degreeLevel, termDates: roadmap.termDates })
+    .select({ term: roadmap.term, degreeLevel: roadmap.degreeLevel, termDates: roadmap.termDates, locked: roadmap.deadlinesLocked })
     .from(roadmap)
     .where(eq(roadmap.id, roadmapId))
     .limit(1)
   if (!row) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
   const term = Term.safeParse(row.term)
-  return { term: term.success ? term.data : null, degreeLevel: row.degreeLevel, termDates: (row.termDates ?? {}) as Record<string, string> }
+  return { term: term.success ? term.data : null, degreeLevel: row.degreeLevel, termDates: (row.termDates ?? {}) as Record<string, string>, locked: row.locked }
+}
+
+/**
+ * Fails when the roadmap's deadlines are locked, since its term, level and dates cannot change until an editor unlocks them.
+ */
+function assertUnlocked(locked: boolean): void {
+  if (locked) throw new GraphQLError('This roadmap\'s deadlines are locked. Unlock them to make a change.', { extensions: { code: 'LOCKED' } })
+}
+
+/**
+ * Locks or unlocks a roadmap's term, degree level and deadline dates. Publishing locks them.
+ */
+export async function setDeadlinesLocked(roadmapId: string, locked: boolean) {
+  const [updated] = await db.update(roadmap).set({ deadlinesLocked: locked }).where(eq(roadmap.id, roadmapId)).returning({ id: roadmap.id })
+  if (!updated) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
+  return loadTerm(roadmapId)
 }
 
 /**
@@ -47,7 +64,7 @@ async function recompilePublished(roadmapId: string): Promise<void> {
   if (!row?.publishedVersionId) return
   const [published] = await db.select().from(roadmapVersion).where(eq(roadmapVersion.id, row.publishedVersionId)).limit(1)
   if (!published) return
-  const { graph } = compileRoadmap(parseRoadmapDoc(published.doc), await activeNodeTypes(), await roadmapTermDates(roadmapId))
+  const { graph } = compileRoadmap(parseRoadmapDoc(published.doc), await activeNodeTypes(), await roadmapTermDates(roadmapId), await blocksForDoc(published.doc))
   await db
     .update(roadmapPublished)
     .set({ graph, compileRev: sql`${roadmapPublished.compileRev} + 1`, compiledAt: new Date() })
@@ -59,13 +76,14 @@ async function recompilePublished(roadmapId: string): Promise<void> {
  * and level, and the published roadmap is updated to match. The roadmap's degree text is set to the level's name.
  */
 export async function setRoadmapTerm(roadmapId: string, input: { season: string; year: number; degreeLevel: string }) {
+  assertUnlocked((await loadTerm(roadmapId)).locked)
   const parsed = Term.safeParse({ season: input.season, year: input.year })
   if (!parsed.success) throw new GraphQLError('Choose a season and a year', { extensions: { code: 'BAD_USER_INPUT' } })
   const level = await activeDegreeLevel(input.degreeLevel)
   const termDates = defaultTermDates(parsed.data, level.key, await loadDeadlineTypes())
   await db.update(roadmap).set({ term: parsed.data, degreeLevel: level.key, degree: level.name, termDates }).where(eq(roadmap.id, roadmapId))
   await recompilePublished(roadmapId)
-  return { term: parsed.data, degreeLevel: level.key, termDates }
+  return { term: parsed.data, degreeLevel: level.key, termDates, locked: false }
 }
 
 /**
@@ -73,7 +91,8 @@ export async function setRoadmapTerm(roadmapId: string, input: { season: string;
  * The published roadmap is updated to match.
  */
 export async function setTermDate(roadmapId: string, type: string, date: string | null) {
-  const { term, degreeLevel, termDates } = await loadTerm(roadmapId)
+  const { term, degreeLevel, termDates, locked } = await loadTerm(roadmapId)
+  assertUnlocked(locked)
   if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new GraphQLError('Use a date such as 2026-12-01', { extensions: { code: 'BAD_USER_INPUT' } })
   const next = { ...termDates }
   if (date !== null) {
@@ -85,7 +104,7 @@ export async function setTermDate(roadmapId: string, type: string, date: string 
   }
   await db.update(roadmap).set({ termDates: next }).where(eq(roadmap.id, roadmapId))
   await recompilePublished(roadmapId)
-  return { term, degreeLevel, termDates: next }
+  return { term, degreeLevel, termDates: next, locked }
 }
 
 /**
@@ -148,6 +167,44 @@ export async function saveDeadlineType(input: { key: string; name: string; level
     .values({ kind: 'deadline_type', key: input.key, spec, state: 'active' })
     .onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec, state: 'active' } })
   return (await listDeadlineTypes()).find((t) => t.key === input.key)!
+}
+
+/**
+ * Copies a kind of deadline's rules from one degree level to another, so a new level can start from an existing one.
+ * Refused when the target level already has rules for it, so nothing an editor set is overwritten.
+ */
+export async function copyDeadlineRules(key: string, fromLevel: string, toLevel: string) {
+  if (fromLevel === toLevel) throw new GraphQLError('Choose a different degree level to copy to', { extensions: { code: 'BAD_USER_INPUT' } })
+  await activeDegreeLevel(toLevel)
+  const [row] = await db
+    .select({ spec: registryEntry.spec })
+    .from(registryEntry)
+    .where(and(eq(registryEntry.kind, 'deadline_type'), eq(registryEntry.key, key)))
+    .limit(1)
+  const before = DeadlineTypeSpec.safeParse(row?.spec)
+  if (!before.success) throw new GraphQLError('Deadline not found', { extensions: { code: 'NOT_FOUND' } })
+  const source = before.data.rules[fromLevel]
+  if (!source || Object.keys(source).length === 0) throw new GraphQLError('This deadline has no rules for the level you are copying from', { extensions: { code: 'BAD_USER_INPUT' } })
+  if (before.data.rules[toLevel] && Object.keys(before.data.rules[toLevel]!).length > 0) {
+    throw new GraphQLError('This deadline already has rules for that level. Edit them there instead.', { extensions: { code: 'CONFLICT' } })
+  }
+  const spec = { ...before.data, rules: { ...before.data.rules, [toLevel]: source } }
+  await db.update(registryEntry).set({ spec }).where(and(eq(registryEntry.kind, 'deadline_type'), eq(registryEntry.key, key)))
+  return (await listDeadlineTypes()).find((t) => t.key === key)!
+}
+
+/**
+ * Names the kinds of deadline that the document's steps follow the term for but that have no rule for the degree level, so a roadmap of that level
+ * would have no date for them.
+ */
+export async function deadlinesMissingForLevel(doc: unknown, level: string): Promise<string[]> {
+  const used = new Set<string>()
+  for (const n of ((doc as { nodes?: { content?: { deadline?: { type?: string; date?: string } } }[] })?.nodes ?? [])) {
+    const d = n.content?.deadline
+    if (d?.type && !d.date) used.add(d.type)
+  }
+  const types = await loadDeadlineTypes()
+  return [...used].filter((k) => !Object.keys(types.find((t) => t.key === k)?.rules[level] ?? {}).length).map((k) => types.find((t) => t.key === k)?.name ?? k)
 }
 
 /**

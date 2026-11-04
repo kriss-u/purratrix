@@ -13,6 +13,7 @@ const SetTermMutation = graphql(`
       degreeLevel
       term
       termDates
+      locked
     }
   }
 `)
@@ -23,6 +24,18 @@ const SetTermDateMutation = graphql(`
       degreeLevel
       term
       termDates
+      locked
+    }
+  }
+`)
+
+const SetLockedMutation = graphql(`
+  mutation SetDeadlinesLocked($roadmapId: ID!, $locked: Boolean!) {
+    setDeadlinesLocked(roadmapId: $roadmapId, locked: $locked) {
+      degreeLevel
+      term
+      termDates
+      locked
     }
   }
 `)
@@ -53,6 +66,7 @@ export function TermDialog({
 }) {
   const [setTerm, setTermStatus] = useMutation(SetTermMutation)
   const [setDate, setDateStatus] = useMutation(SetTermDateMutation)
+  const [setLocked, setLockedStatus] = useMutation(SetLockedMutation)
   const [season, setSeason] = useState<SeasonT>(state.term?.season ?? 'fall')
   const [year, setYear] = useState(String(state.term?.year ?? new Date().getFullYear() + 1))
   const [level, setLevel] = useState(state.degreeLevel ?? '')
@@ -72,13 +86,14 @@ export function TermDialog({
   const yearNumber = Number(year)
   const yearOk = Number.isInteger(yearNumber) && yearNumber >= 2000 && yearNumber <= 2200
   const termChanged = !state.term || state.term.season !== season || state.term.year !== yearNumber || state.degreeLevel !== level
-  const busy = setTermStatus.loading || setDateStatus.loading
+  const busy = setTermStatus.loading || setDateStatus.loading || setLockedStatus.loading
+  const locked = state.locked
 
-  const apply = (data: { term?: unknown; degreeLevel?: unknown; termDates?: unknown } | undefined | null) => {
+  const apply = (data: { term?: unknown; degreeLevel?: unknown; termDates?: unknown; locked?: boolean } | undefined | null) => {
     if (!data) return
-    onChange({ term: (data.term as TermT | null) ?? null, degreeLevel: (data.degreeLevel as string | null) ?? null, termDates: (data.termDates as Record<string, string>) ?? {} })
+    onChange({ term: (data.term as TermT | null) ?? null, degreeLevel: (data.degreeLevel as string | null) ?? null, termDates: (data.termDates as Record<string, string>) ?? {}, locked: (data as { locked?: boolean }).locked ?? state.locked })
   }
-  const fail = () => setError('Could not save the change. Try again.')
+  const fail = () => setError(locked ? 'These deadlines are locked. Unlock them to make a change.' : 'Could not save the change. Try again.')
 
   return (
     <Dialog.Root open={open} onOpenChange={(e) => !e.open && onClose()}>
@@ -91,9 +106,30 @@ export function TermDialog({
             </Dialog.Header>
             <Dialog.Body>
               <Stack gap="5">
+                <Flex align="center" justify="space-between" gap="3" borderWidth="1px" borderColor="gray.200" borderRadius="md" p="3">
+                  <Text fontSize="sm">
+                    {locked
+                      ? 'Locked. The level, term and dates cannot be changed until you unlock them.'
+                      : isPublished ? 'Unlocked. Changes update the published roadmap at once.' : 'Publishing locks the level, term and dates.'}
+                  </Text>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={setLockedStatus.loading}
+                    disabled={busy}
+                    onClick={async () => {
+                      setError(null)
+                      const result = await setLocked({ variables: { roadmapId, locked: !locked } }).catch(() => null)
+                      if (result?.data) apply(result.data.setDeadlinesLocked)
+                      else setError('Could not change the lock. Try again.')
+                    }}
+                  >
+                    {locked ? 'Unlock' : 'Lock'}
+                  </Button>
+                </Flex>
                 <Box>
                   <Text fontSize="sm" fontWeight="medium" mb="2">Degree level</Text>
-                  <NativeSelect.Root>
+                  <NativeSelect.Root disabled={locked}>
                     <NativeSelect.Field value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Degree level">
                       {!level && <option value="">Choose a degree level</option>}
                       {levels.map((l) => (
@@ -107,7 +143,7 @@ export function TermDialog({
                 <Box>
                   <Text fontSize="sm" fontWeight="medium" mb="2">Term</Text>
                   <Flex gap="2" align="flex-end">
-                    <NativeSelect.Root w="140px">
+                    <NativeSelect.Root w="140px" disabled={locked}>
                       <NativeSelect.Field value={season} onChange={(e) => setSeason(e.target.value as SeasonT)} aria-label="Season">
                         {SEASONS.map((s) => (
                           <option key={s} value={s}>{SEASON_NAMES[s]}</option>
@@ -115,9 +151,9 @@ export function TermDialog({
                       </NativeSelect.Field>
                       <NativeSelect.Indicator />
                     </NativeSelect.Root>
-                    <Input w="100px" type="number" value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year" />
+                    <Input w="100px" type="number" disabled={locked} value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year" />
                     <Button
-                      disabled={!yearOk || !level || !termChanged || busy}
+                      disabled={locked || !yearOk || !level || !termChanged || busy}
                       loading={setTermStatus.loading}
                       onClick={async () => {
                         setError(null)
@@ -151,7 +187,7 @@ export function TermDialog({
                               type="date"
                               key={`${t.key}:${date}`}
                               defaultValue={date}
-                              disabled={!state.term}
+                              disabled={!state.term || locked}
                               onBlur={async (e) => {
                                 const next = e.target.value
                                 if (!next || next === date) return
@@ -163,7 +199,7 @@ export function TermDialog({
                             />
                             <Button
                               variant="ghost"
-                              disabled={!edited || busy}
+                              disabled={locked || !edited || busy}
                               title="Go back to the default date"
                               onClick={async () => {
                                 setError(null)

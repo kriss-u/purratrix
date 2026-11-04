@@ -18,63 +18,43 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './editor.css'
-import { Badge, Box, Button, Dialog, Flex, Menu, Portal, Separator, Stack, Text } from '@chakra-ui/react'
-import { useMutation } from '@apollo/client/react'
-import { compileRoadmap, fitNodeWidth, LEGACY_MARKER_TYPES, leadEnd, leadRoom, migrateMarkers, minNodeHeight, parseRoadmapDoc, suggestLines, RoadmapDoc, termLabel, type CompileIssue, type Registry, type RoadmapDocT, type TermT } from '@ecm/graph-core'
+import { Badge, Box, Button, Dialog, Flex, Input, Menu, Portal, Separator, Stack, Text } from '@chakra-ui/react'
+import { blockFootprint, blockProblems, BLOCK_TYPE_KEY, compileRoadmap, fitNodeWidth, LEGACY_MARKER_TYPES, leadEnd, leadRoom, migrateMarkers, minNodeHeight, parseRoadmapDoc, suggestLines, RoadmapDoc, termLabel, type BlockInput, type CompileIssue, type Registry, type RoadmapDocT, type TermT } from '@ecm/graph-core'
 import NextLink from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
-import { graphql } from '@/gql'
 import { Swatch } from '../Legend'
 import { Logo } from '../Logo'
-import { previewChannel } from '../PreviewLive'
-import { CONTAINER_TYPES, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
-import { BackIcon, BalancedIcon, ChevronDownIcon, CompactIcon, ComfortableIcon, CursorIcon, GridIcon, HandIcon, RedoIcon, RevertIcon, RouteIcon, UndoIcon } from './icons'
+import { useEditorBackend } from './useEditorBackend'
+import { CONTAINER_TYPES, MIN_FIT_W, OVERLAY_TYPES, defaultSize, docToFlow, edgeStyle, flowToDoc, makeFlowEdge, relayoutShared, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
+import { BackIcon, BalancedIcon, ChevronDownIcon, CompactIcon, ComfortableIcon, CursorIcon, GridIcon, HandIcon, TidyGroupIcon, RedoIcon, RevertIcon, RouteIcon, UndoIcon } from './icons'
 import { RouteEdge } from './edges'
-import { arrangeLayout, distributeGroupItems, DENSITIES, type Density } from './arrange'
-import { absBox, autoRoute, autoSides, clearStages, fitGroups, isManual, squareUpBends, GLUE_REACH, groupAfterDrop, nearestConnector, placeStages, pushForLabels, resolveOverlaps, slideStage, UNGLUE_DISTANCE } from './layout'
+import { arrangeFlow, distributeGroupItems, DENSITIES, type Density } from './arrange'
+import { absBox, autoRoute, autoSides, clearStages, decoOf, fitGroups, groupNeeds, pushUpFrom, isManual, squareUpBends, GLUE_REACH, groupAfterDrop, nearestConnector, placeStages, pushForLabels, resolveOverlaps, slideStage, UNGLUE_DISTANCE } from './layout'
 import { StartEndDialog, type StartEnd } from './StartEndDialog'
 import { Inspector } from './Inspector'
 import { PaletteSwatch } from './PaletteSwatch'
 import { NodeActionsProvider, StageNode, StepNode } from './nodes'
-import { RegistryProvider, TermProvider, type TermState } from './RegistryContext'
+import { BlockLibraryProvider, RegistryProvider, TermProvider, type TermState } from './RegistryContext'
 import { TermDialog } from './TermDialog'
-
-const SaveDraftMutation = graphql(`
-  mutation SaveDraft($roadmapId: ID!, $doc: JSON!, $baseRev: Int!) {
-    saveDraft(roadmapId: $roadmapId, doc: $doc, baseRev: $baseRev) {
-      rev
-      issues
-    }
-  }
-`)
-
-const DiscardMutation = graphql(`
-  mutation DiscardDraft($roadmapId: ID!) {
-    discardDraft(roadmapId: $roadmapId) {
-      rev
-    }
-  }
-`)
-
-const PublishMutation = graphql(`
-  mutation PublishRoadmap($roadmapId: ID!, $confirmHeldBack: Boolean) {
-    publishRoadmap(roadmapId: $roadmapId, confirmHeldBack: $confirmHeldBack) {
-      ok
-      needsConfirm
-      issues
-      heldBack
-    }
-  }
-`)
 
 const nodeTypes = { step: StepNode, stage: StageNode }
 const edgeTypes = { route: RouteEdge }
 
 const DRAG_TYPE = 'application/x-ecm-palette'
 const STAGE_KEY = '__stage__'
+/** Palette keys that start with this place the shared block with the id after it. */
+const BLOCK_KEY = 'block:'
+
+/** A shared block as the roadmap editor needs it: to list it in the palette, and to draw and size it where it is placed. */
+export type LibraryBlock = { id: string; title: string; doc: unknown; entryNodeId: string; exitNodeId: string }
 
 export type EditorProps = {
+  /** Empty when a shared block is being edited (see `block`). */
   roadmapId: string
+  /** Set to edit a shared block instead of a roadmap: no stages, terms or start and end lines, and the route enters and leaves at the chosen steps. */
+  block?: { id: string; title: string }
+  /** The shared blocks a roadmap can place, from the library. */
+  library?: LibraryBlock[]
   versionId: string
   rev: number
   doc: unknown
@@ -87,6 +67,7 @@ export type EditorProps = {
   term: TermT | null
   degreeLevel: string | null
   termDates: Record<string, string>
+  deadlinesLocked: boolean
 }
 
 type Snapshot = { nodes: FlowNode[]; edges: FlowEdge[] }
@@ -220,6 +201,11 @@ function PaletteItem({ dragKey, label, armed, onClick, onDragStart, children }: 
  */
 function EditorInner(props: EditorProps) {
   const { registry, roadmapId } = props
+  const isBlock = !!props.block
+  const backend = useEditorBackend(roadmapId, props.block?.id)
+  const [blockTitle, setBlockTitle] = useState(props.block?.title ?? '')
+  const savedBlockTitle = useRef(props.block?.title ?? '')
+  const library = useMemo(() => new Map((props.library ?? []).map((b) => [b.id, { ...b, doc: parseRoadmapDoc(b.doc), specs: registry.nodes } as BlockInput])), [props.library, registry])
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const canvasRef = useRef<HTMLDivElement>(null)
   // The palette item picked by clicking it. While set, a preview follows the cursor and the next canvas click places it.
@@ -229,11 +215,16 @@ function EditorInner(props: EditorProps) {
   // Roadmaps saved before Start and End existed get an unlabeled pair here, so authors can see, move and label them.
   const startDoc = useMemo(() => migrateMarkers(parseRoadmapDoc(props.doc)), [props.doc])
   const base = useRef<RoadmapDocT>(startDoc)
-  const initial = useMemo(() => docToFlow(startDoc, registry), [startDoc, registry])
+  const initial = useMemo(() => docToFlow(startDoc, registry, library), [startDoc, registry, library])
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(initial.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initial.edges)
 
-  const [snap, setSnap] = useState(true)
+  // These toolbar choices are saved with the roadmap once they have been made (undefined means never chosen: snap is then on, tidy off).
+  const [snapChoice, setSnapChoice] = useState<boolean | undefined>(startDoc.snap)
+  const snap = snapChoice ?? true
+  /** When on, auto-arrange also tidies the groups: their steps are fitted and spread evenly, and each group shrinks to hold them. Shared blocks follow it too. */
+  const [tidyChoice, setTidyChoice] = useState<boolean | undefined>(startDoc.tidy)
+  const tidy = tidyChoice ?? false
 
   /**
    * Passes node changes on. A connector's bend points were drawn for the old position of its steps, so moving a step clears them.
@@ -254,7 +245,8 @@ function EditorInner(props: EditorProps) {
         let leaving: { x: number; y: number } | null = null
         for (const c of draggedSteps) {
           const node = byId.get(c.id)
-          if (!node || node.data.kind !== 'step' || CONTAINER_TYPES.includes((node.data as StepData).typeKey) || !c.position) continue
+          // A step of a shared block always stays in its block's group, so it never joins or leaves a group by being moved.
+          if (!node || node.data.kind !== 'step' || (node.data as StepData).shared || CONTAINER_TYPES.includes((node.data as StepData).typeKey) || !c.position) continue
           const moved = { ...node, position: c.position }
           const to = groupAfterDrop(all, moved, draggedIds)
           if (to && to !== node.parentId) target = to
@@ -344,31 +336,38 @@ function EditorInner(props: EditorProps) {
   const [confirm, setConfirm] = useState<string[] | null>(null)
   const [published, setPublished] = useState(props.isPublished)
 
-  const [saveDraft] = useMutation(SaveDraftMutation)
-  const [publishRoadmap, publishState] = useMutation(PublishMutation)
-  const [discardDraftMutation, discardState] = useMutation(DiscardMutation)
   // Asking before the draft is thrown away, and set while it is, so the editor stops saving over the reset.
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const discarding = useRef(false)
 
   const revRef = useRef(props.rev)
-  const lastSaved = useRef(JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc)))
+  // The id of the draft being edited, which changes when it is published. The draft preview link needs the current one.
+  const versionRef = useRef(props.versionId)
+  const lastSaved = useRef(JSON.stringify(flowToDoc(initial.nodes, initial.edges, startDoc, isBlock ? undefined : { density: startDoc.density, tidy: startDoc.tidy, snap: startDoc.snap })))
+
   const queue = useRef<Promise<void>>(Promise.resolve())
 
-  const doc = useMemo(() => flowToDoc(nodes, edges, base.current), [nodes, edges])
+  // How much room the arrangement leaves. It belongs to the roadmap and is saved with it once someone picks one, so the steps of a shared block are
+  // spread the same way for everyone, and again whenever the block changes. Until then the roadmap is balanced and nothing is saved.
+  const [densityChoice, setDensityChoice] = useState<Density | undefined>(startDoc.density)
+  const density: Density = densityChoice ?? 'balanced'
+  const doc = useMemo(() => flowToDoc(nodes, edges, base.current, isBlock ? undefined : { density: densityChoice, tidy: tidyChoice, snap: snapChoice }), [nodes, edges, densityChoice, tidyChoice, snapChoice, isBlock])
   const docJson = useMemo(() => JSON.stringify(doc), [doc])
   const latestJson = useRef(docJson)
   latestJson.current = docJson
   const valid = useMemo(() => RoadmapDoc.safeParse(doc).success, [doc])
 
-  const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates })
+  const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates, locked: props.deadlinesLocked })
   const [termOpen, setTermOpen] = useState(false)
 
   const local = useMemo(() => {
     if (!valid) return { issues: [{ kind: 'invalid', message: 'Some fields are empty or invalid' }] as CompileIssue[], held: new Set<string>(), off: new Set<string>() }
-    const result = compileRoadmap(doc, new Set(Object.keys(registry.nodes)), termState.termDates)
-    return { issues: result.issues, held: new Set(result.graph.heldBack), off: new Set(result.graph.offRoute) }
-  }, [doc, valid, registry, termState.termDates])
+    const known = new Set(Object.keys(registry.nodes))
+    const result = compileRoadmap(doc, known, termState.termDates, library)
+    // A shared block marks where the route begins and ends the way a roadmap does; the roadmap that places it connects to those steps.
+    const issues = isBlock ? [...result.issues, ...blockProblems(doc, known).filter((m) => !m.startsWith('Mark')).map((message) => ({ kind: 'block_problem', message }))] : result.issues
+    return { issues, held: new Set(result.graph.heldBack), off: new Set(result.graph.offRoute) }
+  }, [doc, valid, registry, termState.termDates, library, isBlock])
 
   // Edges as drawn: the connector a dragged stage would glue to is highlighted and shows the spot.
   const displayEdges = useMemo(
@@ -408,19 +407,12 @@ function EditorInner(props: EditorProps) {
       }
       setStatus('saving')
       try {
-        const result = await saveDraft({ variables: { roadmapId, doc: JSON.parse(json), baseRev: revRef.current } })
-        const data = result.data?.saveDraft
-        if (data) {
+        const data = await backend.save(JSON.parse(json), revRef.current)
+        {
           revRef.current = data.rev
           lastSaved.current = json
           base.current = JSON.parse(json) as RoadmapDocT
-          setServerIssues(data.issues as CompileIssue[])
-          // Tell any open draft preview tab that there is something new to show.
-          if (typeof BroadcastChannel !== 'undefined') {
-            const channel = new BroadcastChannel(previewChannel(roadmapId))
-            channel.postMessage({ rev: data.rev })
-            channel.close()
-          }
+          setServerIssues(data.issues)
           setStatus(latestJson.current === json ? 'saved' : 'dirty')
         }
       } catch (error) {
@@ -428,7 +420,7 @@ function EditorInner(props: EditorProps) {
       }
     })
     return queue.current
-  }, [roadmapId, saveDraft])
+  }, [backend])
 
   useEffect(() => {
     if (docJson === lastSaved.current) {
@@ -606,7 +598,7 @@ function EditorInner(props: EditorProps) {
   const fitWidth = useCallback(
     (d: StepData): StepData => {
       if (!d.autoFit || CONTAINER_TYPES.includes(d.typeKey)) return d
-      return { ...d, w: fitNodeWidth(d.content.title, registry.nodes[d.typeKey], defaultSize(d.typeKey)[0]) }
+      return { ...d, w: fitNodeWidth(d.content.title, registry.nodes[d.typeKey], MIN_FIT_W, decoOf(d)) }
     },
     [registry],
   )
@@ -618,7 +610,7 @@ function EditorInner(props: EditorProps) {
           if (n.id !== id || n.data.kind !== 'step') return n
           const merged = fitWidth({ ...n.data, ...patch })
           // Never leave a shape smaller than its text needs.
-          const data = { ...merged, h: Math.max(merged.h, minNodeHeight(merged.content.title, merged.w, registry.nodes[merged.typeKey])) }
+          const data = { ...merged, h: Math.max(merged.h, minNodeHeight(merged.content.title, merged.w, registry.nodes[merged.typeKey], decoOf(merged))) }
           return { ...n, data, width: data.w, height: data.h, zIndex: CONTAINER_TYPES.includes(data.typeKey) ? 0 : 1 }
         }),
       ),
@@ -632,8 +624,11 @@ function EditorInner(props: EditorProps) {
           if (n.id !== id || n.data.kind !== 'step') return n
           const content = { ...n.data.content, ...patch }
           const fitted = fitWidth({ ...n.data, content })
-          // A longer title wraps onto more lines, so the shape grows to keep the text inside it.
-          const h = Math.max(fitted.h, minNodeHeight(content.title, fitted.w, registry.nodes[fitted.typeKey]))
+          // The shape follows its text: a longer title wraps onto more lines and grows it, a shorter one shrinks it back (down to the type's usual
+          // height). Shapes resized by hand and containers keep their height, and never go below what the text needs.
+          const needed = minNodeHeight(content.title, fitted.w, registry.nodes[fitted.typeKey], decoOf(fitted))
+          const follows = fitted.autoFit !== false && !CONTAINER_TYPES.includes(fitted.typeKey)
+          const h = follows ? Math.max(needed, Math.min(fitted.h, defaultSize(fitted.typeKey)[1])) : Math.max(fitted.h, needed)
           return { ...n, width: fitted.w, height: h, data: { ...fitted, h } }
         }),
       ),
@@ -694,8 +689,33 @@ function EditorInner(props: EditorProps) {
    */
   const addStep = useCallback(
     (typeKey: string, at?: { x: number; y: number }) => {
+      if (typeKey.startsWith(BLOCK_KEY)) {
+        const lib = library.get(typeKey.slice(BLOCK_KEY.length))
+        if (!lib) return
+        const fp = blockFootprint(lib.doc)
+        const c = at ? { x: at.x - fp.w / 2, y: at.y - fp.h / 2 } : rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })
+        const raw = { source: 'block' as const, id: newId('n'), blockId: lib.id, typeKey: BLOCK_TYPE_KEY, x: 0, y: 0, w: fp.w, h: fp.h, anytime: false, params: {} }
+        const placed: FlowNode = {
+          id: raw.id,
+          type: 'step',
+          position: { x: Math.round(c.x / 10) * 10, y: Math.round(c.y / 10) * 10 },
+          width: fp.w,
+          height: fp.h,
+          zIndex: 0,
+          selected: true,
+          data: { kind: 'step', typeKey: BLOCK_TYPE_KEY, anytime: false, w: fp.w, h: fp.h, raw, content: { title: lib.title, why: '', links: [], requirement: 'required', rule: null } },
+        }
+        setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), placed])
+        setEdges((es) => es.map((e) => ({ ...e, selected: false })))
+        return
+      }
       const spec = registry.nodes[typeKey]
-      const [w, h] = defaultSize(typeKey)
+      const title = typeKey === 'group_box' ? '' : (spec?.name ?? 'New step')
+      // A new step starts as small as its title allows, not at the type's large default. Groups and notes keep their default size.
+      const [dw, dh] = defaultSize(typeKey)
+      const minimal = !CONTAINER_TYPES.includes(typeKey) && typeKey !== 'callout'
+      const w = minimal ? fitNodeWidth(title, spec, MIN_FIT_W) : dw
+      const h = minimal ? Math.max(32, minNodeHeight(title, w, spec)) : dh
       const center = at ? { x: at.x - w / 2, y: at.y - h / 2 } : rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 })
       const container = CONTAINER_TYPES.includes(typeKey)
       const node: FlowNode = {
@@ -714,7 +734,7 @@ function EditorInner(props: EditorProps) {
           w,
           h,
           content: {
-            title: typeKey === 'group_box' ? '' : (spec?.name ?? 'New step'),
+            title,
             why: '',
             links: [],
             requirement: 'required',
@@ -725,7 +745,7 @@ function EditorInner(props: EditorProps) {
       setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), node])
       setEdges((es) => es.map((e) => ({ ...e, selected: false })))
     },
-    [rf, registry, setNodes, setEdges],
+    [rf, registry, library, setNodes, setEdges],
   )
 
   const addStage = useCallback((at?: { x: number; y: number }) => {
@@ -858,23 +878,18 @@ function EditorInner(props: EditorProps) {
     discarding.current = true
     await queue.current
     let failure = ''
-    const result = await discardDraftMutation({ variables: { roadmapId } }).catch((error: unknown) => {
+    const result = await backend.discard?.().catch((error: unknown) => {
       failure = error instanceof Error ? error.message : String(error)
       return null
     })
-    if (!result?.data?.discardDraft) {
+    if (!result) {
       discarding.current = false
       setConfirmDiscard(false)
       // The server's own message is shown, so a missing mutation (an API that has not been restarted) or a rejected reset can be told apart from a bad connection.
       return setBanner({ tone: 'error', text: `Could not discard the draft${failure ? `: ${failure}` : '. Check your connection and try again.'}` })
     }
-    if (typeof BroadcastChannel !== 'undefined') {
-      const channel = new BroadcastChannel(previewChannel(roadmapId))
-      channel.postMessage({ rev: result.data.discardDraft.rev })
-      channel.close()
-    }
     window.location.reload()
-  }, [discardDraftMutation, roadmapId])
+  }, [backend])
 
   /**
    * Saves pending changes, then publishes. Held back nodes ask for a confirmation first.
@@ -883,18 +898,23 @@ function EditorInner(props: EditorProps) {
     async (confirmHeldBack: boolean) => {
       setBanner(null)
       await save()
-      const result = await publishRoadmap({ variables: { roadmapId, confirmHeldBack } }).catch(() => null)
-      const data = result?.data?.publishRoadmap
+      const data = await backend.publish(confirmHeldBack)
       if (!data) return setBanner({ tone: 'error', text: 'Could not publish. Check your connection and try again.' })
       if (data.ok) {
+        // The draft just published is now the published version; carry on saving into the new draft, or the next save would be refused.
+        if (data.draft) {
+          revRef.current = data.draft.rev
+          versionRef.current = data.draft.versionId
+        }
         setConfirm(null)
         setPublished(true)
-        return setBanner({ tone: 'ok', text: 'Published. Everyone can now see this version.' })
+        if (!isBlock) setTermState((t) => ({ ...t, locked: true }))
+        return setBanner({ tone: 'ok', text: isBlock ? 'Published. Every roadmap that uses this block now shows this version.' : 'Published. Everyone can now see this version.' })
       }
       if (data.needsConfirm) return setConfirm(data.heldBack)
-      setBanner({ tone: 'error', text: `Not published. ${(data.issues as CompileIssue[]).map((i) => i.message).join('. ')}` })
+      setBanner({ tone: 'error', text: data.message })
     },
-    [save, publishRoadmap, roadmapId],
+    [save, backend, isBlock],
   )
 
   /**
@@ -904,10 +924,10 @@ function EditorInner(props: EditorProps) {
     // The tab opens straight from the click so the browser allows it, then goes to the preview once the draft is saved.
     const tab = window.open('', '_blank')
     await save()
-    const url = `/admin/roadmaps/${roadmapId}/preview?v=${props.versionId}`
+    const url = `/admin/roadmaps/${roadmapId}/preview?v=${versionRef.current}`
     if (tab) tab.location.href = url
     else window.open(url, '_blank')
-  }, [save, roadmapId, props.versionId])
+  }, [save, roadmapId])
 
   /**
    * Fits every node in view, including the start and end lines that stick out of their steps (which the nodes' own boxes don't cover).
@@ -944,15 +964,20 @@ function EditorInner(props: EditorProps) {
     setSettleTick((t) => t + 1)
   }, [])
 
-  // How much room the arrangement leaves; the last choice is remembered in this browser.
-  const [density, setDensity] = useState<Density>(() => {
-    try {
-      const v = localStorage.getItem('ecm-arrange-density')
-      return v === 'compact' || v === 'comfortable' ? v : 'balanced'
-    } catch {
-      return 'balanced'
+  // Counts the times something other than the density asked for the shared blocks to be laid out again (after auto-arrange moved things, say).
+  const [sharedTick, setSharedTick] = useState(0)
+  const sharedRan = useRef(false)
+  useEffect(() => {
+    // The first run is the canvas as just loaded, which is already laid out.
+    if (!sharedRan.current) {
+      sharedRan.current = true
+      return
     }
-  })
+    const next = relayoutShared(rf.getNodes() as FlowNode[], rf.getEdges() as FlowEdge[], library, density, registry, tidy)
+    setNodes(next.nodes)
+    setEdges(next.edges)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the density, the blocks or a request changes
+  }, [density, tidy, library, sharedTick])
 
   /**
    * Tidies the layout without moving anything far: the steps on the route are lined up in rows in route order with even gaps, and the groups and
@@ -960,44 +985,16 @@ function EditorInner(props: EditorProps) {
    * first, so they travel with the arrangement. Bends and connection points set by hand are discarded, since the steps have moved, and then every
    * connector is routed again. It can be undone like any other change.
    */
-  const chooseDensity = useCallback((d: Density) => {
-    setDensity(d)
-    try {
-      localStorage.setItem('ecm-arrange-density', d)
-    } catch {}
-  }, [])
+  const chooseDensity = useCallback((d: Density) => setDensityChoice(d), [])
 
   const arrangeAll = useCallback((density: Density) => {
-    const placed = arrangeLayout(nodes, edges, base.current.rootNodeId, density, registry)
-    if (placed.length === 0) return
-    const at = new Map(placed.map((p) => [p.id, p]))
-    const routeEdges = edges.filter((x) => (x.data?.connectorKey ?? 'route') === 'route')
-    setNodes((ns) =>
-      ns.map((n) => {
-        if (n.data.kind === 'stage') {
-          const d = n.data as StageData
-          // A stage already glued to a connector stays on it; one that is not is glued to the nearest route connector. Either way it is set to turn
-          // itself to cross the connector, since which way the connector runs there changes with the new arrangement.
-          if (d.connectorId) return { ...n, data: { ...d, autoOrient: true } as StageData }
-          const hit = nearestConnector(ns, routeEdges, n, 400)
-          return hit ? { ...n, data: { ...d, connectorId: hit.connectorId, at: hit.at, autoOrient: true } as StageData } : n
-        }
-        const p = at.get(n.id)
-        const moved = p ? { ...n, position: { x: p.x, y: p.y } } : n
-        // The end line reaches past everything on the canvas, so nothing ends up beyond the end of the route.
-        const sd = moved.data as StepData
-        if (sd.endLine?.side === 'bottom' && !moved.parentId) {
-          const bottomOf = (m: FlowNode) => (at.get(m.id)?.y ?? m.position.y) + (m.data as StepData).h
-          const lowest = Math.max(...ns.filter((m) => m.data.kind === 'step' && !m.parentId).map(bottomOf))
-          const length = Math.min(400, Math.max(60, Math.ceil((lowest + 30 - bottomOf(n)) / 10) * 10))
-          return { ...moved, data: { ...sd, endLine: { ...sd.endLine, length } } as StepData }
-        }
-        return moved
-      }),
-    )
-    setEdges((es) => es.map((x) => ({ ...x, data: { ...x.data!, via: undefined, viaAuto: undefined, pinned: undefined } })))
-    settle(...nodes.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => n.id))
-  }, [nodes, edges, setNodes, setEdges, settle])
+    const result = arrangeFlow(nodes, edges, base.current.rootNodeId, density, tidy, registry)
+    if (!result) return
+    setNodes(result.nodes)
+    setEdges(result.edges)
+    settle(...result.settleIds)
+    setSharedTick((t) => t + 1)
+  }, [nodes, edges, setNodes, setEdges, settle, tidy, registry])
 
   /** Spreads the steps inside one group or sub-roadmap evenly, using the chosen spacing preset. Can be undone. */
   const distributeGroup = useCallback((groupId: string) => {
@@ -1055,7 +1052,7 @@ function EditorInner(props: EditorProps) {
    * Resizes a step to a box given in canvas coordinates. The steps inside a group are moved the other way, so they stay where they are.
    */
   const resizeNode = useCallback(
-    (id: string, r: { x: number; y: number; w: number; h: number }) =>
+    (id: string, r: { x: number; y: number; w: number; h: number; fit?: boolean }) =>
       setNodes((ns) => {
         const self = ns.find((n) => n.id === id)
         if (!self || self.data.kind !== 'step') return ns
@@ -1070,13 +1067,61 @@ function EditorInner(props: EditorProps) {
             // A group's title stays where it was on the canvas, like the steps inside it, so it moves the other way from the edge that moved.
             const tp = (n.data as StepData).titlePos ?? { x: 14, y: 10 }
             const titlePos = isGroupType((n.data as StepData).typeKey) && (dx || dy) ? { x: tp.x - dx, y: tp.y - dy } : (n.data as StepData).titlePos
-            return { ...n, position: rel, width: w, height: h, data: { ...n.data, w, h, autoFit: false, titlePos } }
+            return { ...n, position: rel, width: w, height: h, data: { ...n.data, w, h, autoFit: r.fit ?? false, titlePos } }
           }
           if (n.parentId === id && (dx || dy)) return { ...n, position: { x: n.position.x - dx, y: n.position.y - dy } }
           return n
         })
       }),
     [setNodes],
+  )
+
+  /** Keeps room for a group's title at its top while the title is being typed. The group grows upward and what is above it gives way. */
+  const labelEditing = useCallback(
+    (id: string, on: boolean) => {
+      setNodes((ns) => {
+        const flagged = ns.map((n) => (n.id === id && n.data.kind === 'step' ? { ...n, data: { ...n.data, editingLabel: on || undefined } } : n))
+        if (!on) return flagged
+        // The group grows upward to make room for the title, and whatever was above it is pushed further up.
+        const fitted = fitGroups(flagged, registry)
+        const before = ns.find((n) => n.id === id)
+        const after = fitted.find((n) => n.id === id)
+        return before && after && after.position.y < before.position.y ? pushUpFrom(fitted, id) : fitted
+      })
+    },
+    [setNodes, registry],
+  )
+
+  /**
+   * Double clicking a group's border: that side moves in to just what the steps inside (and the title) need. The steps stay where they are on the canvas.
+   */
+  const reclaimGroup = useCallback(
+    (id: string, dir: 'n' | 's' | 'e' | 'w') =>
+      setNodes((ns) => {
+        const group = ns.find((n) => n.id === id)
+        if (!group || group.data.kind !== 'step') return ns
+        const g = group.data as StepData
+        const need = groupNeeds(group, ns, registry, 16)
+        if (!need) return ns
+        let dx = 0
+        let dy = 0
+        let w = g.w
+        let h = g.h
+        const labelW = need.labeled ? need.labelW : 0
+        if (dir === 'n') dy = Math.max(0, Math.round(need.y0))
+        if (dir === 'w') dx = Math.max(0, Math.min(Math.round(need.x0), g.w - Math.max(labelW, 40)))
+        if (dir === 's') h = Math.min(g.h, Math.round(need.y1))
+        if (dir === 'e') w = Math.min(g.w, Math.max(Math.round(need.x1), Math.round(need.x0 + labelW)))
+        w -= dx
+        h -= dy
+        if (!dx && !dy && w === g.w && h === g.h) return ns
+        return ns.map((n) => {
+          if (n.id === id) return { ...n, position: { x: n.position.x + dx, y: n.position.y + dy }, width: w, height: h, data: { ...g, w, h } }
+          if (n.parentId === id && (dx || dy)) return { ...n, position: { x: n.position.x - dx, y: n.position.y - dy } }
+          return n
+        })
+      }),
+    [setNodes, registry],
   )
 
   /**
@@ -1130,7 +1175,7 @@ function EditorInner(props: EditorProps) {
           if ((n.data as StageData).connectorId) continue
           const hit = nearestConnector(all, allEdges, n, GLUE_REACH)
           if (hit) patchStage(n.id, { connectorId: hit.connectorId, at: hit.at })
-        } else if (!CONTAINER_TYPES.includes((n.data as StepData).typeKey)) {
+        } else if (!(n.data as StepData).shared && !CONTAINER_TYPES.includes((n.data as StepData).typeKey)) {
           const target = groupAfterDrop(all, n, dropped)
           if (target !== (n.parentId ?? null)) setParent(n.id, target)
         }
@@ -1280,8 +1325,8 @@ function EditorInner(props: EditorProps) {
 
   // What the nodes can ask for: renaming a step's title or a stage's label in place.
   const nodeActions = useMemo(
-    () => ({ rename: (id: string, title: string) => patchContent(id, { title }), renameStage: (id: string, label: string) => patchStage(id, { label }), resizeNode, resizeEnd: (id: string) => settle(id), resizeStage, setLine, selectedLine, selectLine, snap }),
-    [patchContent, patchStage, resizeNode, settle, resizeStage, setLine, selectedLine, selectLine, snap],
+    () => ({ rename: (id: string, title: string) => patchContent(id, { title }), renameStage: (id: string, label: string) => patchStage(id, { label }), resizeNode, reclaimGroup, labelEditing, resizeEnd: (id: string) => settle(id), resizeStage, setLine, selectedLine, selectLine, snap }),
+    [patchContent, patchStage, resizeNode, reclaimGroup, labelEditing, settle, resizeStage, setLine, selectedLine, selectLine, snap],
   )
 
   // The short message shown beside whatever a dragged item would attach to, placed in canvas coordinates.
@@ -1303,34 +1348,37 @@ function EditorInner(props: EditorProps) {
   }, [glueHint, groupHint, leaveHint, nodes, hoverNode, altDown, dragging, armed, pick, isMac])
 
   const issues = serverIssues && status === 'saved' ? serverIssues : local.issues
-  const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key))
+  const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key) && s.key !== BLOCK_TYPE_KEY)
 
   return (
     <RegistryProvider value={registry}>
+      <BlockLibraryProvider value={library}>
       <TermProvider value={termState}>
       <NodeActionsProvider value={nodeActions}>
       <Flex direction="column" h="100vh" bg="bg">
         <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
           <Logo href="/admin" compact />
           <Button asChild size="sm" variant="ghost">
-            <NextLink href="/admin">
+            <NextLink href={isBlock ? '/admin/blocks' : '/admin'}>
               <BackIcon />
-              Roadmaps
+              {isBlock ? 'Shared nodes' : 'Roadmaps'}
             </NextLink>
           </Button>
           <Box flex="1" />
           <Text fontSize="sm" color={status === 'conflict' || status === 'error' || status === 'invalid' ? 'fg.error' : 'fg.muted'} aria-live="polite">
             {STATUS_TEXT[status]}
           </Text>
-          <Button size="sm" variant="outline" onClick={() => void openPreview()} disabled={status === 'conflict'}>
-            Preview
-          </Button>
+          {!isBlock && (
+            <Button size="sm" variant="outline" onClick={() => void openPreview()} disabled={status === 'conflict'}>
+              Preview
+            </Button>
+          )}
           {published && (
             <Button size="sm" variant="ghost" onClick={() => setConfirmDiscard(true)} disabled={status === 'conflict'} title="Throw away your changes and go back to the published version">
               Discard draft
             </Button>
           )}
-          <Button size="sm" loading={publishState.loading} onClick={() => (hasEnds ? void publish(false) : openEnds(true))} disabled={status === 'conflict'}>
+          <Button size="sm" loading={backend.publishing} onClick={() => (hasEnds ? void publish(false) : openEnds(true))} disabled={status === 'conflict'}>
             Publish
           </Button>
         </Flex>
@@ -1342,6 +1390,42 @@ function EditorInner(props: EditorProps) {
         )}
         <Flex flex="1" minH="0">
           <Flex direction="column" w="260px" borderRightWidth="1px" borderColor="border.muted" flexShrink={0}>
+            {isBlock ? (
+              <Box px="5" pt="5" pb="4" borderBottomWidth="1px" borderColor="border.muted">
+                <Input
+                  size="sm"
+                  fontSize="lg"
+                  fontWeight="semibold"
+                  value={blockTitle}
+                  aria-label="Block title"
+                  maxLength={100}
+                  onChange={(e) => setBlockTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                    if (e.key === 'Escape') {
+                      setBlockTitle(savedBlockTitle.current)
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  onBlur={async () => {
+                    const next = blockTitle.trim().replace(/\s+/g, ' ')
+                    if (!next) return setBlockTitle(savedBlockTitle.current)
+                    if (next === savedBlockTitle.current) return
+                    try {
+                      await backend.rename?.(next)
+                      savedBlockTitle.current = next
+                      setBlockTitle(next)
+                      setBanner({ tone: 'ok', text: 'Renamed. Every roadmap that places this block shows the new title.' })
+                    } catch (error) {
+                      setBlockTitle(savedBlockTitle.current)
+                      setBanner({ tone: 'error', text: error instanceof Error ? error.message : 'Could not rename the block.' })
+                    }
+                  }}
+                />
+                <Badge mt="2" variant="outline" colorPalette="teal">{published ? 'Editing draft of a shared block' : 'Shared block, draft'}</Badge>
+                <Text fontSize="xs" color="fg.muted" mt="2">Mark where the route begins and finishes with a start and an end line, as in a roadmap. A roadmap that places this block joins its route to the start step and carries on from the end step.</Text>
+              </Box>
+            ) : (
             <Box px="5" pt="5" pb="4" borderBottomWidth="1px" borderColor="border.muted">
               <Text fontSize="lg" fontWeight="semibold" lineHeight="1.3">{props.program}, {(termState.degreeLevel && registry.degreeLevels?.[termState.degreeLevel]?.name) || props.degree}</Text>
               <Flex mt="2" gap="2" align="center" wrap="wrap">
@@ -1351,17 +1435,18 @@ function EditorInner(props: EditorProps) {
                 </Button>
               </Flex>
             </Box>
+            )}
             <Stack gap="1" p="3" overflowY="auto" flex="1">
               <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mb="1">ADD TO MAP</Text>
               {armed && (
                 <Text fontSize="xs" color="fg.muted" mb="1">Click the map to place it. To cancel, right-click the map or click the item again (Esc also works, but leaves full screen).</Text>
               )}
-              <PaletteItem dragKey={STAGE_KEY} label="Stage divider" armed={armed === STAGE_KEY} onClick={() => setArmed((a) => (a === STAGE_KEY ? null : STAGE_KEY))} onDragStart={() => setArmed(null)}>
+ {!isBlock && <PaletteItem dragKey={STAGE_KEY} label="Stage divider" armed={armed === STAGE_KEY} onClick={() => setArmed((a) => (a === STAGE_KEY ? null : STAGE_KEY))} onDragStart={() => setArmed(null)}>
                 <Flex align="center" gap="3">
                   <Flex w="48px" justify="center" flexShrink={0}><Box w="3px" h="20px" bg="black" /></Flex>
                   <Text fontSize="13px">Stage divider</Text>
                 </Flex>
-              </PaletteItem>
+              </PaletteItem>}
               {specs.map((s) => (
                 <PaletteItem key={s.key} dragKey={s.key} label={s.name} armed={armed === s.key} onClick={() => setArmed((a) => (a === s.key ? null : s.key))} onDragStart={() => setArmed(null)}>
                   <Flex align="center" gap="3">
@@ -1370,6 +1455,19 @@ function EditorInner(props: EditorProps) {
                   </Flex>
                 </PaletteItem>
               ))}
+              {!isBlock && (props.library?.length ?? 0) > 0 && (
+                <>
+                  <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mt="3" mb="1">SHARED BLOCKS</Text>
+                  {props.library!.map((b) => (
+                    <PaletteItem key={b.id} dragKey={`${BLOCK_KEY}${b.id}`} label={b.title} armed={armed === `${BLOCK_KEY}${b.id}`} onClick={() => setArmed((a) => (a === `${BLOCK_KEY}${b.id}` ? null : `${BLOCK_KEY}${b.id}`))} onDragStart={() => setArmed(null)}>
+                      <Flex align="center" gap="3">
+                        <Flex w="48px" h="24px" flexShrink={0} borderWidth="2px" borderColor="teal.600" borderRadius="md" aria-hidden />
+                        <Text fontSize="13px" truncate>{b.title}</Text>
+                      </Flex>
+                    </PaletteItem>
+                  ))}
+                </>
+              )}
               <Text fontSize="sm" color="fg.muted">Drag an item onto the canvas, or click it and then click where it should go. Esc cancels.</Text>
             </Stack>
           </Flex>
@@ -1578,7 +1676,8 @@ function EditorInner(props: EditorProps) {
               <ToolButton label="Redo (Ctrl/Cmd+Shift+Z)" onClick={redo} disabled={histSize.redo === 0}><RedoIcon /></ToolButton>
               <ToolButton label="Discard changes since the last save" onClick={revertToSaved} disabled={!canRevert}><RevertIcon /></ToolButton>
               <Separator orientation="vertical" h="4" mx="0.5" />
-              <ToolButton label={snap ? 'Snap to grid: on (click to turn off)' : 'Snap to grid: off (click to turn on)'} onClick={() => setSnap(!snap)} active={snap}><GridIcon /></ToolButton>
+              <ToolButton label={snap ? 'Snap to grid: on (click to turn off)' : 'Snap to grid: off (click to turn on)'} onClick={() => setSnapChoice(!snap)} active={snap}><GridIcon /></ToolButton>
+              <ToolButton label={tidy ? 'Tidy groups when auto-arranging: on (fits the steps, spreads them evenly, shrinks the group to hold them)' : 'Tidy groups when auto-arranging: off'} onClick={() => setTidyChoice(!tidy)} active={tidy}><TidyGroupIcon /></ToolButton>
               <Menu.Root positioning={{ placement: 'top-start' }} onSelect={(d) => chooseDensity(d.value as Density)}>
                 <Flex align="center">
                   <Button size="xs" variant="ghost" h="7" minW="7" px="1.5" disabled={nodes.length === 0} title={`Auto-arrange the steps (${DENSITIES.find((d) => d.key === density)!.name})`} aria-label="Auto-arrange the steps" onClick={() => arrangeAll(density)}>
@@ -1606,25 +1705,10 @@ function EditorInner(props: EditorProps) {
               </Menu.Root>
               <ToolButton label="Auto-route all connectors" onClick={routeAllConnectors} disabled={edges.length === 0}><RouteIcon /></ToolButton>
               <Separator orientation="vertical" h="4" mx="0.5" />
-              <Menu.Root positioning={{ placement: 'top-end' }}>
-                <Flex align="center">
-                  <Button size="xs" variant="ghost" h="7" px="2" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => fitAll(200)}>
-                    {Math.round(zoom * 100)}%
-                  </Button>
-                  <Menu.Trigger asChild>
-                    <Button size="xs" variant="ghost" h="7" minW="4" w="4" px="0" title="View options" aria-label="View options"><ChevronDownIcon /></Button>
-                  </Menu.Trigger>
-                </Flex>
-                <Portal>
-                  <Menu.Positioner>
-                    <Menu.Content minW="48">
-                      <Menu.Item value="zoom-in" onSelect={() => void rf.zoomIn({ duration: 150 })}>Zoom in</Menu.Item>
-                      <Menu.Item value="zoom-out" onSelect={() => void rf.zoomOut({ duration: 150 })}>Zoom out</Menu.Item>
-                      <Menu.Item value="fit" onSelect={() => fitAll(200)}>Zoom to fit</Menu.Item>
-                    </Menu.Content>
-                  </Menu.Positioner>
-                </Portal>
-              </Menu.Root>
+              <ToolButton label="Zoom out" onClick={() => void rf.zoomOut({ duration: 150 })}><Text fontSize="md" lineHeight="1">−</Text></ToolButton>
+              <Text fontSize="xs" minW="9" textAlign="center" color="fg.muted" aria-label="Current zoom">{Math.round(zoom * 100)}%</Text>
+              <ToolButton label="Zoom in" onClick={() => void rf.zoomIn({ duration: 150 })}><Text fontSize="md" lineHeight="1">+</Text></ToolButton>
+              <Button size="xs" variant="ghost" h="7" px="2" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => fitAll(200)}>Fit</Button>
             </Flex>
           </Box>
           <Box w="360px" borderLeftWidth="1px" borderColor="border.muted" overflowY="auto" flexShrink={0}>
@@ -1663,7 +1747,7 @@ function EditorInner(props: EditorProps) {
         onConfirm={applyEnds}
       />
 
-      <Dialog.Root open={confirmDiscard} onOpenChange={(e) => !e.open && !discardState.loading && setConfirmDiscard(false)} role="alertdialog">
+      <Dialog.Root open={confirmDiscard} onOpenChange={(e) => !e.open && !backend.discarding && setConfirmDiscard(false)} role="alertdialog">
         <Portal>
           <Dialog.Backdrop />
           <Dialog.Positioner>
@@ -1677,8 +1761,8 @@ function EditorInner(props: EditorProps) {
                 </Text>
               </Dialog.Body>
               <Dialog.Footer>
-                <Button variant="outline" onClick={() => setConfirmDiscard(false)} disabled={discardState.loading}>Keep editing</Button>
-                <Button colorPalette="red" loading={discardState.loading} onClick={() => void discardDraft()}>Discard draft</Button>
+                <Button variant="outline" onClick={() => setConfirmDiscard(false)} disabled={backend.discarding}>Keep editing</Button>
+                <Button colorPalette="red" loading={backend.discarding} onClick={() => void discardDraft()}>Discard draft</Button>
               </Dialog.Footer>
             </Dialog.Content>
           </Dialog.Positioner>
@@ -1709,9 +1793,10 @@ function EditorInner(props: EditorProps) {
           </Dialog.Positioner>
         </Portal>
       </Dialog.Root>
-      <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={published} />
+      {!isBlock && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={published} />}
       </NodeActionsProvider>
       </TermProvider>
+      </BlockLibraryProvider>
     </RegistryProvider>
   )
 }

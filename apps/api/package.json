@@ -9,6 +9,7 @@
     "db:seed": "tsx src/seed.ts",
     "db:migrate-markers": "tsx src/migrate-markers.ts",
     "db:migrate-group-titles": "tsx src/migrate-group-titles.ts",
+    "db:migrate-shared-groups": "tsx src/migrate-shared-groups.ts",
     "typecheck": "tsc --noEmit",
     "schema:print": "tsx src/print-schema.ts",
     "schema:watch": "tsx watch src/print-schema.ts",

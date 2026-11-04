@@ -16,7 +16,7 @@ const NODE_TYPES = [
   { key: 'callout', name: 'Callout', shape: 'rounded_box', fill: '#E0F2FE', border: '#0369A1', borderWidth: 1, radius: 8, text: '#0C4A6E', weight: 400, icon: 'info', meaning: 'Note on a step' },
   { key: 'milestone', name: 'Milestone', shape: 'rounded_box', fill: '#000000', border: '#000000', borderWidth: 1, radius: 16, text: '#FFFFFF', weight: 600, icon: 'flag', meaning: 'Goal at the end of the route' },
   { key: 'group_box', name: 'Group', shape: 'group', fill: '#FFFFFF', border: '#A1A1AA', borderWidth: 1.5, radius: 10, text: '#000000', weight: 400, icon: null, meaning: 'Group of sub steps' },
-  { key: 'subroadmap_group', name: 'Sub-roadmap group', shape: 'container', fill: 'transparent', border: '#0F766E', borderWidth: 2, radius: 12, text: '#0F766E', weight: 500, icon: null, meaning: 'Shared steps from another roadmap' },
+  { key: 'subroadmap_group', name: 'Shared block', shape: 'container', fill: 'transparent', border: '#0F766E', borderWidth: 2, radius: 12, text: '#0F766E', weight: 500, icon: null, meaning: 'Shared steps used by more than one roadmap' },
 ]
 
 const CONNECTORS = [

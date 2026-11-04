@@ -1,19 +1,34 @@
-import { routeChain } from '@ecm/graph-core'
-import type { Registry } from '@ecm/graph-core'
-import { fitGroups, reach, resolveOverlaps } from './layout'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from './convert'
+import { DENSITIES, minNodeHeight, tightNodeWidth, routeChain, type Density, type Registry } from '@ecm/graph-core'
+import { autoRoute, autoSides, clearStages, decoOf, fitGroups, groupNeeds, nearestConnector, placeStages, pushForLabels, reach, resolveOverlaps, squareUpBends } from './layout'
+import { CONTAINER_TYPES, defaultSize, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 /** The most width a row of the route takes before it turns down to the next row. */
 const ROW_WIDTH = 1000
-/** How much room auto-arrange leaves: the space between two things that share a column, and between a step and the step the route leaves it from. */
-export type Density = 'compact' | 'balanced' | 'comfortable'
-export const DENSITIES: { key: Density; name: string; hint: string; gap: number; connected: number; note: number; run: number; inner: number }[] = [
-  { key: 'compact', name: 'Compact', hint: 'Short connectors, the most on screen.', gap: 24, connected: 48, note: 32, run: 64, inner: 10 },
-  { key: 'balanced', name: 'Balanced', hint: 'Medium connectors that read easily. The default.', gap: 36, connected: 72, note: 44, run: 90, inner: 18 },
-  { key: 'comfortable', name: 'Comfortable', hint: 'Long connectors, roomy all round.', gap: 48, connected: 88, note: 56, run: 110, inner: 22 },
-]
+export { DENSITIES, type Density }
 
 const snap10 = (v: number) => Math.round(v / 10) * 10
+
+/**
+ * Gives every step the height its text needs, so a step whose text was cut from several lines down to one does not keep the tall box it grew into.
+ * A step grows when its text wraps (see the editor), but never shrank back; this is where it does. The height becomes the least the text allows, but
+ * no smaller than the type's usual height if it is above that, and a step that is already shorter than the usual height is only grown if the text
+ * needs it. Steps resized by hand (auto-fit switched off), groups, and the steps of shared blocks (their size is the block's) are left alone.
+ * Returns the same array when nothing changes.
+ */
+export function fitHeights(nodes: FlowNode[], registry: Registry): FlowNode[] {
+  let changed = false
+  const next = nodes.map((n) => {
+    if (n.data.kind !== 'step') return n
+    const d = n.data as StepData
+    if (d.autoFit === false || d.shared || CONTAINER_TYPES.includes(d.typeKey)) return n
+    const needed = minNodeHeight(d.content.title, d.w, registry.nodes[d.typeKey], decoOf(d))
+    const h = Math.max(needed, Math.min(d.h, defaultSize(d.typeKey)[1]))
+    if (h === d.h) return n
+    changed = true
+    return { ...n, height: h, data: { ...d, h } }
+  })
+  return changed ? next : nodes
+}
 
 type Placed = { id: string; x: number; y: number }
 type Box = { id: string; x: number; y: number; w: number; h: number }
@@ -276,7 +291,7 @@ function arrangeOnce(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, d
 export function distributeGroupItems(nodes: FlowNode[], density: Density, registry?: Registry, only?: string): FlowNode[] {
   const inner = DENSITIES.find((d) => d.key === density)!.inner
   const children = new Map<string, FlowNode[]>()
-  for (const n of nodes) if (n.parentId && n.data.kind === 'step') children.set(n.parentId, [...(children.get(n.parentId) ?? []), n])
+  for (const n of nodes) if (n.parentId && n.data.kind === 'step' && !(n.data as StepData).shared) children.set(n.parentId, [...(children.get(n.parentId) ?? []), n])
   const moved = new Map<string, { x: number; y: number }>()
   for (const [groupId, kids] of children) {
     if (kids.length < 2 || (only && groupId !== only)) continue
@@ -286,7 +301,8 @@ export function distributeGroupItems(nodes: FlowNode[], density: Density, regist
     const ordered = [...kids].sort((p, q) => (row ? p.position.x - q.position.x : p.position.y - q.position.y) || p.position.x - q.position.x)
     if (row) {
       const top = Math.min(...kids.map((k) => k.position.y))
-      let x = Math.min(...kids.map((k) => k.position.x))
+      // The first step keeps its place: the run starts where the first one's drawing starts (its pill or chip included), not at its box.
+      let x = Math.min(...kids.map((k) => k.position.x - reach(k).left))
       for (const k of ordered) {
         const e = reach(k)
         moved.set(k.id, { x: Math.round(x + e.left), y: top })
@@ -294,7 +310,7 @@ export function distributeGroupItems(nodes: FlowNode[], density: Density, regist
       }
     } else {
       const left = Math.min(...kids.map((k) => k.position.x))
-      let y = Math.min(...kids.map((k) => k.position.y))
+      let y = Math.min(...kids.map((k) => k.position.y - reach(k).top))
       for (const k of ordered) {
         const e = reach(k)
         moved.set(k.id, { x: left, y: Math.round(y + e.top) })
@@ -305,4 +321,91 @@ export function distributeGroupItems(nodes: FlowNode[], density: Density, regist
   if (moved.size === 0) return nodes
   const next = nodes.map((n) => (moved.has(n.id) ? { ...n, position: moved.get(n.id)! } : n))
   return registry ? fitGroups(next, registry) : next
+}
+
+/**
+ * Tidies every group: the steps inside get the least width and height their text needs (wrapped text stays wrapped; steps resized by hand and shared
+ * steps are left alone), are spread evenly with the preset's spacing, and each group then shrinks to just what holds them and its title, on all four
+ * sides, with the steps staying where they are on the canvas. Block placements are left to their block's own layout.
+ */
+export function tidyGroups(nodes: FlowNode[], density: Density, registry: Registry): FlowNode[] {
+  const inGroup = new Set(nodes.filter((n) => n.parentId).map((n) => n.id))
+  const sized = nodes.map((n) => {
+    if (!inGroup.has(n.id) || n.data.kind !== 'step') return n
+    const d = n.data as StepData
+    if (d.autoFit === false || d.shared || CONTAINER_TYPES.includes(d.typeKey)) return n
+    const w = Math.max(40, tightNodeWidth(d.content.title, d.w, registry.nodes[d.typeKey], decoOf(d)))
+    return w === d.w ? n : { ...n, width: w, data: { ...d, w } }
+  })
+  const fitted = fitHeights(sized, registry)
+  let result = distributeGroupItems(fitted, density, registry)
+  for (const group of result) {
+    const g = group.data as StepData
+    if (group.data.kind !== 'step' || !CONTAINER_TYPES.includes(g.typeKey)) continue
+    if ((g.raw as { source?: string } | undefined)?.source === 'block') continue
+    const need = groupNeeds(group, result, registry, 16)
+    if (!need) continue
+    const x1 = Math.max(need.x1, need.x0 + need.labelW)
+    const dx = Math.round(need.x0)
+    const dy = Math.round(need.y0)
+    const w = Math.round(x1 - need.x0)
+    const h = Math.round(need.y1 - need.y0)
+    if (!dx && !dy && w === g.w && h === g.h) continue
+    result = result.map((n) => {
+      if (n.id === group.id) return { ...n, position: { x: n.position.x + dx, y: n.position.y + dy }, width: w, height: h, data: { ...g, w, h } }
+      if (n.parentId === group.id) return { ...n, position: { x: n.position.x - dx, y: n.position.y - dy } }
+      return n
+    })
+  }
+  return result
+}
+
+/**
+ * Runs the whole auto-arrange on a canvas: tidies the groups (when asked), fits the heights, places the route (see arrangeLayout), glues stages to the
+ * nearest route connector, lengthens the end line past everything, and hands every connector back to automatic routing. Returns the new nodes and
+ * connectors and the ids of the top level steps that should then be moved off anything they overlap (see `settleFlow`), or nothing when there is
+ * nothing to arrange. The editor and the server (when a shared block changes) both use it, so a roadmap arranges the same either way.
+ */
+export function arrangeFlow(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, density: Density, tidy: boolean, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[]; settleIds: string[] } | undefined {
+  // Heights are fitted first, so the rows and columns are spaced for the boxes the steps will have, not the tall ones they grew into.
+  const fitted = fitHeights(tidy ? tidyGroups(nodes, density, registry) : nodes, registry)
+  const placed = arrangeLayout(fitted, edges, rootNodeId, density, registry)
+  if (placed.length === 0) return undefined
+  const at = new Map(placed.map((p) => [p.id, p]))
+  const routeEdges = edges.filter((x) => (x.data?.connectorKey ?? 'route') === 'route')
+  const arranged = fitted.map((n) => {
+    if (n.data.kind === 'stage') {
+      const d = n.data as StageData
+      // A stage already glued to a connector stays on it; one that is not is glued to the nearest route connector. Either way it is set to turn
+      // itself to cross the connector, since which way the connector runs there changes with the new arrangement.
+      if (d.connectorId) return { ...n, data: { ...d, autoOrient: true } as StageData }
+      const hit = nearestConnector(fitted, routeEdges, n, 400)
+      return hit ? { ...n, data: { ...d, connectorId: hit.connectorId, at: hit.at, autoOrient: true } as StageData } : n
+    }
+    const p = at.get(n.id)
+    const moved = p ? { ...n, position: { x: p.x, y: p.y } } : n
+    // The end line reaches past everything on the canvas, so nothing ends up beyond the end of the route.
+    const sd = moved.data as StepData
+    if (sd.endLine?.side === 'bottom' && !moved.parentId) {
+      const bottomOf = (m: FlowNode) => (at.get(m.id)?.y ?? m.position.y) + (m.data as StepData).h
+      const lowest = Math.max(...fitted.filter((m) => m.data.kind === 'step' && !m.parentId).map(bottomOf))
+      const length = Math.min(400, Math.max(60, Math.ceil((lowest + 30 - bottomOf(n)) / 10) * 10))
+      return { ...moved, data: { ...sd, endLine: { ...sd.endLine, length } } as StepData }
+    }
+    return moved
+  })
+  const cleared = edges.map((x) => ({ ...x, data: { ...x.data!, via: undefined, viaAuto: undefined, pinned: undefined } }))
+  return { nodes: arranged, edges: cleared, settleIds: nodes.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => n.id) }
+}
+
+/**
+ * What the editor does after every change, for a canvas nobody is dragging on: stages follow their connectors, groups hug their steps (and are pushed
+ * apart by their labels), the given steps are moved off anything they overlap, and every connector is routed again around the steps in its way.
+ */
+export function settleFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Registry, ids: string[] = []): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  let next = fitGroups(pushForLabels(placeStages(nodes, edges), registry), registry)
+  if (ids.length) next = fitGroups(resolveOverlaps(next, ids), registry)
+  const routed = squareUpBends(next, autoRoute(next, autoSides(next, edges)))
+  next = placeStages(clearStages(next, routed), routed)
+  return { nodes: next, edges: routed }
 }

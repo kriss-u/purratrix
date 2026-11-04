@@ -3,6 +3,7 @@ import { termLabel, type TermT } from '@ecm/graph-core'
 import NextLink from 'next/link'
 import { redirect } from 'next/navigation'
 import { AdminShell } from '@/components/AdminShell'
+import { CloneRoadmapDialog } from '@/components/CloneRoadmapDialog'
 import { NewRoadmapDialog } from '@/components/NewRoadmapDialog'
 import { graphql } from '@/gql'
 import { serverQuery } from '@/lib/server-api'
@@ -26,7 +27,9 @@ const AdminQuery = graphql(`
       id
       slug
       title
+      programId
       program
+      degreeLevel
       degree
       term
       isPublished
@@ -79,6 +82,11 @@ export default async function AdminPage() {
                       <Button asChild size="sm" variant="outline">
                         <NextLink href={`/admin/roadmaps/${r.id}`}>Edit</NextLink>
                       </Button>
+                      <CloneRoadmapDialog
+                        source={r}
+                        levels={data.degreeLevels.filter((l) => l.state === 'active')}
+                        programs={data.programs.filter((p) => p.state === 'active')}
+                      />
                       {r.isPublished && (
                         <Button asChild size="sm" variant="ghost">
                           <NextLink href={`/programs/${r.slug}`}>View live</NextLink>

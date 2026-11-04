@@ -29,6 +29,13 @@ export const RevertIcon = () => (
     <path d="M3 3v5h5" />
   </Svg>
 )
+/** Shrink-to-fit group: a frame with arrows pointing in from its sides, and evenly spaced rows inside. */
+export const TidyGroupIcon = () => (
+  <Svg>
+    <rect x="3" y="3" width="18" height="18" rx="2" strokeDasharray="3 2" />
+    <path d="M8 9h8M8 12h8M8 15h8" />
+  </Svg>
+)
 export const GridIcon = () => (
   <Svg>
     <rect x="3" y="3" width="18" height="18" rx="2" />

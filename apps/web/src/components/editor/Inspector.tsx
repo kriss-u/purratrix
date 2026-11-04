@@ -320,6 +320,12 @@ function IssueList({ issues }: { issues: CompileIssue[] }) {
 /**
  * The right-hand panel: edits the selected step, stage or connector, or shows the publish check.
  */
+/** The id of the shared block a placement stands for, if the node is one. */
+function sharedBlockId(n: FlowNode): string | undefined {
+  const raw = n.data.kind === 'step' ? (n.data as StepData).raw : undefined
+  return (raw as { source?: string; blockId?: string } | undefined)?.source === 'block' ? (raw as { blockId: string }).blockId : undefined
+}
+
 export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues, onStep, onContent, onStage, onConnector, onDelete, onDistribute, route, onPick, onLine, pickedLine, onClearLine, onEdgeSide, onEdgeAuto }: Props) {
   if (pickedLine && !node && !edge) {
     const { id, kind, line } = pickedLine
@@ -370,6 +376,40 @@ export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues
         </Button>
         <Separator />
         <DeleteButton label="Delete connector" onClick={onDelete} />
+      </Stack>
+    )
+  }
+
+  const shared = node?.data.kind === 'step' ? (node.data.raw as { source?: string; blockId?: string } | undefined) : undefined
+  if (node && shared?.source === 'block') {
+    return (
+      <Stack gap="3.5" p="6">
+        <Heading as="h2" fontSize="lg" fontWeight="semibold">{(node.data as StepData).content.title}</Heading>
+        <Text fontSize="sm" color="fg.muted">A shared block. Its steps are the same in every roadmap that places it, so they are changed in the block itself, and a roadmap always shows the newest published version.</Text>
+        <Button asChild size="sm" variant="outline">
+          <a href={`/admin/blocks/${shared.blockId}`} target="_blank" rel="noreferrer">Edit shared block</a>
+        </Button>
+        <Text fontSize="sm" color="fg.muted">Connect it to the steps before and after it. The route enters at the block&apos;s entry step and leaves from its exit step.</Text>
+        <Separator />
+        <DeleteButton label="Remove from this roadmap" onClick={onDelete} />
+      </Stack>
+    )
+  }
+
+  if (node?.data.kind === 'step' && node.data.shared) {
+    const d = node.data as StepData
+    const group = nodes.find((n) => n.id === d.shared)
+    return (
+      <Stack gap="3.5" p="6">
+        <Heading as="h2" fontSize="lg" fontWeight="semibold">{d.content.title}</Heading>
+        <Text fontSize="sm" color="fg.muted">
+          A step of the shared block {group ? `“${(group.data as StepData).content.title}”` : ''}. Its words, type and connectors come from the block and are the same in every roadmap. Its size is the block&apos;s, and where it sits comes from this roadmap&apos;s spacing preset (Compact, Balanced or Comfortable, in the toolbar at the bottom), so it is laid out again whenever the block or the preset changes.
+        </Text>
+        {group && sharedBlockId(group) && (
+          <Button asChild size="sm" variant="outline">
+            <a href={`/admin/blocks/${sharedBlockId(group)}`} target="_blank" rel="noreferrer">Edit shared block</a>
+          </Button>
+        )}
       </Stack>
     )
   }

@@ -21,11 +21,19 @@ const EditorQuery = graphql(`
       degreeLevel
       term
       termDates
+      deadlinesLocked
       isPublished
     }
     adminRoadmaps {
       id
       slug
+    }
+    publishedBlocks {
+      id
+      title
+      doc
+      entryNodeId
+      exitNodeId
     }
     registry {
       kind
@@ -62,7 +70,9 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
       degreeLevel={data.draft.degreeLevel ?? null}
       term={(data.draft.term as TermT | null) ?? null}
       termDates={(data.draft.termDates as Record<string, string>) ?? {}}
+      deadlinesLocked={data.draft.deadlinesLocked}
       registry={buildRegistry(data.registry)}
+      library={data.publishedBlocks}
     />
   )
 }

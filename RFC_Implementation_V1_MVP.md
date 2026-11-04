@@ -16,8 +16,8 @@ Decisions made after review. Where they conflict with later sections, this block
 | Reach | Plain HTTP on the university host name. No TLS, no custom DNS, one host name with path routing (`/graphql` to the API, everything else to web). |
 | Auth | One editor account from environment variables (`EDITOR_EMAIL`, `EDITOR_PASSWORD_HASH`), signed session cookie, no user table. Replaces section 10. |
 | Terraform | Not used until a move to AWS. |
-| Data | `roadmap`, `roadmap_version`, `roadmap_published` and `registry_entry` exist. Blocks, usage, sources, reports and health tables are not built yet. |
-| Editor | Built: React Flow canvas using the shared SVG node renderer, palette, inspector, autosave with revision conflict check, held-back flagging, publish with confirmation, New roadmap dialog. Not built: blocks and linking, undo and redo, history, reports, Close gaps and Tidy up, node type registry editor. |
+| Data | `roadmap`, `roadmap_version`, `roadmap_published`, `registry_entry`, `block` and `block_version` exist. There is no `block_usage` table: usage is read from the roadmap documents with a JSON path query, so it cannot drift from what is saved. Sources, reports and health tables are not built yet. |
+| Editor | Built: React Flow canvas using the shared SVG node renderer, palette, inspector, autosave with revision conflict check, held-back flagging, publish with confirmation, New roadmap dialog. Blocks: whole blocks only, no parameters yet (see section 5.4a). Not built: single node linking, undo and redo, history, reports, Close gaps and Tidy up, node type registry editor. |
 | Stages | Stage dividers carry explicit `x`, `y` and `h` in the document and edges can carry `via` waypoints, so the renderer reproduces the hi-fi layout. |
 
 ## 1. Summary
@@ -209,6 +209,32 @@ A **block** is a small graph with one entry node and one exit node, plus a **par
 A roadmap uses a block through a `source: 'block'` node. In the editor it shows as a teal sub-roadmap group with the link marker. The compiler expands it inline. Edges that point at the group are rewired to the block's entry, and edges that leave it start from the block's exit. Users see ordinary nodes and no "open other roadmap" click, as the first RFC requires.
 
 A block is a graph, so it has the same document shape (`RoadmapDoc`) plus `entryNodeId`, `exitNodeId` and `paramsSchema`. The same canvas edits both. A block editor is the roadmap editor in "block mode".
+
+### 5.4a Blocks always follow the latest published version
+
+Decision: a roadmap never pins a block version. It always uses the newest published version, so there is exactly one copy of a shared rule and the copies cannot drift apart. Pinning was rejected because it recreates the problem blocks exist to solve: each roadmap would sit on its own old copy until someone remembers to upgrade it.
+
+What keeps this safe:
+
+- A block has a draft and a published version. Editing the draft changes nothing for roadmaps. **Publishing** the block is the moment every roadmap that places it changes.
+- Publishing is refused when the block itself is not ready (no steps, no entry or exit step, an unknown node type) or when a published roadmap that places it would stop compiling. The refusal names the roadmaps. This is the impact check.
+- When publishing succeeds, every published roadmap that places the block is compiled again in the same request. Drafts need nothing: they compile against the newest published block each time they are checked.
+- Renaming a block also compiles its published roadmaps again, since the title is the label of its group.
+- A block that is placed in any draft or published roadmap cannot be archived. The editor removes it from those roadmaps first. The detach, remove and reconnect, and replace choices from section 5.10 are not built yet, so for now removal is manual.
+- The first build covers whole blocks. It has no parameters (section 5.5 still describes the target design), no nested blocks, and no stages inside a block.
+
+**Structure and sizes come from the block, spacing from the roadmap.** A block decides which steps exist, what they say, their types, how big each one is and what connects to what. It does not decide how far apart they sit in a roadmap. Each roadmap has a spacing preset (Compact, Balanced or Comfortable, the same one auto-arrange uses) stored in its document as `density`, and the steps of every block it places are spread with it.
+
+- The steps are spread the way "Spread evenly" spreads the steps of a group: along a row if the block's own steps sit in one row, otherwise down a column, in the block's order, with the preset's inner space between each and the next (counting a condition pill or deadline chip). Everything is left aligned: steps line up on the left of a column or the top of a row.
+- It is a pure function of the block's steps and the preset, so when a block is published every roadmap that places it is compiled again and comes out spaced by its own stored preset. Nothing about the arrangement is stored per placement.
+- The group is as wide as its steps or its title need, whichever is more, up to a cap, after which the title wraps and the group grows taller. The title starts at the left, like any group's.
+- Until someone picks a preset in a roadmap, it is Balanced and nothing is saved. Picking one saves it with the roadmap's draft and spreads its blocks again straight away.
+- In the roadmap editor the block's steps are nodes inside the group. They cannot be renamed, retyped, deleted, rewired, moved or resized, and they cannot leave the group, because the block and the preset decide all of that.
+- The block's own connection points and bends are not used, since they fit the block's own arrangement. Connectors between its steps are drawn fresh.
+
+**Entry and exit are marked like a roadmap's start and end.** In a block, the step with the start line is where the route enters and the step with the end line is where it leaves. The server reads them from the document when it saves, so there is nothing else to set. A roadmap that places the block joins its route to the start step and carries on from the end step. The start and end lines themselves are not drawn in a roadmap.
+
+A placement is drawn as a teal group. The compiler sizes it to the block's steps as arranged by the roadmap, so a block that grows does not overflow its group.
 
 ### 5.5 Dynamic values: parameters, context and sources
 
@@ -769,7 +795,7 @@ Steps 3 and 4 can run in parallel with 5 once step 2 exists.
 ## 15. Open questions
 
 1. Is the MVP cut in section 1.1 right, in particular cutting public sign-up and report a problem?
-2. Do synced blocks follow the latest published block version (proposed, matches the first RFC), or should roadmaps pin a block version and opt in to upgrades? Pinning is safer and costs an upgrade screen.
+2. ~~Do synced blocks follow the latest published block version, or should roadmaps pin one?~~ Decided: they follow the latest published version. See section 5.4a.
 3. In v2, is progress on a shared block's node shared across roadmaps (done once, done everywhere), or per roadmap? Compiled ids are currently namespaced per use (`ref/inner`). Sharing would key progress on the inner id instead.
 5. Postgres on the same EC2 box (proposed, cheapest) or RDS (about $13 a month more, with managed backups and patching)?
 6. Which subdomain, and do you want Terraform to manage DNS (Route 53) or just output the IP?

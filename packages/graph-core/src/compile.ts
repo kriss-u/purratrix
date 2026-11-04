@@ -1,6 +1,7 @@
+import { expandBlocks, type BlockInput } from './blocks'
 import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers'
 import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render'
-import { HOLDER_TYPES } from './route'
+import { BLOCK_TYPE_KEY, HOLDER_TYPES } from './route'
 import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema'
 import { resolveDeadline, type ResolvedDeadline } from './terms'
 
@@ -58,19 +59,24 @@ export type CompileResult = { graph: CompiledGraph; issues: CompileIssue[] }
 /**
  * Compiles a roadmap document into the flat graph served to readers: inline nodes are resolved,
  * disconnected nodes are held back, and the reading order is computed along route edges.
- * Block references are reported as issues until block expansion exists.
+ * Shared blocks (`blocks`, by id) are expanded in place first; a block that is not there is reported as `block_missing`.
  * A step's deadline takes its own date if it has one, otherwise the roadmap term's date for that kind of deadline (`termDates`).
  */
-export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>): CompileResult {
-  const doc: RoadmapDocT = migrateMarkers(parseRoadmapDoc(input))
-  const issues: CompileIssue[] = []
+export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>, blocks?: Map<string, BlockInput>): CompileResult {
+  const parsed = migrateMarkers(parseRoadmapDoc(input))
+  // The teal group is only ever the place a shared block is put. One drawn by hand (an inline node) is reported before blocks are expanded into such groups.
+  const issues: CompileIssue[] = parsed.nodes.flatMap((n) =>
+    n.source === 'inline' && n.typeKey === BLOCK_TYPE_KEY
+      ? [{ kind: 'inline_shared_group', nodeId: n.id, message: 'A shared group is placed from the Shared blocks list, not drawn by hand. Make it a shared block first.' }]
+      : [],
+  )
+  const expanded = expandBlocks(parsed, blocks)
+  const doc: RoadmapDocT = expanded.doc
+  issues.push(...expanded.issues)
   const nodes: CompiledNode[] = []
 
   for (const n of doc.nodes) {
-    if (n.source === 'block') {
-      issues.push({ kind: 'block_unsupported', nodeId: n.id, message: 'Block links are not compiled yet' })
-      continue
-    }
+    if (n.source === 'block') continue
     if (knownTypes && !knownTypes.has(n.typeKey)) {
       issues.push({ kind: 'unknown_type', nodeId: n.id, message: `Unknown node type ${n.typeKey}` })
     }

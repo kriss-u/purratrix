@@ -3,7 +3,10 @@ export type Box = { x: number; y: number; w: number; h: number }
 type SideName = 'top' | 'right' | 'bottom' | 'left'
 
 /** Node types that only hold other steps, so a connector may cross them. Everything else is something a connector has to go around. */
-export const HOLDER_TYPES = ['group_box', 'subroadmap_group']
+/** The node type a shared block is drawn as in a roadmap: the teal group that holds the block's steps. */
+export const BLOCK_TYPE_KEY = 'subroadmap_group'
+
+export const HOLDER_TYPES = ['group_box', BLOCK_TYPE_KEY]
 
 /** How far a connector keeps from a step it goes around, and how far it runs straight out of a step before turning. */
 const CLEARANCE = 46

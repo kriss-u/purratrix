@@ -14,6 +14,14 @@ const SaveProgramMutation = graphql(`
   }
 `)
 
+const CloneProgramMutation = graphql(`
+  mutation CloneProgram($id: ID!, $name: String!) {
+    cloneProgram(id: $id, name: $name) {
+      id
+    }
+  }
+`)
+
 const ArchiveProgramMutation = graphql(`
   mutation ArchiveProgram($id: ID!) {
     archiveProgram(id: $id)
@@ -22,7 +30,7 @@ const ArchiveProgramMutation = graphql(`
 
 export type ProgramRow = { id: string; slug: string; name: string; state: string; inUse: number }
 
-type Draft = { id: string | null; name: string }
+type Draft = { id: string | null; name: string; cloneOf?: ProgramRow }
 
 /**
  * The list of programs, with the number of roadmaps in each. Add, rename, archive and restore from here.
@@ -30,6 +38,7 @@ type Draft = { id: string | null; name: string }
 export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
   const router = useRouter()
   const [save, saving] = useMutation(SaveProgramMutation)
+  const [clone, cloning] = useMutation(CloneProgramMutation)
   const [archive] = useMutation(ArchiveProgramMutation)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -42,7 +51,8 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
     if (!draft) return
     setError(null)
     try {
-      await save({ variables: { id: draft.id, name: draft.name } })
+      if (draft.cloneOf) await clone({ variables: { id: draft.cloneOf.id, name: draft.name } })
+      else await save({ variables: { id: draft.id, name: draft.name } })
       setDraft(null)
       router.refresh()
     } catch (e) {
@@ -90,6 +100,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
                 <Table.Cell textAlign="end" pr="6">
                   <Flex gap="2" justify="flex-end">
                     <Button size="sm" variant="outline" onClick={() => { setError(null); setDraft({ id: p.id, name: p.name }) }}>Rename</Button>
+                    <Button size="sm" variant="ghost" title="Copy this program and all of its roadmaps under a new name" onClick={() => { setError(null); setDraft({ id: null, name: `${p.name} (copy)`, cloneOf: p }) }}>Clone</Button>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -133,7 +144,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
               }}
             >
               <Dialog.Header>
-                <Dialog.Title>{draft?.id ? 'Rename the program' : 'Add a program'}</Dialog.Title>
+                <Dialog.Title>{draft?.cloneOf ? `Clone ${draft.cloneOf.name}` : draft?.id ? 'Rename the program' : 'Add a program'}</Dialog.Title>
               </Dialog.Header>
               <Dialog.Body>
                 {draft && (
@@ -141,6 +152,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
                     <Field.Root required>
                       <Field.Label>Name</Field.Label>
                       <Input value={draft.name} placeholder="Computer Science" onChange={(e) => setDraft({ ...draft, name: e.target.value })} borderColor="gray.400" />
+                      {draft.cloneOf && <Field.HelperText fontSize="xs">Copies its {draft.cloneOf.inUse} roadmap{draft.cloneOf.inUse === 1 ? '' : 's'} as unpublished drafts, with the same degree levels, terms and deadline dates.</Field.HelperText>}
                       {draft.id && <Field.HelperText fontSize="xs">Its roadmaps show the new name straight away. Their web addresses do not change.</Field.HelperText>}
                     </Field.Root>
                     {error && <Text role="alert" color="fg.error" fontSize="sm">{error}</Text>}
@@ -149,7 +161,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
               </Dialog.Body>
               <Dialog.Footer>
                 <Button variant="outline" type="button" onClick={() => setDraft(null)}>Cancel</Button>
-                <Button type="submit" loading={saving.loading} disabled={!draft?.name.trim()}>Save</Button>
+                <Button type="submit" loading={saving.loading || cloning.loading} disabled={!draft?.name.trim()}>Save</Button>
               </Dialog.Footer>
             </Dialog.Content>
           </Dialog.Positioner>

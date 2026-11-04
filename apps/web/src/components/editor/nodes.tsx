@@ -1,9 +1,9 @@
 'use client'
 
 import { Handle, Position, useReactFlow, type Node, type NodeProps } from '@xyflow/react'
-import { hasDrawnIcon, plainWeight, leadAnchor, leadEnd, leadMarker, leadRoom, minNodeHeight, nodeExtent, renderNode, resolveDeadline, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
+import { hasDrawnIcon, tightNodeWidth, plainWeight, leadAnchor, leadEnd, leadMarker, leadRoom, minNodeHeight, nodeExtent, renderNode, resolveDeadline, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import type { StageData, StepData } from './convert'
+import { CONTAINER_TYPES, MIN_FIT_W, type StageData, type StepData } from './convert'
 import { useMeasureVersion } from '@/lib/measure'
 import { useRegistry, useTerm } from './RegistryContext'
 
@@ -12,7 +12,11 @@ type NodeActions = {
   rename: (id: string, title: string) => void
   renameStage: (id: string, label: string) => void
   /** Sets a step's box, in canvas coordinates. The opposite corner stays put and the steps inside a group stay where they are. */
-  resizeNode: (id: string, box: { x: number; y: number; w: number; h: number }) => void
+  resizeNode: (id: string, box: { x: number; y: number; w: number; h: number; fit?: boolean }) => void
+  /** Double clicking a group's border: the group gives back the room its steps and title do not need on that side. */
+  reclaimGroup: (id: string, dir: 'n' | 's' | 'e' | 'w') => void
+  /** A group's title is being edited (or not): while it is, the group keeps room for the title at its top. */
+  labelEditing: (id: string, on: boolean) => void
   /** Called when a resize ends, so the step can be moved off anything it now overlaps. */
   resizeEnd: (id: string) => void
   /** Drags one end of a stage divider to a point on the canvas. `n`/`s` are the top and bottom of a vertical bar, `w`/`e` the left and right of a horizontal one. */
@@ -194,7 +198,9 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   const spec = registry.nodes[data.typeKey]
   // Steps and groups can be renamed in place. A plain group's title is optional, so it may be emptied.
   const holder = spec?.shape === 'container' || spec?.shape === 'group'
-  const canEdit = !!actions && !!spec
+  // A placed shared block is edited in the block itself: here its group can only be moved, connected or removed, and its steps moved and resized.
+  const sharedBlock = (data.raw as { source?: string } | undefined)?.source === 'block'
+  const canEdit = !!actions && !!spec && !sharedBlock && !data.shared
   const [editing, setEditing] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const measured = useMeasureVersion()
@@ -239,7 +245,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
         if (dir.includes('s')) y1 = grid(start.y + start.h + dy)
       }
       // The shortest the shape can be at this width: its title has to fit.
-      const minH = Math.max(32, minNodeHeight(data.content.title, x1 - x0, spec0))
+      const minH = Math.max(32, minNodeHeight(data.content.title, x1 - x0, spec0, deco))
       if (y1 - y0 < minH) {
         if (dir.includes('n')) y0 = y1 - minH
         else y1 = y0 + minH
@@ -253,6 +259,33 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+  }
+  /**
+   * Double clicking an edge gives back the room the shape does not need. Top or bottom: the height shrinks to what the text needs at the current
+   * width (the opposite edge stays put). Left or right: the width shrinks to the text, and the height follows it. Groups are left alone.
+   */
+  const reclaim = (e: React.MouseEvent, dir: Dir) => {
+    if (!actions || (dir !== 'n' && dir !== 's' && dir !== 'e' && dir !== 'w')) return
+    e.stopPropagation()
+    e.preventDefault()
+    if (CONTAINER_TYPES.includes(data.typeKey)) return actions.reclaimGroup(id, dir)
+    const abs = rf.getInternalNode(id)?.internals.positionAbsolute ?? { x: 0, y: 0 }
+    const spec = registry.nodes[data.typeKey]
+    const title = data.content.title
+    let { w, h } = data
+    let x = abs.x
+    let y = abs.y
+    if (dir === 'n' || dir === 's') {
+      h = Math.min(data.h, Math.max(32, minNodeHeight(title, w, spec, deco)))
+      if (dir === 'n') y = abs.y + data.h - h
+    } else {
+      // Only gives room back: a title that is wrapped stays wrapped the same way, so the width becomes that of its widest line.
+      w = Math.max(40, tightNodeWidth(title, data.w, spec, deco))
+      if (dir === 'w') x = abs.x + data.w - w
+    }
+    if (w === data.w && h === data.h) return
+    actions.resizeNode(id, { x, y, w, h, fit: data.autoFit !== false })
+    actions.resizeEnd(id)
   }
   /**
    * Drags the far end of a start or end line to make it longer or shorter. It only moves along the line, so the side never changes; it snaps to
@@ -285,6 +318,8 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   // The step's box with what hangs off it (condition pill, deadline chip): hover and selection outline all of it, since they are part of the step.
   const { termDates } = useTerm()
   const deadline = useMemo(() => resolveDeadline(data.content.deadline, termDates), [data.content.deadline, termDates])
+  /** What is drawn over the step's top edge; the text keeps clear of it and the step is never narrower or shorter than it needs. */
+  const deco = { condition: !!data.content.conditionText, deadlineLabel: deadline?.label }
   const ext = useMemo(
     () => nodeExtent({ w: data.w, h: data.h, conditionText: data.content.conditionText, deadlineLabel: deadline?.label }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` is here because the pill's width depends on measured text
@@ -317,7 +352,12 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
       onDoubleClick={() => {
         if (!canEdit) return
         setEditFont(readFont(box.current?.querySelector('.rm-title') ?? null))
-        setEditBox(readTextBox(box.current))
+        const drawnBox = readTextBox(box.current)
+        // A group with no title yet has no drawn text to copy the position from: the title goes where it will be drawn, at the top.
+        const tx = data.titlePos?.x ?? 14
+        const ty = data.titlePos?.y ?? 10
+        setEditBox(drawnBox ?? (spec?.shape === 'group' ? { x: tx, y: ty + 2, w: Math.max(40, data.w - tx - 14), h: 16 } : undefined))
+        if (spec?.shape === 'group') actions?.labelEditing(id, true)
         // Start from the lines as drawn, so the text opens with the same line breaks. (Container labels are drawn in capitals, so they start from the real title.)
         const lines = [...(box.current?.querySelectorAll('.rm-title') ?? [])].map((t) => t.textContent ?? '')
         origTitle.current = data.content.title
@@ -397,6 +437,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
             if (holder && (t.trim() || spec.shape === 'group')) actions?.rename(id, t.trim())
           }}
           onDone={(next) => {
+            if (spec.shape === 'group') actions?.labelEditing(id, false)
             setEditing(false)
             setDraft(null)
             if (holder) {
@@ -409,10 +450,10 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
           style={editorStyle(spec, data.w, editBox, editFont)}
         />
       )}
-      {resizable && !editing && actions && (
+      {resizable && !editing && actions && !sharedBlock && !data.shared && (
         <>
           {SIDE_DIRS.map((d) => (
-            <div key={d} className={`nopan nodrag rz rz-side rz-${d}`} onPointerDown={(e) => startResize(e, d)} />
+            <div key={d} className={`nopan nodrag rz rz-side rz-${d}`} onPointerDown={(e) => startResize(e, d)} onDoubleClick={(e) => reclaim(e, d)} />
           ))}
           {CORNER_DIRS.map((d) => (
             <div key={d} className={`nopan nodrag rz rz-corner rz-${d}`} onPointerDown={(e) => startResize(e, d)} />

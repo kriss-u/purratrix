@@ -361,7 +361,8 @@ export const LEAD_CONNECTOR: ConnectorSpec = { key: 'lead', name: 'Lead-in', col
 
 
 const NODE_FONT = 14
-const NODE_LINE = 20
+/** The height of a line of a node's text. */
+export const NODE_LINE = 20
 const PAD_X = 14
 const PAD_Y = 8
 const ICON_SPACE = 28
@@ -380,16 +381,49 @@ function isCentered(spec: NodeSpec): boolean {
   return spec.shape === 'chip' || spec.key === 'condition'
 }
 
+/** What is drawn on a step's top edge: a condition pill and a deadline chip. Both reach a little into the step, over where its text would be. */
+export type Decorations = { condition?: boolean; deadlineLabel?: string }
+
+/** How far the pill reaches into the step below its top edge, and the chip (half its height plus its white ring). */
+const PILL_INTRUSION = 9
+const CHIP_INTRUSION = 13
+/** The gap kept between the deadline chip and the step's right border. */
+export const CHIP_MARGIN = 8
+
+/** The room kept free at the top of a step for what is drawn over its top edge, so the text starts below it. */
+export function topInset(deco?: Decorations): number {
+  if (!deco) return 0
+  return Math.max(deco.deadlineLabel ? CHIP_INTRUSION : 0, deco.condition ? PILL_INTRUSION : 0)
+}
+
+/** The narrowest a step with a deadline can be: the chip, with its margin on both sides. */
+function decoMinWidth(deco?: Decorations): number {
+  return deco?.deadlineLabel ? deadlineChip(deco.deadlineLabel).w + CHIP_MARGIN * 2 : 0
+}
+
 /**
  * The smallest height that fits a node's wrapped title at the given width. The editor uses it to grow a shape
  * whose text no longer fits, instead of letting the text spill out.
  */
-export function minNodeHeight(title: string, w: number, spec: NodeSpec | undefined): number {
+export function minNodeHeight(title: string, w: number, spec: NodeSpec | undefined, deco?: Decorations): number {
   if (!spec || spec.shape === 'group' || spec.shape === 'container') return 0
   const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
   const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, plainWeight(spec.weight))
   // Lines are NODE_LINE apart, but only the first and last add glyph height (about 12px) to the block.
-  return Math.max(32, Math.ceil((lines.length - 1) * NODE_LINE + 12 + PAD_Y * 2))
+  return Math.max(32, Math.ceil((lines.length - 1) * NODE_LINE + 12 + PAD_Y * 2)) + topInset(deco)
+}
+
+/**
+ * The narrowest width that keeps the title wrapped exactly as it is at width `w`: the widest of its lines plus the same padding on both sides.
+ * A title on one line gets exactly its own width; a wrapped title never unwraps.
+ */
+export function tightNodeWidth(title: string, w: number, spec: NodeSpec | undefined, deco?: Decorations): number {
+  if (!spec || spec.shape === 'group' || spec.shape === 'container') return w
+  const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
+  const weight = plainWeight(spec.weight)
+  const lines = wrapText(title, w - PAD_X * 2 - iconSpace, NODE_FONT, weight)
+  const widest = Math.max(0, ...lines.map((l) => measureText(l, NODE_FONT, weight)))
+  return Math.min(w, Math.max(decoMinWidth(deco), Math.ceil(widest + PAD_X * 2 + iconSpace)))
 }
 
 /** The colour of the deadline chip. */
@@ -406,11 +440,11 @@ export const FIT_SAFETY = 1.06
  * The width a step needs to show its title on one line, never narrower than `minW` and never wider than the limit.
  * Beyond the limit the title wraps, and the shape grows taller instead.
  */
-export function fitNodeWidth(title: string, spec: NodeSpec | undefined, minW: number): number {
+export function fitNodeWidth(title: string, spec: NodeSpec | undefined, minW: number, deco?: Decorations): number {
   if (!spec || spec.shape === 'group' || spec.shape === 'container') return minW
   const iconSpace = hasDrawnIcon(spec) ? ICON_SPACE : 0
   const text = measureText(title, NODE_FONT, plainWeight(spec.weight)) * FIT_SAFETY
-  return Math.min(MAX_FIT_WIDTH, Math.max(minW, Math.ceil(text + PAD_X * 2 + iconSpace)))
+  return Math.min(MAX_FIT_WIDTH, Math.max(minW, decoMinWidth(deco), Math.ceil(text + PAD_X * 2 + iconSpace)))
 }
 
 /** Space above a group's title, and the line height the title is drawn with (the same as any node's text). */
@@ -499,8 +533,7 @@ export function nodeExtent(node: { w: number; h: number; conditionText?: string;
   if (node.deadlineLabel) {
     const chip = deadlineChip(node.deadlineLabel)
     grow('top', chip.h / 2 + 1)
-    grow('right', 9)
-    grow('left', chip.w - 8 - node.w)
+    grow('left', chip.w + CHIP_MARGIN - node.w)
   }
   for (const line of [node.startLine, node.endLine]) {
     if (!line) continue
@@ -547,18 +580,21 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
     }
   } else {
     const lines = wrapText(node.title, w - PAD_X * 2 - iconSpace, fontSize, weight)
-    const startY = y + h / 2 - ((lines.length - 1) * lineHeight) / 2 + (5 * fontSize) / NODE_FONT
+    // The text sits in the part of the step below what is drawn over its top edge.
+    const inset = topInset({ condition: !!node.conditionText, deadlineLabel: node.deadline?.label })
+    const mid = y + inset + (h - inset) / 2
+    const startY = mid - ((lines.length - 1) * lineHeight) / 2 + (5 * fontSize) / NODE_FONT
     const widest = Math.max(...lines.map((l) => measureText(l, fontSize, weight)))
     if (isCentered(s)) {
       // Icon and text are one block, centered in the shape.
       const blockW = iconSpace + widest
       const left = x + (w - blockW) / 2
-      if (iconSpace) parts.push(iconSvg(s.icon, left + 10, y + h / 2, s.text))
+      if (iconSpace) parts.push(iconSvg(s.icon, left + 10, mid, s.text))
       lines.forEach((line, i) => {
         parts.push(`<text class="rm-title" x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" ${textStyle(fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
       })
     } else {
-      if (iconSpace) parts.push(iconSvg(s.icon, x + 24, y + h / 2, s.text))
+      if (iconSpace) parts.push(iconSvg(s.icon, x + 24, mid, s.text))
       lines.forEach((line, i) => {
         parts.push(`<text class="rm-title" x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" ${textStyle(fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
       })
@@ -567,7 +603,7 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
 
   if (node.deadline) {
     const chip = deadlineChip(node.deadline.label)
-    parts.push(`<g transform="translate(${x + w - chip.w + 8} ${y - chip.h / 2})">${chip.markup}</g>`)
+    parts.push(`<g transform="translate(${x + w - chip.w - CHIP_MARGIN} ${y - chip.h / 2})">${chip.markup}</g>`)
   }
   if (node.conditionText) {
     const pill = conditionPill(node.conditionText, Math.max(w - 8, CONDITION_MAX_WIDTH))

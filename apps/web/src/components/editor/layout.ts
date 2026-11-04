@@ -1,4 +1,4 @@
-import { measureText, stageGeometry, stageBounds, axisOfSide, defaultPolyline, leadAnchor, leadEnd, orthogonalize, pathHits, routedPolyline, sidePoint, type Side, CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, connectorPolyline, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, shortDate, pointAlong, projectOnPolyline, stageAtPoint, stageCenter, type Registry } from '@ecm/graph-core'
+import { measureText, stageGeometry, stageBounds, axisOfSide, defaultPolyline, leadAnchor, leadEnd, orthogonalize, pathHits, routedPolyline, sidePoint, type Side, CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, connectorPolyline, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, shortDate, pointAlong, projectOnPolyline, stageAtPoint, stageCenter, type Registry, type Decorations } from '@ecm/graph-core'
 import { CONTAINER_TYPES, stageAnchor, stageCorner, type StageSide, type FlowEdge, type FlowNode, type StageData, type StepData } from './convert'
 
 type Pt = { x: number; y: number }
@@ -14,7 +14,7 @@ const PAD = 16
 /** Whether a group draws a title: a sub-roadmap group always does, a plain group only when it has one. */
 function hasTitle(g: StepData, registry: Registry): boolean {
   const shape = registry.nodes[g.typeKey]?.shape
-  return shape === 'container' || (shape === 'group' && g.content.title.trim() !== '')
+  return shape === 'container' || (shape === 'group' && (g.content.title.trim() !== '' || !!g.editingLabel))
 }
 
 const isContainer = (n: FlowNode) => n.data.kind === 'step' && CONTAINER_TYPES.includes((n.data as StepData).typeKey)
@@ -297,6 +297,10 @@ const LABEL_LINE = CONTAINER_TITLE_LINE
  * The text of a step's deadline chip, for working out how much room the step takes. A step that follows the roadmap's term has no date of its own,
  * and the layout does not know the term's dates, so it counts the chip as wide as a typical date (the widest are only a few pixels wider than the narrowest).
  */
+export function decoOf(d: StepData): Decorations {
+  return { condition: !!d.content.conditionText, deadlineLabel: deadlineLabelOf(d.content.deadline) }
+}
+
 function deadlineLabelOf(deadline: { date?: string } | undefined): string | undefined {
   if (!deadline) return undefined
   return deadline.date ? shortDate(deadline.date) : 'Sep 30'
@@ -369,6 +373,8 @@ export function fitGroups(nodes: FlowNode[], registry: Registry): FlowNode[] {
   for (const group of nodes) {
     const g = group.data as StepData
     if (!isContainer(group)) continue
+    // A shared block's group is sized by the block's own layout (see blockLayout), never by the usual fitting.
+    if ((g.raw as { source?: string } | undefined)?.source === 'block') continue
     // Fitting to the steps inside is the default for a group; only one that has been resized by hand (or switched off) keeps its own size.
     const hug = g.autoFit !== false
     // Every group keeps a fixed padding between its border and its steps, so a step never sits against the border.
@@ -462,6 +468,33 @@ export function resolveOverlaps(nodes: FlowNode[], ids: string[], gap = OVERLAP_
     // The candidate was worked out for the box with its pill and chip; the step itself sits inside that box.
     const position = { x: Math.round(best.x + ext.left - (parent?.position.x ?? 0)), y: Math.round(best.y + ext.top - (parent?.position.y ?? 0)) }
     result = result.map((m) => (m.id === id ? { ...m, position } : m))
+  }
+  return result
+}
+
+/**
+ * After a top level group grew upward, moves whatever sits on the canvas above it (and now overlaps it) further up, just far enough to leave a small
+ * gap. A node that moves can in turn run into the one above it, so those are pushed too. Only the nodes above are moved; the group stays put.
+ */
+export function pushUpFrom(nodes: FlowNode[], groupId: string, gap = OVERLAP_GAP): FlowNode[] {
+  let result = nodes
+  const queue = [groupId]
+  for (let guard = 0; queue.length && guard < 200; guard++) {
+    const pusherId = queue.shift()!
+    const byId = new Map(result.map((n) => [n.id, n]))
+    const pusher = byId.get(pusherId)
+    if (!pusher) continue
+    const box = fullBox(pusher, byId)
+    for (const o of result) {
+      if (o.id === pusherId || o.id === groupId || o.parentId || o.data.kind !== 'step') continue
+      const ob = fullBox(o, byId)
+      // Only what starts above the pusher's top is pushed (what sits beside or below is not in the way of a title at the top).
+      if (!touches(box, ob, 0) || ob.y >= box.y) continue
+      const dy = Math.ceil(ob.y + ob.h + gap - box.y)
+      if (dy <= 0) continue
+      result = result.map((m) => (m.id === o.id ? { ...m, position: { x: m.position.x, y: m.position.y - dy } } : m))
+      queue.push(o.id)
+    }
   }
   return result
 }

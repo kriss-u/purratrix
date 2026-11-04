@@ -57,7 +57,6 @@
   ],
   "nodes": [
     {
-      "source": "inline",
       "id": "a1",
       "typeKey": "key_step",
       "x": 70,
@@ -65,6 +64,11 @@
       "w": 170,
       "h": 64,
       "anytime": false,
+      "startLine": {
+        "side": "top",
+        "length": 40
+      },
+      "source": "inline",
       "content": {
         "title": "Learn about the degree",
         "why": "Understand what the degree covers before you commit.",
@@ -76,14 +80,9 @@
         ],
         "requirement": "required",
         "rule": null
-      },
-      "startLine": {
-        "side": "top",
-        "length": 40
       }
     },
     {
-      "source": "inline",
       "id": "a2",
       "typeKey": "key_step",
       "x": 265,
@@ -91,6 +90,7 @@
       "w": 170,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Check if LSU fits you",
         "why": "Compare the program with your goals.",
@@ -100,7 +100,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "a3",
       "typeKey": "key_step",
       "x": 620,
@@ -108,6 +107,7 @@
       "w": 200,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Prepare documents",
         "why": "Gather everything you need before you apply.",
@@ -117,7 +117,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "g1",
       "typeKey": "group_box",
       "x": 250,
@@ -125,6 +124,7 @@
       "w": 198,
       "h": 136,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "",
         "why": "",
@@ -134,7 +134,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "c1",
       "typeKey": "callout",
       "x": 452,
@@ -142,6 +141,7 @@
       "w": 142,
       "h": 160,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Below 3.5 you must send an ACT or SAT score. At 3.5 or higher it is optional.",
         "why": "",
@@ -151,7 +151,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "g2",
       "typeKey": "group_box",
       "x": 600,
@@ -159,6 +158,7 @@
       "w": 248,
       "h": 276,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "",
         "why": "",
@@ -168,7 +168,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "b1",
       "typeKey": "key_step",
       "x": 630,
@@ -176,6 +175,7 @@
       "w": 190,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Create a Common App account",
         "why": "",
@@ -190,7 +190,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "b2",
       "typeKey": "key_step",
       "x": 430,
@@ -198,6 +197,7 @@
       "w": 190,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Fill out the LSU application",
         "why": "",
@@ -212,7 +212,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "b3",
       "typeKey": "key_step",
       "x": 210,
@@ -220,6 +219,7 @@
       "w": 190,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Pay the $50 fee",
         "why": "",
@@ -229,7 +229,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s7",
       "typeKey": "alternative",
       "x": 220,
@@ -237,6 +236,7 @@
       "w": 166,
       "h": 46,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Get a fee waiver",
         "why": "",
@@ -246,7 +246,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "g4",
       "typeKey": "group_box",
       "x": 403,
@@ -254,6 +253,7 @@
       "w": 207,
       "h": 211,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "",
         "why": "",
@@ -263,24 +263,18 @@
       }
     },
     {
-      "source": "inline",
+      "source": "block",
       "id": "g5",
+      "blockId": "sample-international",
       "typeKey": "subroadmap_group",
       "x": 620,
       "y": 604,
       "w": 219,
       "h": 156,
       "anytime": false,
-      "content": {
-        "title": "For international applicants",
-        "why": "",
-        "links": [],
-        "requirement": "required",
-        "rule": null
-      }
+      "params": {}
     },
     {
-      "source": "inline",
       "id": "c2",
       "typeKey": "key_step",
       "x": 210,
@@ -288,6 +282,7 @@
       "w": 190,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Check your application status",
         "why": "",
@@ -297,7 +292,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "c3",
       "typeKey": "key_step",
       "x": 450,
@@ -305,6 +299,7 @@
       "w": 190,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Send final transcripts",
         "why": "",
@@ -314,7 +309,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s12",
       "typeKey": "optional",
       "x": 220,
@@ -322,6 +316,7 @@
       "w": 166,
       "h": 56,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Apply for financial aid",
         "why": "",
@@ -331,7 +326,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s13",
       "typeKey": "sub_step",
       "x": 460,
@@ -339,6 +333,7 @@
       "w": 166,
       "h": 56,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Meet the Feb 1 regular deadline",
         "why": "",
@@ -351,7 +346,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "d1",
       "typeKey": "key_step",
       "x": 700,
@@ -359,6 +353,7 @@
       "w": 170,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Accept your offer",
         "why": "",
@@ -368,7 +363,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "d2",
       "typeKey": "key_step",
       "x": 490,
@@ -376,6 +370,7 @@
       "w": 170,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Go to orientation",
         "why": "",
@@ -385,7 +380,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "d3",
       "typeKey": "key_step",
       "x": 290,
@@ -393,6 +387,7 @@
       "w": 170,
       "h": 64,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Start your first semester",
         "why": "",
@@ -402,7 +397,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "d4",
       "typeKey": "milestone",
       "x": 60,
@@ -410,20 +404,20 @@
       "w": 200,
       "h": 64,
       "anytime": false,
+      "endLine": {
+        "side": "bottom",
+        "length": 60
+      },
+      "source": "inline",
       "content": {
         "title": "First day as an LSU student",
         "why": "",
         "links": [],
         "requirement": "required",
         "rule": null
-      },
-      "endLine": {
-        "side": "bottom",
-        "length": 60
       }
     },
     {
-      "source": "inline",
       "id": "s14",
       "typeKey": "optional",
       "x": 500,
@@ -431,6 +425,7 @@
       "w": 146,
       "h": 56,
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Apply for housing",
         "why": "",
@@ -440,7 +435,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s1",
       "typeKey": "optional",
       "x": 266,
@@ -449,6 +443,7 @@
       "h": 48,
       "parentId": "g1",
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Talk to a school counselor",
         "why": "Only some applicants need this.",
@@ -458,7 +453,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s2",
       "typeKey": "anytime",
       "x": 266,
@@ -467,6 +461,7 @@
       "h": 44,
       "parentId": "g1",
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Visit campus",
         "why": "Order is not strict.",
@@ -476,7 +471,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s3",
       "typeKey": "key_step",
       "x": 616,
@@ -485,6 +479,7 @@
       "h": 56,
       "parentId": "g2",
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Check the GPA and test rule",
         "why": "Your weighted GPA decides whether a test score is required.",
@@ -494,7 +489,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s4",
       "typeKey": "optional",
       "x": 616,
@@ -503,6 +497,7 @@
       "h": 48,
       "parentId": "g2",
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Take the ACT or SAT",
         "why": "",
@@ -513,7 +508,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s5",
       "typeKey": "sub_step",
       "x": 616,
@@ -522,6 +516,7 @@
       "h": 48,
       "parentId": "g2",
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Ask for your transcript",
         "why": "",
@@ -531,7 +526,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s6",
       "typeKey": "sub_step",
       "x": 616,
@@ -540,6 +534,7 @@
       "h": 48,
       "parentId": "g2",
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "List your activities",
         "why": "",
@@ -549,7 +544,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s8",
       "typeKey": "sub_step",
       "x": 419,
@@ -558,6 +552,7 @@
       "h": 64,
       "parentId": "g4",
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Apply by Dec 1 for scholarships",
         "why": "",
@@ -570,7 +565,6 @@
       }
     },
     {
-      "source": "inline",
       "id": "s9",
       "typeKey": "recommended",
       "x": 419,
@@ -579,44 +573,9 @@
       "h": 88,
       "parentId": "g4",
       "anytime": false,
+      "source": "inline",
       "content": {
         "title": "Finish the test score check before you apply",
-        "why": "",
-        "links": [],
-        "requirement": "required",
-        "rule": null
-      }
-    },
-    {
-      "source": "inline",
-      "id": "s10",
-      "typeKey": "sub_step",
-      "x": 636,
-      "y": 646,
-      "w": 166,
-      "h": 44,
-      "parentId": "g5",
-      "anytime": false,
-      "content": {
-        "title": "English test",
-        "why": "",
-        "links": [],
-        "requirement": "required",
-        "rule": null
-      }
-    },
-    {
-      "source": "inline",
-      "id": "s11",
-      "typeKey": "sub_step",
-      "x": 636,
-      "y": 700,
-      "w": 166,
-      "h": 44,
-      "parentId": "g5",
-      "anytime": false,
-      "content": {
-        "title": "Credential evaluation",
         "why": "",
         "links": [],
         "requirement": "required",

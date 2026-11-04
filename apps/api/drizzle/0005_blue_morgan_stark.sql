@@ -1,0 +1,1 @@
+ALTER TABLE "roadmap" ADD COLUMN "deadlines_locked" boolean DEFAULT false NOT NULL;

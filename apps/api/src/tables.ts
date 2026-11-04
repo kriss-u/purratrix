@@ -1,4 +1,4 @@
-import { integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 
 export const registryEntry = pgTable(
   'registry_entry',
@@ -37,6 +37,8 @@ export const roadmap = pgTable('roadmap', {
   term: jsonb('term'),
   /** The date of each kind of deadline for the term, by deadline type. They start as the defaults for the term and can be edited. */
   termDates: jsonb('term_dates').notNull().default({}),
+  /** When true the term, degree level and deadline dates cannot be changed. Publishing locks them, and an editor can unlock them. */
+  deadlinesLocked: boolean('deadlines_locked').notNull().default(false),
   publishedVersionId: uuid('published_version_id'),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })
@@ -67,3 +69,34 @@ export const roadmapPublished = pgTable('roadmap_published', {
   graph: jsonb('graph').notNull(),
   compiledAt: timestamp('compiled_at', { precision: 3 }).notNull().defaultNow(),
 })
+
+/**
+ * A shared block: a small graph (a sub-roadmap or a single step) that many roadmaps place and follow. Its content lives in `block_version`.
+ */
+export const block = pgTable('block', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: text('slug').notNull().unique('block_slug_key'),
+  title: text('title').notNull(),
+  state: text('state').notNull().default('active'),
+  createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+})
+
+export const blockVersion = pgTable(
+  'block_version',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    blockId: uuid('block_id')
+      .notNull()
+      .references(() => block.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    number: integer('number').notNull(),
+    /** draft, published or archived. Roadmaps always follow the newest published version. */
+    state: text('state').notNull(),
+    rev: integer('rev').notNull().default(0),
+    doc: jsonb('doc').notNull(),
+    /** The step the route enters the block at, and the step it leaves from. Both are ids in `doc`. */
+    entryNodeId: text('entry_node_id').notNull(),
+    exitNodeId: text('exit_node_id').notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [unique('block_version_block_id_number_key').on(t.blockId, t.number)],
+)

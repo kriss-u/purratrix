@@ -1,3 +1,33 @@
+type Block {
+  id: ID!
+  inUse: Int!
+  isPublished: Boolean!
+  slug: String!
+  state: String!
+  title: String!
+}
+
+type BlockDraft {
+  blockId: ID!
+  doc: JSON!
+  entryNodeId: String!
+  exitNodeId: String!
+  isPublished: Boolean!
+  problems: [String!]!
+  rev: Int!
+  title: String!
+  versionId: ID!
+}
+
+type BlockUsage {
+  degree: String!
+  id: ID!
+  inDraft: Boolean!
+  inPublished: Boolean!
+  program: String!
+  title: String!
+}
+
 type DeadlineType {
   inUse: Int!
   key: String!
@@ -19,6 +49,7 @@ type DiscardDraftResult {
 }
 
 type Draft {
+  deadlinesLocked: Boolean!
   degree: String!
   degreeLevel: String
   doc: JSON!
@@ -36,20 +67,35 @@ type Draft {
 scalar JSON
 
 type Mutation {
+  archiveBlock(blockId: ID!): Boolean!
   archiveDeadlineType(key: String!): DeadlineType
   archiveDegreeLevel(key: String!): DegreeLevel
   archiveProgram(id: ID!): Boolean!
+  cloneProgram(id: ID!, name: String!): Program!
+  cloneRoadmap(degreeLevel: String!, programId: ID!, roadmapId: ID!, season: String!, year: Int!): RoadmapSummary!
+  copyDeadlineRules(fromLevel: String!, key: String!, toLevel: String!): DeadlineType!
+  createBlock(title: String!): Block!
   createRoadmap(degreeLevel: String!, programId: ID!, season: String!, title: String!, year: Int!): RoadmapSummary!
   discardDraft(roadmapId: ID!): DiscardDraftResult!
+  publishBlock(blockId: ID!): PublishBlockResult!
   publishRoadmap(confirmHeldBack: Boolean, roadmapId: ID!): PublishResult!
+  renameBlock(blockId: ID!, title: String!): Boolean!
+  restoreBlock(blockId: ID!): Boolean!
+  saveBlockDraft(baseRev: Int!, blockId: ID!, doc: JSON!): SaveBlockResult!
   saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
   saveDegreeLevel(key: String!, name: String!): DegreeLevel!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
   saveProgram(id: ID, name: String!): Program!
+  setDeadlinesLocked(locked: Boolean!, roadmapId: ID!): TermState!
   setRoadmapTerm(degreeLevel: String!, roadmapId: ID!, season: String!, year: Int!): TermState!
   setTermDate(date: String, roadmapId: ID!, type: String!): TermState!
   signIn(email: String!, password: String!): Viewer!
   signOut: Boolean!
+}
+
+type NextDraft {
+  rev: Int!
+  versionId: ID!
 }
 
 type Program {
@@ -60,11 +106,27 @@ type Program {
   state: String!
 }
 
+type PublishBlockResult {
+  blockedRoadmaps: [String!]!
+  draft: NextDraft
+  ok: Boolean!
+  problems: [String!]!
+}
+
 type PublishResult {
+  draft: NextDraft
   heldBack: [String!]!
   issues: JSON!
   needsConfirm: Boolean!
   ok: Boolean!
+}
+
+type PublishedBlock {
+  doc: JSON!
+  entryNodeId: String!
+  exitNodeId: String!
+  id: ID!
+  title: String!
 }
 
 type PublishedRoadmap {
@@ -78,11 +140,15 @@ type PublishedRoadmap {
 
 type Query {
   adminRoadmaps: [RoadmapSummary!]!
+  blockDraft(blockId: ID!): BlockDraft!
+  blockUsage(blockId: ID!): [BlockUsage!]!
+  blocks: [Block!]!
   deadlineTypes: [DeadlineType!]!
   degreeLevels: [DegreeLevel!]!
   draft(roadmapId: ID!): Draft!
   health: Boolean!
   programs: [Program!]!
+  publishedBlocks: [PublishedBlock!]!
   registry: [RegistryEntry!]!
   roadmap(slug: String!): PublishedRoadmap
   roadmaps: [RoadmapSummary!]!
@@ -108,6 +174,11 @@ type RoadmapSummary {
   title: String!
 }
 
+type SaveBlockResult {
+  problems: [String!]!
+  rev: Int!
+}
+
 type SaveDraftResult {
   issues: JSON!
   rev: Int!
@@ -115,6 +186,7 @@ type SaveDraftResult {
 
 type TermState {
   degreeLevel: String
+  locked: Boolean!
   term: JSON
   termDates: JSON!
 }
