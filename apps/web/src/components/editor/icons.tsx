@@ -138,3 +138,71 @@ export const SpreadIcon = () => (
     <rect x="6" y="17" width="12" height="4.5" rx="1" />
   </Svg>
 )
+
+/** Icons for the reader's map controls. */
+export const PlusIcon = () => (
+  <Svg>
+    <path d="M12 5v14M5 12h14" />
+  </Svg>
+)
+export const MinusIcon = () => (
+  <Svg>
+    <path d="M5 12h14" />
+  </Svg>
+)
+/** Fit the whole map: a frame's four corners with a box inside. */
+export const FitIcon = () => (
+  <Svg>
+    <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+    <rect x="8" y="8" width="8" height="8" rx="1" />
+  </Svg>
+)
+/** Previous step: a bar with a triangle pointing at it. */
+export const SkipStartIcon = () => (
+  <Svg>
+    <path d="M19 20 9 12l10-8v16Z" />
+    <path d="M5 19V5" />
+  </Svg>
+)
+/** Next step. */
+export const SkipEndIcon = () => (
+  <Svg>
+    <path d="m5 4 10 8-10 8V4Z" />
+    <path d="M19 5v14" />
+  </Svg>
+)
+/** Where the route begins: a play button. */
+export const RouteStartIcon = () => (
+  <Svg>
+    <circle cx="12" cy="12" r="10" />
+    <path d="m10 8 6 4-6 4V8Z" />
+  </Svg>
+)
+/** Where the route finishes: a flag. */
+export const RouteEndIcon = () => (
+  <Svg>
+    <path d="M4 22V4" />
+    <path d="M4 4h13l-2.5 4L17 12H4" />
+  </Svg>
+)
+export const CalendarIcon = () => (
+  <Svg>
+    <rect x="3" y="4" width="18" height="18" rx="2" />
+    <path d="M16 2v4M8 2v4M3 10h18" />
+  </Svg>
+)
+export const DownloadIcon = () => (
+  <Svg>
+    <path d="M12 3v12M8 11l4 4 4-4M4 21h16" />
+  </Svg>
+)
+export const FullscreenOnIcon = () => (
+  <Svg>
+    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+  </Svg>
+)
+export const FullscreenOffIcon = () => (
+  <Svg>
+    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+  </Svg>
+)

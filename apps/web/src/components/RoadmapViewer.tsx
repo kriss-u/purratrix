@@ -1,9 +1,11 @@
 'use client'
 
-import { Badge, Box, Button, CloseButton, Drawer, Flex, Link, Portal, Stack, Text } from '@chakra-ui/react'
+import { Badge, Box, CloseButton, Drawer, Flex, Link, Menu, Portal, Separator, Stack, Text } from '@chakra-ui/react'
 import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry } from '@ecm/graph-core'
 import { useMeasureVersion } from '@/lib/measure'
 import { Markdown } from './Markdown'
+import { CalendarIcon, FitIcon, MinusIcon, PlusIcon, RouteEndIcon, RouteStartIcon, SkipEndIcon, SkipStartIcon } from './editor/icons'
+import { ToolButton } from './editor/parts/ToolButton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 type View = { x: number; y: number; k: number }
@@ -35,6 +37,20 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<{ moved: number; pinch?: number }>({ moved: 0 })
+  // While the map glides to a step it animates.
+  const [gliding, setGliding] = useState(false)
+  // The step the reader last clicked or jumped to. It stays outlined and glowing, and the previous and next buttons move along the route from it.
+  const [current, setCurrent] = useState<string | null>(null)
+  const glide = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const dates = useMemo(
+    () => graph.nodes.filter((n) => n.deadline).map((n) => ({ id: n.id, label: n.deadline!.label, title: n.title, date: n.deadline!.date })).sort((a, b) => a.date.localeCompare(b.date)),
+    [graph],
+  )
+  const startId = graph.nodes.find((n) => n.startLine)?.id
+  const endId = graph.nodes.find((n) => n.endLine)?.id
+  const at = current ? graph.route.indexOf(current) : -1
+  const prevId = at > 0 ? graph.route[at - 1] : undefined
+  const nextId = at >= 0 ? graph.route[at + 1] : undefined
 
   /** Zooms by a factor around a point given in frame coordinates, so the point under the cursor stays put. */
   const zoomAt = useCallback((factor: number, px: number, py: number) => {
@@ -44,6 +60,67 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
       return { k, x: px - (px - v.x) * f, y: py - (py - v.y) * f }
     })
   }, [])
+
+  /**
+   * Glides the map to a step and makes it the current one. The view is zoomed to hold the step together with the steps it connects to and its
+   * neighbours on the route, as large as fits (never past 120%), with the whole group (including any start or end line sticking out of a step) centred. If those are spread too far apart to stay readable, it holds the route neighbours
+   * only, and then just the step.
+   */
+  const focusNode = useCallback(
+    (id: string) => {
+      const n = byId.get(id)
+      const el = frame.current
+      if (!n || !el) return
+      const { width, height } = el.getBoundingClientRect()
+      const linked = new Set<string>()
+      for (const e of graph.edges) {
+        if (e.source === id) linked.add(e.target)
+        else if (e.target === id) linked.add(e.source)
+      }
+      const at = graph.route.indexOf(id)
+      const neighbours = new Set<string>([graph.route[at - 1], graph.route[at + 1]].filter((x): x is string => !!x && at >= 0))
+      const PAD = 56
+      // Roadmaps tend to hug the left side of the canvas, so the group sits a little left of the middle.
+      const ANCHOR_X = 0.4
+      const ox = graph.originX ?? 0
+      const oy = graph.originY ?? 0
+      /** A step's box, grown to take in the start or end line that sticks out of it. */
+      const extent = (b: CompiledNode) => {
+        const r = { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h }
+        for (const l of [b.startLine, b.endLine]) {
+          if (!l) continue
+          if (l.side === 'left') r.x0 -= l.length
+          else if (l.side === 'right') r.x1 += l.length
+          else if (l.side === 'top') r.y0 -= l.length
+          else r.y1 += l.length
+        }
+        return r
+      }
+      // The group is centred as a whole. For a step in the middle of a run, the step lands in the middle; for the first or last step the group
+      // sits to one side of it, so the step stays at the edge with what follows it filling the rest.
+      const frameFor = (ids: Set<string>) => {
+        const boxes = [n, ...[...ids].map((x) => byId.get(x)).filter((x): x is CompiledNode => !!x)].map(extent)
+        const x0 = Math.min(...boxes.map((b) => b.x0))
+        const y0 = Math.min(...boxes.map((b) => b.y0))
+        const x1 = Math.max(...boxes.map((b) => b.x1))
+        const y1 = Math.max(...boxes.map((b) => b.y1))
+        const k = Math.min(1.2, (2 * width * ANCHOR_X - 2 * PAD) / (x1 - x0), (height - 2 * PAD) / (y1 - y0))
+        // The drawing starts at (originX, originY) when something sticks out above or to the left, so positions are measured from there.
+        return { k, x: width * ANCHOR_X - ((x0 + x1) / 2 - ox) * k, y: height / 2 - ((y0 + y1) / 2 - oy) * k }
+      }
+      const READABLE = 0.4
+      const all = new Set([...linked, ...neighbours])
+      let next = frameFor(all)
+      if (next.k < READABLE) next = frameFor(neighbours)
+      if (next.k < READABLE) next = frameFor(new Set())
+      clearTimeout(glide.current)
+      setGliding(true)
+      setView(next)
+      setCurrent(id)
+      glide.current = setTimeout(() => setGliding(false), 500)
+    },
+    [byId, graph],
+  )
 
   /** Fits the whole roadmap in the frame (never larger than actual size), or just its width. */
   const fit = useCallback((wholeMap: boolean) => {
@@ -114,7 +191,12 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
   function pick(target: EventTarget | null) {
     const el = (target as Element | null)?.closest('[data-node-id]')
     const node = el ? byId.get(el.getAttribute('data-node-id') ?? '') : undefined
-    if (node && registry.nodes[node.typeKey]?.shape !== 'group') setSelected(node)
+    // Clicking empty canvas clears the current step.
+    if (!node) setCurrent(null)
+    if (node && registry.nodes[node.typeKey]?.shape !== 'group') {
+      setSelected(node)
+      setCurrent(node.id)
+    }
   }
 
   return (
@@ -127,7 +209,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           cursor="grab"
           userSelect="none"
           bg="#fafafa"
-          style={gridStyle(view)}
+          style={{ ...gridStyle(view), transition: gliding ? 'background-position 0.45s ease' : undefined }}
           css={{ touchAction: 'pan-y' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -142,17 +224,68 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           }}
         >
           <Box
-            style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0' }}
-            css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 } }}
+            style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? 'transform 0.45s ease' : undefined }}
+            css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(37,99,235,0.7)) drop-shadow(0 0 14px rgba(37,99,235,0.35))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#2563EB', strokeWidth: 4 } } : {}) }}
             dangerouslySetInnerHTML={{ __html: svg }}
           />
         </Box>
-        <Flex position="absolute" bottom="3" right="3" gap="0.5" p="0.5" bg="white" borderWidth="1px" borderColor="border.muted" borderRadius="lg" boxShadow="md" role="toolbar" aria-label="Map zoom">
-          <Button size="xs" variant="ghost" aria-label="Zoom out" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1 / 1.25, r.width / 2, r.height / 2) }}>-</Button>
-          <Text fontSize="xs" fontWeight="medium" minW="10" textAlign="center" alignSelf="center">{Math.round(view.k * 100)}%</Text>
-          <Button size="xs" variant="ghost" aria-label="Zoom in" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2) }}>+</Button>
-          <Button size="xs" variant="ghost" onClick={() => fit(true)}>Fit</Button>
-          {controls}
+        <Flex
+          position="absolute"
+          bottom="3"
+          right="3"
+          maxW="calc(100% - 1.5rem)"
+          align="center"
+          gap="0.5"
+          p="0.5"
+          bg="bg.panel/75"
+          backdropFilter="blur(8px)"
+          borderWidth="1px"
+          borderColor="border.muted"
+          borderRadius="lg"
+          boxShadow="md"
+          role="toolbar"
+          aria-label="Map controls"
+        >
+          <ToolButton label="Zoom out" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1 / 1.25, r.width / 2, r.height / 2) }}><MinusIcon /></ToolButton>
+          <Text fontSize="xs" minW="9" textAlign="center" color="fg.muted" aria-label="Current zoom">{Math.round(view.k * 100)}%</Text>
+          <ToolButton label="Zoom in" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2) }}><PlusIcon /></ToolButton>
+          <ToolButton label="Fit the whole map" onClick={() => fit(true)}><FitIcon /></ToolButton>
+          <Separator orientation="vertical" h="4" mx="0.5" />
+          <ToolButton label="Go to the start" onClick={() => startId && focusNode(startId)} disabled={!startId}><RouteStartIcon /></ToolButton>
+          <ToolButton label="Previous step" onClick={() => prevId && focusNode(prevId)} disabled={!prevId}><SkipStartIcon /></ToolButton>
+          <ToolButton label="Next step" onClick={() => nextId && focusNode(nextId)} disabled={!nextId}><SkipEndIcon /></ToolButton>
+          <ToolButton label="Go to the end" onClick={() => endId && focusNode(endId)} disabled={!endId}><RouteEndIcon /></ToolButton>
+          {dates.length > 0 && (
+            <Menu.Root positioning={{ placement: 'top' }} onSelect={(d) => focusNode(d.value)}>
+              <Menu.Trigger asChild>
+                <ToolButton label="Key dates: jump to a step"><CalendarIcon /></ToolButton>
+              </Menu.Trigger>
+              {/* In the full screen view, only what is inside the panel shows, so the menu opens inside it. */}
+              <Portal container={portalContainer}>
+                <Menu.Positioner>
+                  <Menu.Content minW="56" maxH="72" overflowY="auto">
+                    <Menu.ItemGroup>
+                      <Menu.ItemGroupLabel>Key dates</Menu.ItemGroupLabel>
+                      {dates.map((d) => (
+                        <Menu.Item key={d.id} value={d.id}>
+                          <Box>
+                            <Text fontWeight="500">{d.label}</Text>
+                            <Text fontSize="xs" color="fg.muted">{d.title}</Text>
+                          </Box>
+                        </Menu.Item>
+                      ))}
+                    </Menu.ItemGroup>
+                  </Menu.Content>
+                </Menu.Positioner>
+              </Portal>
+            </Menu.Root>
+          )}
+          {controls && (
+            <>
+              <Separator orientation="vertical" h="4" mx="0.5" />
+              {controls}
+            </>
+          )}
         </Flex>
       </Box>
       <Drawer.Root open={!!selected} onOpenChange={(e) => !e.open && setSelected(null)} placement="end" size="md">

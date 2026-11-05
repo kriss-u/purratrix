@@ -1,34 +1,21 @@
 'use client'
 
-import { Box, Button, Flex, Menu, Portal, Text } from '@chakra-ui/react'
+import { Box, Flex, Menu, Portal, Text } from '@chakra-ui/react'
 import { DENSITIES, type CompiledGraph, type Density, type Registry } from '@ecm/graph-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { relayoutGraph } from '@/lib/relayout'
 import { ExportDialog } from '@/components/ExportDialog'
 import { Legend } from '@/components/Legend'
 import { RoadmapViewer } from '@/components/RoadmapViewer'
+import { ArrangeIcon, BalancedIcon, CompactIcon, ComfortableIcon, DownloadIcon, FullscreenOffIcon, FullscreenOnIcon } from '@/components/editor/icons'
+import { ToolButton } from '@/components/editor/parts/ToolButton'
 
 const HEIGHT = 'min(75vh, 900px)'
 
 /** The ways a reader can space the map: as the editors drew it, or one of the density presets. */
 const SPACING: [string, string, string][] = [['designed', 'As designed', 'The spacing the editors chose'], ...DENSITIES.map((d): [string, string, string] => [d.key, d.name, d.hint])]
 
-function ChevronDown() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="m6 9 6 6 6-6" />
-    </svg>
-  )
-}
-
-/** Arrows pointing out to the corners (to enter full screen) or in (to leave it). */
-function FullscreenIcon({ on }: { on: boolean }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {on ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
-    </svg>
-  )
-}
+const SPACING_ICON: Record<string, React.ReactNode> = { designed: <ArrangeIcon />, compact: <CompactIcon />, balanced: <BalancedIcon />, comfortable: <ComfortableIcon /> }
 
 /**
  * The graph and its legend as one piece. They share a single rounded container: the map fills all of it except a strip on the right, which holds
@@ -88,10 +75,7 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
                 }}
               >
                 <Menu.Trigger asChild>
-                  <Button size="xs" variant="ghost" aria-label="Map spacing" title="How roomy the map is">
-                    {SPACING.find(([k]) => k === spacing)![1]}
-                    <ChevronDown />
-                  </Button>
+                  <ToolButton label={`Map spacing: ${SPACING.find(([k]) => k === spacing)![1]}`}>{SPACING_ICON[spacing]}</ToolButton>
                 </Menu.Trigger>
                 {/* In the full screen view, only what is inside the panel shows, so the menu opens inside it. */}
                 <Portal container={panel}>
@@ -110,11 +94,11 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
                   </Menu.Positioner>
                 </Portal>
               </Menu.Root>
-              <Button size="xs" variant="ghost" onClick={() => setExporting(true)} aria-label="Export the map" title="Download or copy the map as PNG, JPEG, SVG or PDF">Export</Button>
+              <ToolButton label="Export the map (PNG, JPEG, SVG or PDF)" onClick={() => setExporting(true)}><DownloadIcon /></ToolButton>
               {canFullscreen && (
-                <Button size="xs" variant="ghost" onClick={toggle} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Full screen'} title={full ? 'Exit full screen (Esc)' : 'Full screen'}>
-                  <FullscreenIcon on={full} />
-                </Button>
+                <ToolButton label={full ? 'Exit full screen (Esc)' : 'Full screen'} onClick={toggle} active={full}>
+                  {full ? <FullscreenOffIcon /> : <FullscreenOnIcon />}
+                </ToolButton>
               )}
             </>
           }
