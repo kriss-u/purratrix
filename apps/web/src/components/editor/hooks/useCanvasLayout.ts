@@ -109,7 +109,17 @@ export function useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, de
     }
   }, [])
 
+  // While a title is typed, connectors are not routed: the nodes that moved or grew are remembered, and when typing ends only the connectors on them are routed again.
+  const isTyping = useRef(false)
+  const grown = useRef(new Set<string>())
+  const typing = useCallback((on: boolean) => {
+    isTyping.current = on
+    if (!on) setSettleTick((t) => t + 1)
+  }, [])
+
   const lastSeen = useRef(nodes)
+  // The edges and registry the connectors were last routed for. Null until the first run, so the first run always routes.
+  const routedFor = useRef<{ edges: FlowEdge[]; registry: Registry } | null>(null)
   // Groups hug their steps and glued stages follow their connectors, whatever changed them.
   useEffect(() => {
     const placed = placeStages(nodes, edges)
@@ -135,8 +145,22 @@ export function useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, de
     const seen = lastSeen.current
     lastSeen.current = nodes
     const routeAll = (ns: FlowNode[], es: FlowEdge[]) => squareUpBends(ns, autoRoute(ns, autoSides(ns, es)))
+    const routeSome = (ids: Set<string>) => {
+      const touched = edges.filter((e) => ids.has(e.source) || ids.has(e.target))
+      if (touched.length === 0) return edges
+      const fresh = new Map(routeAll(next, touched).map((e) => [e.id, e]))
+      const merged = edges.map((e) => fresh.get(e.id) ?? e)
+      return merged.every((e, i) => e === edges[i]) ? edges : merged
+    }
     let routed: FlowEdge[]
-    if (dragging && seen === nodes) routed = edges
+    if (isTyping.current) {
+      for (const id of movedNodes(seen, next)) grown.current.add(id)
+      routed = edges
+    } else if (grown.current.size) {
+      const ids = new Set(grown.current)
+      grown.current.clear()
+      routed = routeSome(ids)
+    } else if (dragging && seen === nodes) routed = edges
     else if (dragging) {
       const moved = movedNodes(seen, next)
       const touched = edges.filter((e) => moved.has(e.source) || moved.has(e.target))
@@ -146,14 +170,18 @@ export function useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, de
         routed = edges.map((e) => fresh.get(e.id) ?? e)
         if (routed.every((e, i) => e === edges[i])) routed = edges
       }
+    } else if (routedFor.current?.edges === edges && routedFor.current.registry === registry && movedNodes(seen, next).size === 0) {
+      // Nothing moved or changed size (typing a title that still fits, say), so the routes are still right: routing every connector on every keystroke is what makes typing lag.
+      routed = edges
     } else routed = routeAll(next, edges)
+    if (!dragging && !isTyping.current) routedFor.current = { edges: routed, registry }
     // Stages set to look after themselves (by auto-arrange) are kept off steps, labels and bends of the connectors as they now are.
     if (!dragging) next = placeStages(clearStages(next, routed), routed)
     if (next !== nodes) setNodes(next)
     if (routed !== edges) setEdges(routed)
   }, [nodes, edges, registry, setNodes, setEdges, settleTick, dragging])
 
-  return { settle, makeRoom, dragging, arrangeAll, distributeGroup, shrinkAll }
+  return { settle, makeRoom, typing, dragging, arrangeAll, distributeGroup, shrinkAll }
 }
 
 /** The ids of the nodes that moved or changed size since `before`, with everything inside a group that did. */

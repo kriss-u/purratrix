@@ -159,11 +159,11 @@ function EditorInner(props: EditorProps) {
 
   // What the nodes can ask for: renaming a step's title or a stage's label in place.
   const { patchContent, patchStage, resizeNode, reclaimGroup, labelEditing, resizeStage } = nodeEdits
-  const { settle } = layout
+  const { settle, typing } = layout
   const { setLine, selectedLine, selectLine } = lines
   const nodeActions = useMemo(
-    () => ({ rename: (id: string, title: string) => patchContent(id, { title }), renameStage: (id: string, label: string) => patchStage(id, { label }), resizeNode, reclaimGroup, labelEditing, resizeEnd: (id: string) => settle(id), resizeStage, setLine, selectedLine, selectLine, snap: d.snap }),
-    [patchContent, patchStage, resizeNode, reclaimGroup, labelEditing, settle, resizeStage, setLine, selectedLine, selectLine, d.snap],
+    () => ({ rename: (id: string, title: string) => patchContent(id, { title }), renameStage: (id: string, label: string) => patchStage(id, { label }), resizeNode, reclaimGroup, labelEditing, resizeEnd: (id: string) => settle(id), typing, resizeStage, setLine, selectedLine, selectLine, snap: d.snap }),
+    [patchContent, patchStage, resizeNode, reclaimGroup, labelEditing, settle, typing, resizeStage, setLine, selectedLine, selectLine, d.snap],
   )
 
   // A bucket's saved check lists only its own problems and leaves out the route, so it would replace the live check with a different list after every save.

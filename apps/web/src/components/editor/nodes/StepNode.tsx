@@ -1,6 +1,6 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
 import { conditionPill, renderNode, resolveDeadline, type CompiledNode } from '@ecm/graph-core'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMeasureVersion } from '@/lib/measure'
 import type { StepData } from '../convert'
 import { useRegistry, useTerm } from '../RegistryContext'
@@ -40,6 +40,13 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   const [editBox, setEditBox] = useState<TextBox | undefined>()
   const [editText, setEditText] = useState('')
   const origTitle = useRef('')
+  // While the title is typed the connectors stay as they are; the ones it affected are routed again when editing ends (Enter, Escape or clicking away).
+  const setTyping = actions?.typing
+  useEffect(() => {
+    if (!editing || !setTyping) return
+    setTyping(true)
+    return () => setTyping(false)
+  }, [editing, setTyping])
 
   // The step's dates and term.
   const { termDates } = useTerm()

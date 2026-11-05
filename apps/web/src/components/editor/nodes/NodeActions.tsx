@@ -11,6 +11,8 @@ export type NodeActions = {
   reclaimGroup: (id: string, dir: 'n' | 's' | 'e' | 'w') => void
   /** A group's title is being edited (or not): while it is, the group keeps room for the title at its top. */
   labelEditing: (id: string, on: boolean) => void
+  /** A title is being typed (or not): while it is, connectors are left alone, and the ones the typing affected are routed again when it ends. */
+  typing: (on: boolean) => void
   /** Called when a resize ends, so the step can be moved off anything it now overlaps. */
   resizeEnd: (id: string) => void
   /** Drags one end of a stage divider to a point on the canvas. `n`/`s` are the top and bottom of a vertical bar, `w`/`e` the left and right of a horizontal one. */
