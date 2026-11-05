@@ -98,7 +98,7 @@ export function useDeadlinesAdmin(types: DeadlineTypeRow[], levels: LevelRow[]) 
     if (!levelDraft) return
     setLevelError(null)
     try {
-      await saveLevel({ variables: { key: levelDraft.key, name: levelDraft.name } })
+      await saveLevel({ variables: { key: levelDraft.key, name: levelDraft.name, abbreviation: levelDraft.abbreviation } })
       if (levelDraft.isNew) setLevelKey(levelDraft.key)
       setLevelDraft(null)
       router.refresh()

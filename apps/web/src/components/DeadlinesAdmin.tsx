@@ -24,8 +24,8 @@ export function DeadlinesAdmin({ types, levels }: { types: DeadlineTypeRow[]; le
         levels={s.activeLevels}
         level={s.level}
         onSelect={s.setLevelKey}
-        onAdd={() => { s.setLevelError(null); s.setLevelDraft({ key: '', name: '', isNew: true }) }}
-        onRename={() => { if (s.level) { s.setLevelError(null); s.setLevelDraft({ key: s.level.key, name: s.level.name, isNew: false }) } }}
+        onAdd={() => { s.setLevelError(null); s.setLevelDraft({ key: '', name: '', abbreviation: '', isNew: true }) }}
+        onRename={() => { if (s.level) { s.setLevelError(null); s.setLevelDraft({ key: s.level.key, name: s.level.name, abbreviation: s.level.abbreviation ?? '', isNew: false }) } }}
         onArchive={() => void s.archiveCurrentLevel()}
       />
 

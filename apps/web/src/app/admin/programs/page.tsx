@@ -14,6 +14,7 @@ const ProgramsQuery = graphql(`
       id
       slug
       name
+      abbreviation
       state
       inUse
     }

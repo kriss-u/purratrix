@@ -24,7 +24,7 @@ export function SignOutButton() {
       loading={loading}
       onClick={async () => {
         await signOut()
-        router.push('/admin/login')
+        router.replace('/admin/login')
         router.refresh()
       }}
     >

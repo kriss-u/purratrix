@@ -1,8 +1,8 @@
 import { graphql } from '@/gql'
 
 export const SaveDegreeLevelMutation = graphql(`
-  mutation SaveDegreeLevel($key: String!, $name: String!) {
-    saveDegreeLevel(key: $key, name: $name) {
+  mutation SaveDegreeLevel($key: String!, $name: String!, $abbreviation: String) {
+    saveDegreeLevel(key: $key, name: $name, abbreviation: $abbreviation) {
       key
     }
   }

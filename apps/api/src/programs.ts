@@ -23,7 +23,7 @@ export function slugify(value: string): string {
  */
 export async function listPrograms() {
   return db
-    .select({ id: program.id, slug: program.slug, name: program.name, state: program.state, inUse: sql<number>`count(${roadmap.id})::int` })
+    .select({ id: program.id, slug: program.slug, name: program.name, abbreviation: program.abbreviation, state: program.state, inUse: sql<number>`count(${roadmap.id})::int` })
     .from(program)
     .leftJoin(roadmap, eq(roadmap.programId, program.id))
     .groupBy(program.id)
@@ -41,21 +41,28 @@ export async function activeProgram(id: string) {
 
 /**
  * Adds a program, or renames one (and brings it back if it was archived when `id` is given). Names are unique ignoring case.
+ * The abbreviation (CSE for Computer Science and Engineering) is unique ignoring case. Leave it out to keep the current one, or send an empty one to clear it.
  */
-export async function saveProgram(input: { id?: string | null; name: string }) {
+export async function saveProgram(input: { id?: string | null; name: string; abbreviation?: string | null }) {
   const name = input.name.trim().replace(/\s+/g, ' ')
   if (!name || name.length > 80) throw new GraphQLError('Give the program a name of up to 80 characters', { extensions: { code: 'BAD_USER_INPUT' } })
   const clash = await db.select({ id: program.id }).from(program).where(sql`lower(${program.name}) = lower(${name})`).limit(1)
   if (clash[0] && clash[0].id !== input.id) throw new GraphQLError(`There is already a program called “${name}”`, { extensions: { code: 'CONFLICT' } })
+  const abbreviation = input.abbreviation === undefined || input.abbreviation === null ? undefined : input.abbreviation.trim().replace(/\s+/g, '') || null
+  if (abbreviation && abbreviation.length > 12) throw new GraphQLError('Keep the abbreviation to 12 characters or fewer', { extensions: { code: 'BAD_USER_INPUT' } })
+  if (abbreviation) {
+    const taken = await db.select({ id: program.id }).from(program).where(sql`lower(${program.abbreviation}) = lower(${abbreviation})`).limit(1)
+    if (taken[0] && taken[0].id !== input.id) throw new GraphQLError(`The abbreviation “${abbreviation}” is already used by another program`, { extensions: { code: 'CONFLICT' } })
+  }
   if (input.id) {
-    const [updated] = await db.update(program).set({ name, state: 'active' }).where(eq(program.id, input.id)).returning({ id: program.id })
+    const [updated] = await db.update(program).set({ name, state: 'active', ...(abbreviation === undefined ? {} : { abbreviation }) }).where(eq(program.id, input.id)).returning({ id: program.id })
     if (!updated) throw new GraphQLError('Program not found', { extensions: { code: 'NOT_FOUND' } })
     return updated.id
   }
   const base = slugify(name) || 'program'
   let slug = base
   for (let i = 2; (await db.select({ id: program.id }).from(program).where(eq(program.slug, slug)).limit(1)).length; i++) slug = `${base}-${i}`
-  const [created] = await db.insert(program).values({ slug, name }).returning({ id: program.id })
+  const [created] = await db.insert(program).values({ slug, name, abbreviation: abbreviation ?? null }).returning({ id: program.id })
   return created!.id
 }
 

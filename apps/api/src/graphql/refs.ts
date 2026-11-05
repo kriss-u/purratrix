@@ -70,22 +70,24 @@ DeadlineTypeRef.implement({
   }),
 })
 
-export const ProgramRef = builder.objectRef<{ id: string; slug: string; name: string; state: string; inUse: number }>('Program')
+export const ProgramRef = builder.objectRef<{ id: string; slug: string; name: string; abbreviation: string | null; state: string; inUse: number }>('Program')
 ProgramRef.implement({
   fields: (t) => ({
     id: t.exposeID('id'),
     slug: t.exposeString('slug'),
     name: t.exposeString('name'),
+    abbreviation: t.exposeString('abbreviation', { nullable: true }),
     state: t.exposeString('state'),
     inUse: t.exposeInt('inUse'),
   }),
 })
 
-export const DegreeLevelRef = builder.objectRef<{ key: string; name: string; state: string; inUse: number }>('DegreeLevel')
+export const DegreeLevelRef = builder.objectRef<{ key: string; name: string; abbreviation: string | null; state: string; inUse: number }>('DegreeLevel')
 DegreeLevelRef.implement({
   fields: (t) => ({
     key: t.exposeString('key'),
     name: t.exposeString('name'),
+    abbreviation: t.exposeString('abbreviation', { nullable: true }),
     state: t.exposeString('state'),
     inUse: t.exposeInt('inUse'),
   }),

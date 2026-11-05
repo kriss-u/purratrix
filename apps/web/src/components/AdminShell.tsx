@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Flex, Stack, Text } from '@chakra-ui/react'
+import { Badge, Box, Button, Flex, Link, Stack, Text } from '@chakra-ui/react'
 import NextLink from 'next/link'
 import { Logo } from './Logo'
 import { SignOutButton } from './SignOutButton'
@@ -30,6 +30,13 @@ export function AdminShell({ email, current, children }: { email: string; curren
         <Flex align="center" gap="3" px="2" mb="6">
           <Logo href="/admin" compact />
           <Badge variant="outline" borderColor="black" color="black" borderRadius="sm" px="2">Admin</Badge>
+          <Link asChild ml="auto" p="1.5" borderRadius="md" color="gray.700" _hover={{ color: 'black', bg: 'gray.100' }} aria-label="View website" title="View website">
+            <NextLink href="/">
+              <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M9 3h4v4M13 3L7.5 8.5M12 9.5V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2.5" />
+              </svg>
+            </NextLink>
+          </Link>
         </Flex>
         <Stack as="nav" aria-label="Admin" gap="1" flex="1" overflowY="auto">
           {NAV.map((item) =>

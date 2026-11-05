@@ -18,6 +18,8 @@ export const program = pgTable('program', {
   id: uuid('id').primaryKey().defaultRandom(),
   slug: text('slug').notNull().unique('program_slug_key'),
   name: text('name').notNull().unique('program_name_key'),
+  /** A short form of the name, such as CSE for Computer Science and Engineering. Empty until an editor sets one; unique when set. */
+  abbreviation: text('abbreviation').unique('program_abbreviation_key'),
   state: text('state').notNull().default('active'),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })

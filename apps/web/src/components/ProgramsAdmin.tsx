@@ -2,13 +2,15 @@
 
 import { Badge, Box, Button, Dialog, Field, Flex, Input, Portal, Stack, Table, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
+import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { matchesSearch, TableFilters } from './TableFilters'
 
 const SaveProgramMutation = graphql(`
-  mutation SaveProgram($id: ID, $name: String!) {
-    saveProgram(id: $id, name: $name) {
+  mutation SaveProgram($id: ID, $name: String!, $abbreviation: String) {
+    saveProgram(id: $id, name: $name, abbreviation: $abbreviation) {
       id
     }
   }
@@ -28,9 +30,9 @@ const ArchiveProgramMutation = graphql(`
   }
 `)
 
-export type ProgramRow = { id: string; slug: string; name: string; state: string; inUse: number }
+export type ProgramRow = { id: string; slug: string; name: string; abbreviation: string | null; state: string; inUse: number }
 
-type Draft = { id: string | null; name: string; cloneOf?: ProgramRow }
+type Draft = { id: string | null; name: string; abbreviation: string; cloneOf?: ProgramRow }
 
 /**
  * The list of programs, with the number of roadmaps in each. Add, rename, archive and restore from here.
@@ -43,7 +45,10 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [usage, setUsage] = useState('')
   const active = programs.filter((p) => p.state === 'active')
+  const shown = active.filter((p) => matchesSearch(search, p.name, p.abbreviation) && (!usage || (usage === 'used') === p.inUse > 0))
   const archived = programs.filter((p) => p.state !== 'active')
   const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
 
@@ -52,7 +57,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
     setError(null)
     try {
       if (draft.cloneOf) await clone({ variables: { id: draft.cloneOf.id, name: draft.name } })
-      else await save({ variables: { id: draft.id, name: draft.name } })
+      else await save({ variables: { id: draft.id, name: draft.name, abbreviation: draft.abbreviation } })
       setDraft(null)
       router.refresh()
     } catch (e) {
@@ -73,34 +78,50 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
   return (
     <Stack gap="6">
       <Flex justify="flex-end">
-        <Button onClick={() => { setError(null); setDraft({ id: null, name: '' }) }}>Add a program</Button>
+        <Button onClick={() => { setError(null); setDraft({ id: null, name: '', abbreviation: '' }) }}>Add a program</Button>
       </Flex>
 
       {pageError && <Text role="alert" color="fg.error" fontSize="sm">{pageError}</Text>}
+
+      <TableFilters
+        search={search}
+        onSearch={setSearch}
+        placeholder="Search name or abbreviation"
+        shown={shown.length}
+        total={active.length}
+        selects={[{ label: 'Roadmaps', value: usage, onChange: setUsage, options: [{ value: 'used', label: 'Has roadmaps' }, { value: 'unused', label: 'No roadmaps yet' }] }]}
+      />
 
       <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflow="hidden">
         <Table.Root size="lg">
           <Table.Header>
             <Table.Row>
               <Table.ColumnHeader pl="6" fontWeight="medium" color="gray.700">Program</Table.ColumnHeader>
+              <Table.ColumnHeader fontWeight="medium" color="gray.700">Abbreviation</Table.ColumnHeader>
               <Table.ColumnHeader fontWeight="medium" color="gray.700">Roadmaps</Table.ColumnHeader>
               <Table.ColumnHeader />
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {active.length === 0 && (
+            {shown.length === 0 && (
               <Table.Row>
-                <Table.Cell colSpan={3} pl="6" color="gray.700">No programs yet. Add one to start a roadmap.</Table.Cell>
+                <Table.Cell colSpan={4} pl="6" color="gray.700">{active.length === 0 ? 'No programs yet. Add one to start a roadmap.' : 'No programs match these filters.'}</Table.Cell>
               </Table.Row>
             )}
-            {active.map((p) => (
+            {shown.map((p) => (
               <Table.Row key={p.id}>
-                <Table.Cell pl="6" fontWeight="semibold">{p.name}</Table.Cell>
+                <Table.Cell pl="6" fontWeight="semibold">
+                  <NextLink href={`/admin/programs/${p.id}`} title={`Open ${p.name}`} style={{ textDecoration: 'underline' }}>{p.name}</NextLink>
+                </Table.Cell>
+                <Table.Cell fontWeight="medium">{p.abbreviation ?? <Text as="span" color="gray.500" fontWeight="normal">Not set</Text>}</Table.Cell>
                 <Table.Cell color="gray.700">{p.inUse}</Table.Cell>
                 <Table.Cell textAlign="end" pr="6">
                   <Flex gap="2" justify="flex-end">
-                    <Button size="sm" variant="outline" onClick={() => { setError(null); setDraft({ id: p.id, name: p.name }) }}>Rename</Button>
-                    <Button size="sm" variant="ghost" title="Copy this program and all of its roadmaps under a new name" onClick={() => { setError(null); setDraft({ id: null, name: `${p.name} (copy)`, cloneOf: p }) }}>Clone</Button>
+                    <Button asChild size="sm" variant="outline">
+                      <NextLink href={`/admin/programs/${p.id}`}>Open</NextLink>
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setError(null); setDraft({ id: p.id, name: p.name, abbreviation: p.abbreviation ?? '' }) }}>Edit</Button>
+                    <Button size="sm" variant="ghost" title="Copy this program and all of its roadmaps under a new name" onClick={() => { setError(null); setDraft({ id: null, name: `${p.name} (copy)`, abbreviation: '', cloneOf: p }) }}>Clone</Button>
                     <Button
                       size="sm"
                       variant="ghost"
@@ -125,7 +146,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
               <Flex key={p.id} align="center" gap="3">
                 <Text>{p.name}</Text>
                 <Badge variant="outline">Archived</Badge>
-                <Button size="xs" variant="outline" onClick={() => void run(() => save({ variables: { id: p.id, name: p.name } }))}>Restore</Button>
+                <Button size="xs" variant="outline" onClick={() => void run(() => save({ variables: { id: p.id, name: p.name, abbreviation: null } }))}>Restore</Button>
               </Flex>
             ))}
           </Stack>
@@ -144,7 +165,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
               }}
             >
               <Dialog.Header>
-                <Dialog.Title>{draft?.cloneOf ? `Clone ${draft.cloneOf.name}` : draft?.id ? 'Rename the program' : 'Add a program'}</Dialog.Title>
+                <Dialog.Title>{draft?.cloneOf ? `Clone ${draft.cloneOf.name}` : draft?.id ? 'Edit the program' : 'Add a program'}</Dialog.Title>
               </Dialog.Header>
               <Dialog.Body>
                 {draft && (
@@ -154,6 +175,11 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
                       <Input value={draft.name} placeholder="Computer Science" onChange={(e) => setDraft({ ...draft, name: e.target.value })} borderColor="gray.400" />
                       {draft.cloneOf && <Field.HelperText fontSize="xs">Copies its {draft.cloneOf.inUse} roadmap{draft.cloneOf.inUse === 1 ? '' : 's'} as unpublished drafts, with the same degree levels, terms and deadline dates.</Field.HelperText>}
                       {draft.id && <Field.HelperText fontSize="xs">Its roadmaps show the new name straight away. Their web addresses do not change.</Field.HelperText>}
+                    </Field.Root>
+                    <Field.Root>
+                      <Field.Label>Abbreviation</Field.Label>
+                      <Input value={draft.abbreviation} maxLength={12} placeholder="CSE" onChange={(e) => setDraft({ ...draft, abbreviation: e.target.value })} borderColor="gray.400" />
+                      <Field.HelperText fontSize="xs">{draft.cloneOf ? 'Optional. The copy needs its own, since each abbreviation belongs to one program.' : 'Optional. A short form such as CSE for Computer Science and Engineering, used in filters. Each program has its own.'}</Field.HelperText>
                     </Field.Root>
                     {error && <Text role="alert" color="fg.error" fontSize="sm">{error}</Text>}
                   </Stack>

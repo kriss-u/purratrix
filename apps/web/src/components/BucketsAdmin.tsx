@@ -6,6 +6,7 @@ import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { matchesSearch, TableFilters } from './TableFilters'
 
 const CreateBucketMutation = graphql(`
   mutation CreateBucket($title: String!) {
@@ -49,7 +50,11 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pageError, setPageError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [usage, setUsage] = useState('')
   const active = buckets.filter((b) => b.state === 'active')
+  const shown = active.filter((b) => matchesSearch(search, b.title) && (!status || (status === 'published') === b.isPublished) && (!usage || (usage === 'used') === b.inUse > 0))
   const archived = buckets.filter((b) => b.state !== 'active')
   const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
 
@@ -90,6 +95,18 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
 
       {pageError && <Text role="alert" color="fg.error" fontSize="sm">{pageError}</Text>}
 
+      <TableFilters
+        search={search}
+        onSearch={setSearch}
+        placeholder="Search buckets"
+        shown={shown.length}
+        total={active.length}
+        selects={[
+          { label: 'Status', value: status, onChange: setStatus, options: [{ value: 'published', label: 'Published' }, { value: 'draft', label: 'Draft only' }] },
+          { label: 'Used in', value: usage, onChange: setUsage, options: [{ value: 'used', label: 'Has roadmaps' }, { value: 'unused', label: 'No roadmaps' }] },
+        ]}
+      />
+
       <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflow="hidden">
         <Table.Root size="lg">
           <Table.Header>
@@ -101,12 +118,12 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
             </Table.Row>
           </Table.Header>
           <Table.Body>
-            {active.length === 0 && (
+            {shown.length === 0 && (
               <Table.Row>
-                <Table.Cell colSpan={4} pl="6" color="gray.700">No buckets yet. Create one for steps, groups and notes that more than one roadmap needs.</Table.Cell>
+                <Table.Cell colSpan={4} pl="6" color="gray.700">{active.length === 0 ? 'No buckets yet. Create one for steps, groups and notes that more than one roadmap needs.' : 'No buckets match these filters.'}</Table.Cell>
               </Table.Row>
             )}
-            {active.map((b) => (
+            {shown.map((b) => (
               <Table.Row key={b.id}>
                 <Table.Cell pl="6" fontWeight="semibold">{b.title}</Table.Cell>
                 <Table.Cell>

@@ -1,7 +1,20 @@
 import { Box, Flex, Heading, Text } from '@chakra-ui/react'
 import NextLink from 'next/link'
+import { redirect } from 'next/navigation'
 import { LoginForm } from '@/components/LoginForm'
 import { Logo } from '@/components/Logo'
+import { graphql } from '@/gql'
+import { serverQuery } from '@/lib/server-api'
+
+const SessionQuery = graphql(`
+  query LoginSession {
+    viewer {
+      email
+    }
+  }
+`)
+
+export const dynamic = 'force-dynamic'
 
 const GLANCE = [
   ['Choose a program', 'Your degree'],
@@ -11,9 +24,11 @@ const GLANCE = [
 ]
 
 /**
- * Editor sign in page laid out like the hi-fi AUTH-01 screen.
+ * Editor sign in page laid out like the hi-fi AUTH-01 screen. Someone who is already signed in is sent on to the admin instead.
  */
-export default function LoginPage() {
+export default async function LoginPage() {
+  const session = await serverQuery(SessionQuery).catch(() => null)
+  if (session?.viewer) redirect('/admin')
   return (
     <>
       <Box borderBottomWidth="1px" borderColor="gray.100">

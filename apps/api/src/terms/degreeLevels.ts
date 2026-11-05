@@ -30,7 +30,7 @@ export async function listDegreeLevels() {
   const out = []
   for (const r of rows) {
     const spec = DegreeLevelSpec.safeParse(r.spec)
-    if (spec.success) out.push({ key: r.key, name: spec.data.name, state: r.state, inUse: used.get(r.key) ?? 0 })
+    if (spec.success) out.push({ key: r.key, name: spec.data.name, abbreviation: spec.data.abbreviation ?? null, state: r.state, inUse: used.get(r.key) ?? 0 })
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -39,13 +39,17 @@ export async function listDegreeLevels() {
  * Adds a degree level, or renames one (and brings it back if it was archived). The key is fixed once created.
  * Roadmaps of a renamed level keep their old degree text until their term is next saved.
  */
-export async function saveDegreeLevel(input: { key: string; name: string }) {
+export async function saveDegreeLevel(input: { key: string; name: string; abbreviation?: string | null }) {
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(input.key)) {
     throw new GraphQLError('The key must start with a letter and use only lowercase letters, numbers and underscores', { extensions: { code: 'BAD_USER_INPUT' } })
   }
   const name = input.name.trim()
   if (!name || name.length > 60) throw new GraphQLError('Give the degree level a name of up to 60 characters', { extensions: { code: 'BAD_USER_INPUT' } })
-  const spec = { key: input.key, name }
+  const abbreviation = input.abbreviation?.trim().replace(/\s+/g, '')
+  if (abbreviation && abbreviation.length > 12) throw new GraphQLError('Keep the abbreviation to 12 characters or fewer', { extensions: { code: 'BAD_USER_INPUT' } })
+  // Leaving the abbreviation out keeps the one already saved; an empty one clears it.
+  const kept = input.abbreviation === undefined || input.abbreviation === null ? (await listDegreeLevels()).find((l) => l.key === input.key)?.abbreviation ?? undefined : undefined
+  const spec = { key: input.key, name, ...((abbreviation ?? kept) ? { abbreviation: abbreviation ?? kept } : {}) }
   await db
     .insert(registryEntry)
     .values({ kind: 'degree_level', key: input.key, spec, state: 'active' })

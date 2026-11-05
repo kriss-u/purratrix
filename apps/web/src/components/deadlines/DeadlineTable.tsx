@@ -1,4 +1,6 @@
-import { Box, Button, Flex, Table, Text } from '@chakra-ui/react'
+import { Box, Button, Flex, Stack, Table, Text } from '@chakra-ui/react'
+import { useState } from 'react'
+import { matchesSearch, TableFilters } from '../TableFilters'
 import { ruleDate, SEASONS } from '@ecm/graph-core'
 import { describeRule, niceDate, SEASON_NAMES } from './format'
 import type { DeadlineTypeRow, LevelRow, SeasonRules } from './types'
@@ -16,8 +18,29 @@ type Props = {
 }
 
 /** One row per active deadline, with the date each season's rule gives for the chosen year. */
-export function DeadlineTable({ types, level, yearOk, yearNumber, rulesOf, canCopy, onEdit, onCopy, onArchive }: Props) {
+export function DeadlineTable({ types: allTypes, level, yearOk, yearNumber, rulesOf, canCopy, onEdit, onCopy, onArchive }: Props) {
+  const [search, setSearch] = useState('')
+  const [setup, setSetup] = useState('')
+  const [usage, setUsage] = useState('')
+  const shown = allTypes.filter(
+    (t) =>
+      matchesSearch(search, t.name) &&
+      (!setup || (setup === 'set') === (Object.keys(rulesOf(t)).length > 0)) &&
+      (!usage || (usage === 'used') === t.inUse > 0),
+  )
   return (
+    <Stack gap="4">
+    <TableFilters
+      search={search}
+      onSearch={setSearch}
+      placeholder="Search deadlines"
+      shown={shown.length}
+      total={allTypes.length}
+      selects={[
+        { label: level?.name ?? 'This level', value: setup, onChange: setSetup, options: [{ value: 'set', label: 'Set up' }, { value: 'unset', label: 'Not set up' }] },
+        { label: 'Used in', value: usage, onChange: setUsage, options: [{ value: 'used', label: 'Has roadmaps' }, { value: 'unused', label: 'Not used yet' }] },
+      ]}
+    />
     <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflow="hidden">
       <Table.Root size="lg">
         <Table.Header>
@@ -30,12 +53,12 @@ export function DeadlineTable({ types, level, yearOk, yearNumber, rulesOf, canCo
           </Table.Row>
         </Table.Header>
         <Table.Body>
-          {types.length === 0 && (
+          {shown.length === 0 && (
             <Table.Row>
-              <Table.Cell colSpan={5} pl="6" color="gray.700">{level ? 'No deadlines yet. Add one to get started.' : 'Add a degree level first.'}</Table.Cell>
+              <Table.Cell colSpan={5} pl="6" color="gray.700">{!level ? 'Add a degree level first.' : allTypes.length === 0 ? 'No deadlines yet. Add one to get started.' : 'No deadlines match these filters.'}</Table.Cell>
             </Table.Row>
           )}
-          {types.map((t) => (
+          {shown.map((t) => (
             <Table.Row key={t.key}>
               <Table.Cell pl="6" verticalAlign="top">
                 <Text fontWeight="semibold">{t.name}</Text>
@@ -72,5 +95,6 @@ export function DeadlineTable({ types, level, yearOk, yearNumber, rulesOf, canCo
         </Table.Body>
       </Table.Root>
     </Box>
+    </Stack>
   )
 }

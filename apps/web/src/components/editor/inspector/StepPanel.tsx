@@ -8,7 +8,6 @@ import { AudienceField } from './AudienceField'
 import { DeadlineField } from './DeadlineField'
 import { daysFromToday } from './dates'
 import { LinksField } from './LinksField'
-import { SelectField } from './SelectField'
 import { TextField } from './TextField'
 
 type Props = {
@@ -27,15 +26,19 @@ type Props = {
 function OffRouteNotice({ d, onChange }: { d: StepData; onChange: (anytime: boolean) => void }) {
   return (
     <Box borderWidth="1px" borderColor={d.anytime ? 'border' : 'border.error'} bg={d.anytime ? undefined : 'bg.error'} borderRadius="md" p="3">
-      <SelectField
-        label="This step is not connected to the route"
-        value={d.anytime ? 'anytime' : 'connect'}
-        onChange={(v) => onChange(v === 'anytime')}
-        options={[['connect', 'It needs to be connected to the route'], ['anytime', 'It does not need the route (can be done any time)']]}
-      />
-      <Text fontSize="xs" color="fg.muted" mt="1.5">
-        {d.anytime ? 'This step is shown on the map without a route to it.' : 'Connect it to a step on the route, or choose that it does not need the route. Until then it is published as it is, and the roadmap is marked as needing review.'}
+      <Text fontSize="sm" fontWeight="semibold" color={d.anytime ? 'fg' : 'fg.error'}>
+        {d.anytime ? 'Stands alone: no route needed' : 'Not connected to the route'}
       </Text>
+      {!d.anytime && (
+        <Text fontSize="xs" color="fg.muted" mt="1">
+          Connect it to a step, or confirm it is meant to stand alone. Otherwise the roadmap is flagged for review.
+        </Text>
+      )}
+      <Checkbox.Root mt="2.5" checked={!!d.anytime} onCheckedChange={(e) => onChange(!!e.checked)}>
+        <Checkbox.HiddenInput />
+        <Checkbox.Control />
+        <Checkbox.Label fontSize="sm" fontWeight="normal">Yes, this is meant to stand alone</Checkbox.Label>
+      </Checkbox.Root>
     </Box>
   )
 }

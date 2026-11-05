@@ -71,6 +71,13 @@
       "when": 1793840200000,
       "tag": "0009_drop_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793899429889,
+      "tag": "0010_program_abbreviation",
+      "breakpoints": true
     }
   ]
 }

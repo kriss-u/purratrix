@@ -73,9 +73,9 @@ builder.mutationFields((t) => ({
   saveProgram: t.field({
     type: ProgramRef,
     authScopes: { editor: true },
-    args: { id: t.arg.id({ required: false }), name: t.arg.string({ required: true }) },
-    resolve: async (_root, { id, name }) => {
-      const savedId = await saveProgram({ id: id ? String(id) : null, name })
+    args: { id: t.arg.id({ required: false }), name: t.arg.string({ required: true }), abbreviation: t.arg.string({ required: false }) },
+    resolve: async (_root, { id, name, abbreviation }) => {
+      const savedId = await saveProgram({ id: id ? String(id) : null, name, abbreviation })
       return (await listPrograms()).find((p) => p.id === savedId)!
     },
   }),
@@ -90,7 +90,7 @@ builder.mutationFields((t) => ({
   saveDegreeLevel: t.field({
     type: DegreeLevelRef,
     authScopes: { editor: true },
-    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }) },
+    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }), abbreviation: t.arg.string({ required: false }) },
     resolve: (_root, args) => saveDegreeLevel(args),
   }),
   archiveDegreeLevel: t.field({

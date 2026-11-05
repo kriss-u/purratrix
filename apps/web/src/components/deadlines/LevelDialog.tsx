@@ -25,7 +25,7 @@ export function LevelDialog({ draft, setDraft, error, saving, onSubmit }: Props)
             }}
           >
             <Dialog.Header>
-              <Dialog.Title>{draft?.isNew ? 'Add a degree level' : 'Rename the degree level'}</Dialog.Title>
+              <Dialog.Title>{draft?.isNew ? 'Add a degree level' : 'Edit the degree level'}</Dialog.Title>
             </Dialog.Header>
             <Dialog.Body>
               {draft && (
@@ -43,6 +43,11 @@ export function LevelDialog({ draft, setDraft, error, saving, onSubmit }: Props)
                         ? draft.key ? `Saved as “${draft.key}”. It cannot be changed later. Its deadlines start empty.` : 'Shown when creating a roadmap.'
                         : 'Roadmaps of this level show the new name once their term is next saved.'}
                     </Field.HelperText>
+                  </Field.Root>
+                  <Field.Root>
+                    <Field.Label>Abbreviation</Field.Label>
+                    <Input value={draft.abbreviation} maxLength={12} placeholder="MS" onChange={(e) => setDraft({ ...draft, abbreviation: e.target.value })} borderColor="gray.400" />
+                    <Field.HelperText fontSize="xs">Optional. A short form such as BS, MS or PhD, for tables and filters with little room.</Field.HelperText>
                   </Field.Root>
                   {error && <Text role="alert" color="fg.error" fontSize="sm">{error}</Text>}
                 </Stack>

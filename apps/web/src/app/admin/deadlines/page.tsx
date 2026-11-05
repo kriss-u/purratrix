@@ -13,6 +13,7 @@ const DeadlinesQuery = graphql(`
     degreeLevels {
       key
       name
+      abbreviation
       state
       inUse
     }

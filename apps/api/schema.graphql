@@ -27,6 +27,7 @@ type DeadlineType {
 }
 
 type DegreeLevel {
+  abbreviation: String
   inUse: Int!
   key: String!
   name: String!
@@ -73,9 +74,9 @@ type Mutation {
   restoreBucket(bucketId: ID!): Boolean!
   saveBucketDraft(baseRev: Int!, bucketId: ID!, doc: JSON!): SaveBucketResult!
   saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
-  saveDegreeLevel(key: String!, name: String!): DegreeLevel!
+  saveDegreeLevel(abbreviation: String, key: String!, name: String!): DegreeLevel!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
-  saveProgram(id: ID, name: String!): Program!
+  saveProgram(abbreviation: String, id: ID, name: String!): Program!
   setDeadlinesLocked(locked: Boolean!, roadmapId: ID!): TermState!
   setRoadmapTerm(degreeLevel: String!, roadmapId: ID!, season: String!, year: Int!): TermState!
   setTermDate(date: String, roadmapId: ID!, type: String!): TermState!
@@ -89,6 +90,7 @@ type NextDraft {
 }
 
 type Program {
+  abbreviation: String
   id: ID!
   inUse: Int!
   name: String!

@@ -20,7 +20,7 @@ export const DeadlineRule = z.object({
 export type DeadlineRuleT = z.infer<typeof DeadlineRule>
 
 /** A degree level such as Bachelor's (freshman), Master's or PhD. Deadlines differ between them, so a roadmap has one. */
-export const DegreeLevelSpec = z.object({ key: z.string(), name: z.string() })
+export const DegreeLevelSpec = z.object({ key: z.string(), name: z.string(), abbreviation: z.string().optional() })
 export type DegreeLevelSpecT = z.infer<typeof DegreeLevelSpec>
 
 /** The rule for each season. A season without a rule has no such deadline. */
