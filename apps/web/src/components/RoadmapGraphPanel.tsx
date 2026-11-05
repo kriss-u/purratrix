@@ -63,7 +63,7 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
           height={h}
           refit={refit}
           portalContainer={panel}
-          // The full screen button is the last of the map's controls, after the zoom buttons.
+          // The full screen button comes right after the zoom buttons, at the end of the toolbar.
           controls={
             <>
               <Menu.Root
@@ -95,12 +95,14 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
                 </Portal>
               </Menu.Root>
               <ToolButton label="Export the map (PNG, JPEG, SVG or PDF)" onClick={() => setExporting(true)}><DownloadIcon /></ToolButton>
-              {canFullscreen && (
-                <ToolButton label={full ? 'Exit full screen (Esc)' : 'Full screen'} onClick={toggle} active={full}>
-                  {full ? <FullscreenOffIcon /> : <FullscreenOnIcon />}
-                </ToolButton>
-              )}
             </>
+          }
+          endControls={
+            canFullscreen && (
+              <ToolButton label={full ? 'Exit full screen (Esc)' : 'Full screen'} onClick={toggle} active={full}>
+                {full ? <FullscreenOffIcon /> : <FullscreenOnIcon />}
+              </ToolButton>
+            )
           }
         />
       </Box>
