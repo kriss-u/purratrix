@@ -1,10 +1,10 @@
 'use client'
 
-import { Badge, Box, CloseButton, Drawer, Flex, Link, Menu, Portal, Separator, Stack, Text } from '@chakra-ui/react'
+import { Badge, Box, CloseButton, Drawer, Flex, Link, Portal, Separator, Stack, Text } from '@chakra-ui/react'
 import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry } from '@ecm/graph-core'
 import { useMeasureVersion } from '@/lib/measure'
 import { Markdown } from './Markdown'
-import { CalendarIcon, FitIcon, MinusIcon, PlusIcon, RouteEndIcon, RouteStartIcon, SkipEndIcon, SkipStartIcon } from './editor/icons'
+import { CalendarIcon, ChevronDownIcon, FitIcon, MinusIcon, PlusIcon, RouteEndIcon, RouteStartIcon, SkipEndIcon, SkipStartIcon } from './editor/icons'
 import { ToolButton } from './editor/parts/ToolButton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -41,6 +41,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
   const [gliding, setGliding] = useState(false)
   // The step the reader last clicked or jumped to. It stays outlined and glowing, and the previous and next buttons move along the route from it.
   const [current, setCurrent] = useState<string | null>(null)
+  const [datesOpen, setDatesOpen] = useState(true)
   const glide = useRef<ReturnType<typeof setTimeout>>(undefined)
   const dates = useMemo(
     () => graph.nodes.filter((n) => n.deadline).map((n) => ({ id: n.id, label: n.deadline!.label, title: n.title, date: n.deadline!.date })).sort((a, b) => a.date.localeCompare(b.date)),
@@ -250,31 +251,6 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           <ToolButton label="Previous step" onClick={() => prevId && focusNode(prevId)} disabled={!prevId}><SkipStartIcon /></ToolButton>
           <ToolButton label="Next step" onClick={() => nextId && focusNode(nextId)} disabled={!nextId}><SkipEndIcon /></ToolButton>
           <ToolButton label="Go to the end" onClick={() => endId && focusNode(endId)} disabled={!endId}><RouteEndIcon /></ToolButton>
-          {dates.length > 0 && (
-            <Menu.Root positioning={{ placement: 'top' }} onSelect={(d) => focusNode(d.value)}>
-              <Menu.Trigger asChild>
-                <ToolButton label="Key dates: jump to a step"><CalendarIcon /></ToolButton>
-              </Menu.Trigger>
-              {/* In the full screen view, only what is inside the panel shows, so the menu opens inside it. */}
-              <Portal container={portalContainer}>
-                <Menu.Positioner>
-                  <Menu.Content minW="56" maxH="72" overflowY="auto">
-                    <Menu.ItemGroup>
-                      <Menu.ItemGroupLabel>Key dates</Menu.ItemGroupLabel>
-                      {dates.map((d) => (
-                        <Menu.Item key={d.id} value={d.id}>
-                          <Box>
-                            <Text fontWeight="500">{d.label}</Text>
-                            <Text fontSize="xs" color="fg.muted">{d.title}</Text>
-                          </Box>
-                        </Menu.Item>
-                      ))}
-                    </Menu.ItemGroup>
-                  </Menu.Content>
-                </Menu.Positioner>
-              </Portal>
-            </Menu.Root>
-          )}
           {controls && (
             <>
               <Separator orientation="vertical" h="4" mx="0.5" />
@@ -305,6 +281,50 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           <Separator orientation="vertical" h="4" mx="0.5" />
           <ToolButton label="Fit the whole map" onClick={() => fit(true)}><FitIcon /></ToolButton>
         </Flex>
+        {dates.length > 0 && (
+          <Box
+            position="absolute"
+            top="14"
+            right="3"
+            w="52"
+            maxH="calc(100% - 8rem)"
+            overflowY="auto"
+            bg="bg.panel/75"
+            backdropFilter="blur(8px)"
+            borderWidth="1px"
+            borderColor="border.muted"
+            borderRadius="lg"
+            boxShadow="md"
+            role="region"
+            aria-label="Key dates"
+          >
+            <Flex as="button" w="full" align="center" gap="2" px="2.5" py="1.5" fontSize="xs" fontWeight="semibold" onClick={() => setDatesOpen((o) => !o)} aria-expanded={datesOpen} title={datesOpen ? 'Hide key dates' : 'Show key dates'} cursor="pointer">
+              <CalendarIcon />
+              <Text flex="1" textAlign="start">Key dates</Text>
+              <Box transform={datesOpen ? undefined : 'rotate(-90deg)'} transition="transform 0.15s"><ChevronDownIcon /></Box>
+            </Flex>
+            {datesOpen && (
+              <Stack gap="0" pb="1">
+                {dates.map((d) => (
+                  <Box
+                    as="button"
+                    key={d.id}
+                    textAlign="start"
+                    px="2.5"
+                    py="1.5"
+                    cursor="pointer"
+                    bg={current === d.id ? 'blue.subtle' : undefined}
+                    _hover={{ bg: current === d.id ? 'blue.subtle' : 'bg.muted' }}
+                    onClick={() => focusNode(d.id)}
+                  >
+                    <Text fontSize="xs" fontWeight="semibold">{d.label}</Text>
+                    <Text fontSize="xs" color="fg.muted" lineClamp="2">{d.title}</Text>
+                  </Box>
+                ))}
+              </Stack>
+            )}
+          </Box>
+        )}
       </Box>
       <Drawer.Root open={!!selected} onOpenChange={(e) => !e.open && setSelected(null)} placement="end" size="md">
         {/* In full screen only the full screen element shows, so the drawer opens inside it when given a container. */}
