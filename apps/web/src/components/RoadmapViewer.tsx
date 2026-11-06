@@ -5,7 +5,7 @@ import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry 
 import { useMeasureVersion } from '@/lib/measure'
 import { Markdown } from './Markdown'
 import { RoadmapSkeleton } from './RoadmapSkeleton'
-import { CalendarIcon, ChevronDownIcon, FitIcon, MinusIcon, PlusIcon, RouteEndIcon, RouteStartIcon, SkipEndIcon, SkipStartIcon } from './editor/icons'
+import { CalendarIcon, ChevronDownIcon, FirstStepIcon, FitIcon, LastStepIcon, MinusIcon, NextStepIcon, PlusIcon, PrevStepIcon } from './editor/icons'
 import { ToolButton } from './editor/parts/ToolButton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -13,6 +13,18 @@ type View = { x: number; y: number; k: number }
 
 const MIN_ZOOM = 0.05
 const MAX_ZOOM = 3
+
+/** The look shared by the floating control groups. */
+const PILL = {
+  gap: '0.5',
+  p: '0.5',
+  bg: 'bg.panel/75',
+  backdropFilter: 'blur(8px)',
+  borderWidth: '1px',
+  borderColor: 'border.muted',
+  borderRadius: 'lg',
+  boxShadow: 'md',
+} as const
 
 /**
  * A dot grid that moves and scales with the map, so the canvas looks endless in every direction. It fades out when zoomed so far
@@ -26,9 +38,9 @@ function gridStyle(v: View): React.CSSProperties {
 
 /**
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
- * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Plain scrolling still scrolls the page.
+ * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Moving around (steps, zoom, fit) is at the bottom right; `topControls` holds the one-off actions (spacing, export, full screen) at the top right. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, controls, endControls, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; controls?: React.ReactNode; endControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
+export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, topControls, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; topControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
@@ -40,6 +52,8 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
   const gesture = useRef<{ moved: number; pinch?: number }>({ moved: 0 })
   // While the map glides to a step it animates.
   const [gliding, setGliding] = useState(false)
+  // How long the glide lasts: step navigation moves further, so it is slower than a double click zoom.
+  const [glideMs, setGlideMs] = useState(450)
   // The step the reader last clicked or jumped to. It stays outlined and glowing, and the previous and next buttons move along the route from it.
   const [current, setCurrent] = useState<string | null>(null)
   const [datesOpen, setDatesOpen] = useState(true)
@@ -82,8 +96,12 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
       const at = graph.route.indexOf(id)
       const neighbours = new Set<string>([graph.route[at - 1], graph.route[at + 1]].filter((x): x is string => !!x && at >= 0))
       const PAD = 56
-      // Roadmaps tend to hug the left side of the canvas, so the group sits a little left of the middle.
+      // Roadmaps tend to hug the left side of the canvas, so the group sits a little left of the middle of the free space. The key dates panel
+      // covers the left edge while it is showing (12px gap + 11rem wide + 12px gap), so that space starts to its right.
       const ANCHOR_X = 0.4
+      const inset = dates.length > 0 ? 200 : 0
+      const room = Math.max(width - inset, width / 2)
+      const anchor = width - room + room * ANCHOR_X
       const ox = graph.originX ?? 0
       const oy = graph.originY ?? 0
       /** A step's box, grown to take in the start or end line that sticks out of it. */
@@ -106,9 +124,9 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
         const y0 = Math.min(...boxes.map((b) => b.y0))
         const x1 = Math.max(...boxes.map((b) => b.x1))
         const y1 = Math.max(...boxes.map((b) => b.y1))
-        const k = Math.min(1.2, (2 * width * ANCHOR_X - 2 * PAD) / (x1 - x0), (height - 2 * PAD) / (y1 - y0))
+        const k = Math.min(1.2, (2 * room * ANCHOR_X - 2 * PAD) / (x1 - x0), (height - 2 * PAD) / (y1 - y0))
         // The drawing starts at (originX, originY) when something sticks out above or to the left, so positions are measured from there.
-        return { k, x: width * ANCHOR_X - ((x0 + x1) / 2 - ox) * k, y: height / 2 - ((y0 + y1) / 2 - oy) * k }
+        return { k, x: anchor - ((x0 + x1) / 2 - ox) * k, y: height / 2 - ((y0 + y1) / 2 - oy) * k }
       }
       const READABLE = 0.4
       const all = new Set([...linked, ...neighbours])
@@ -116,12 +134,13 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
       if (next.k < READABLE) next = frameFor(neighbours)
       if (next.k < READABLE) next = frameFor(new Set())
       clearTimeout(glide.current)
+      setGlideMs(450)
       setGliding(true)
       setView(next)
       setCurrent(id)
       glide.current = setTimeout(() => setGliding(false), 500)
     },
-    [byId, graph],
+    [byId, graph, dates.length],
   )
 
   /** Fits the whole roadmap in the frame (never larger than actual size), or just its width. */
@@ -167,6 +186,48 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
   useEffect(() => {
     if (refit > 0) fit(true)
   }, [refit, fit])
+
+  const lastClick = useRef(0)
+  /**
+   * A click that follows another within 350ms zooms in by 1.6× (a bigger step than the + button) around the spot clicked; with Shift it zooms back out by the same amount.
+   * This is done from the clicks themselves instead of the browser's double click event, which fires once per pair, so clicking quickly keeps zooming with every click.
+   * Real steps are left out, since a click on one opens its details; groups and empty canvas both zoom.
+   */
+  const zoomOnRapidClick = (e: React.MouseEvent) => {
+    const el = frame.current
+    const prev = lastClick.current
+    lastClick.current = e.timeStamp
+    if (!el || gesture.current.moved > 4 || e.timeStamp - prev > 350) return
+    const hit = (e.target as Element).closest('[data-node-id]')
+    const node = hit ? byId.get(hit.getAttribute('data-node-id') ?? '') : undefined
+    if (node && registry.nodes[node.typeKey]?.shape !== 'group') {
+      lastClick.current = 0
+      return
+    }
+    const { left, top } = el.getBoundingClientRect()
+    clearTimeout(glide.current)
+    setGlideMs(120)
+    setGliding(true)
+    glide.current = setTimeout(() => setGliding(false), 180)
+    zoomAt(e.shiftKey ? 1 / 1.6 : 1.6, e.clientX - left, e.clientY - top)
+  }
+
+  // Left and right arrow keys step back and forward along the route. Right with no step chosen yet goes to the start.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || selected) return
+      const t = e.target as HTMLElement | null
+      // Leave the keys alone while the reader is typing or using a menu, list or dialog.
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="dialog"], [role="slider"]')) return
+      const id = e.key === 'ArrowLeft' ? prevId : at < 0 ? startId : nextId
+      if (!id) return
+      e.preventDefault()
+      focusNode(id)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [prevId, nextId, startId, at, selected, focusNode])
 
   const onPointerDown = (e: React.PointerEvent) => {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -221,7 +282,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           cursor="grab"
           userSelect="none"
           bg="#fafafa"
-          style={{ ...gridStyle(view), transition: gliding ? 'background-position 0.45s ease' : undefined }}
+          style={{ ...gridStyle(view), transition: gliding ? `background-position ${glideMs}ms ease-out` : undefined }}
           css={{ touchAction: 'pan-y' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -230,6 +291,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           onClick={(e) => {
             // A drag that ends over a step is not a click on it.
             if (gesture.current.moved <= 4) pick(e.target)
+            zoomOnRapidClick(e)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') pick(e.target)
@@ -237,8 +299,8 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
         >
           {placed ? (
             <Box
-              style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? 'transform 0.45s ease' : undefined }}
-              css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(37,99,235,0.7)) drop-shadow(0 0 14px rgba(37,99,235,0.35))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#2563EB', strokeWidth: 4 } } : {}) }}
+              style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? `transform ${glideMs}ms ease-out` : undefined }}
+              css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(217,70,239,0.75)) drop-shadow(0 0 14px rgba(217,70,239,0.4))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#C026D3', strokeWidth: 4 } } : {}) }}
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           ) : (
@@ -248,75 +310,41 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
             </Flex>
           )}
         </Box>
-        <Flex
-          position="absolute"
-          visibility={placed ? 'visible' : 'hidden'}
-          bottom="3"
-          right="3"
-          maxW="calc(100% - 1.5rem)"
-          align="center"
-          gap="0.5"
-          p="0.5"
-          bg="bg.panel/75"
-          backdropFilter="blur(8px)"
-          borderWidth="1px"
-          borderColor="border.muted"
-          borderRadius="lg"
-          boxShadow="md"
-          role="toolbar"
-          aria-label="Map controls"
-        >
-          <ToolButton label="Go to the start" onClick={() => startId && focusNode(startId)} disabled={!startId}><RouteStartIcon /></ToolButton>
-          <ToolButton label="Previous step" onClick={() => prevId && focusNode(prevId)} disabled={!prevId}><SkipStartIcon /></ToolButton>
-          <ToolButton label="Next step" onClick={() => nextId && focusNode(nextId)} disabled={!nextId}><SkipEndIcon /></ToolButton>
-          <ToolButton label="Go to the end" onClick={() => endId && focusNode(endId)} disabled={!endId}><RouteEndIcon /></ToolButton>
-          {controls && (
-            <>
-              <Separator orientation="vertical" h="4" mx="0.5" />
-              {controls}
-            </>
-          )}
-          {endControls}
+        <Flex position="absolute" visibility={placed ? 'visible' : 'hidden'} bottom="3" right="3" maxW="calc(100% - 1.5rem)" align="flex-end" gap="2">
+          <Flex {...PILL} align="center" role="toolbar" aria-label="Move along the route">
+            <ToolButton label="Go to the start" onClick={() => startId && focusNode(startId)} disabled={!startId}><FirstStepIcon /></ToolButton>
+            <ToolButton label="Previous step (←)" onClick={() => prevId && focusNode(prevId)} disabled={!prevId}><PrevStepIcon /></ToolButton>
+            <ToolButton label="Next step (→)" onClick={() => nextId && focusNode(nextId)} disabled={!nextId}><NextStepIcon /></ToolButton>
+            <ToolButton label="Go to the end" onClick={() => endId && focusNode(endId)} disabled={!endId}><LastStepIcon /></ToolButton>
+          </Flex>
+          <Flex {...PILL} direction="column" align="center" role="toolbar" aria-label="Map zoom" aria-orientation="vertical">
+            <ToolButton label="Zoom in" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2) }}><PlusIcon /></ToolButton>
+            <ToolButton label="Zoom out" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1 / 1.25, r.width / 2, r.height / 2) }}><MinusIcon /></ToolButton>
+            <Separator w="4" my="0.5" />
+            <ToolButton label="Fit the whole map" onClick={() => fit(true)}><FitIcon /></ToolButton>
+          </Flex>
         </Flex>
-        <Flex
-          position="absolute"
-          visibility={placed ? 'visible' : 'hidden'}
-          top="3"
-          right="3"
-          align="center"
-          gap="0.5"
-          p="0.5"
-          bg="bg.panel/75"
-          backdropFilter="blur(8px)"
-          borderWidth="1px"
-          borderColor="border.muted"
-          borderRadius="lg"
-          boxShadow="md"
-          role="toolbar"
-          aria-label="Map zoom"
-        >
-          <ToolButton label="Zoom out" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1 / 1.25, r.width / 2, r.height / 2) }}><MinusIcon /></ToolButton>
-          <Text fontSize="xs" minW="9" textAlign="center" color="fg.muted" aria-label="Current zoom">{placed ? `${Math.round(view.k * 100)}%` : '\u00a0'}</Text>
-          <ToolButton label="Zoom in" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2) }}><PlusIcon /></ToolButton>
-          <Separator orientation="vertical" h="4" mx="0.5" />
-          <ToolButton label="Fit the whole map" onClick={() => fit(true)}><FitIcon /></ToolButton>
-        </Flex>
+        {topControls && (
+          <Flex {...PILL} position="absolute" visibility={placed ? 'visible' : 'hidden'} top="3" right="3" align="center" role="toolbar" aria-label="Map options">
+            {topControls}
+          </Flex>
+        )}
         {!placed && (
           // The controls take their places as pills, so the frame already has the shape it will have.
           <>
-            <Skeleton position="absolute" bottom="3" right="3" h="9" w="64" maxW="calc(100% - 1.5rem)" borderRadius="lg" />
-            <Skeleton position="absolute" top="3" right="3" h="9" w="40" borderRadius="lg" />
-            {dates.length > 0 && <Skeleton position="absolute" top="14" right="3" h="40" w="52" borderRadius="lg" />}
+            <Skeleton position="absolute" bottom="3" right="3" h="9" w="40" borderRadius="lg" />
+            <Skeleton position="absolute" top="3" right="3" h="9" w="28" borderRadius="lg" />
+            {dates.length > 0 && <Skeleton position="absolute" top="3" left="3" h="40" w="44" borderRadius="lg" />}
           </>
         )}
         {dates.length > 0 && (
           <Box
             position="absolute"
             visibility={placed ? 'visible' : 'hidden'}
-            top="14"
-            right="3"
-            w="52"
-            maxH="calc(100% - 8rem)"
+            top="3"
+            left="3"
+            w="44"
+            maxH="calc(100% - 1.5rem)"
             overflowY="auto"
             bg="bg.panel/75"
             backdropFilter="blur(8px)"
@@ -342,8 +370,8 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
                     px="2.5"
                     py="1.5"
                     cursor="pointer"
-                    bg={current === d.id ? 'blue.subtle' : undefined}
-                    _hover={{ bg: current === d.id ? 'blue.subtle' : 'bg.muted' }}
+                    bg={current === d.id ? 'fuchsia.subtle' : undefined}
+                    _hover={{ bg: current === d.id ? 'fuchsia.subtle' : 'bg.muted' }}
                     onClick={() => focusNode(d.id)}
                   >
                     <Text fontSize="xs" fontWeight="semibold">{d.label}</Text>

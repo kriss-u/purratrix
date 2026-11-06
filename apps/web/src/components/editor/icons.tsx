@@ -157,32 +157,32 @@ export const FitIcon = () => (
     <rect x="8" y="8" width="8" height="8" rx="1" />
   </Svg>
 )
-/** Previous step: a bar with a triangle pointing at it. */
-export const SkipStartIcon = () => (
+/** Go to the start: two chevrons pointing at a bar. */
+export const FirstStepIcon = () => (
   <Svg>
-    <path d="M19 20 9 12l10-8v16Z" />
-    <path d="M5 19V5" />
+    <path d="M5 5v14" />
+    <path d="m18 17-5-5 5-5" />
+    <path d="m12 17-5-5 5-5" />
+  </Svg>
+)
+/** Previous step. */
+export const PrevStepIcon = () => (
+  <Svg>
+    <path d="m15 18-6-6 6-6" />
   </Svg>
 )
 /** Next step. */
-export const SkipEndIcon = () => (
+export const NextStepIcon = () => (
   <Svg>
-    <path d="m5 4 10 8-10 8V4Z" />
+    <path d="m9 18 6-6-6-6" />
+  </Svg>
+)
+/** Go to the end: two chevrons pointing at a bar. */
+export const LastStepIcon = () => (
+  <Svg>
     <path d="M19 5v14" />
-  </Svg>
-)
-/** Where the route begins: a play button. */
-export const RouteStartIcon = () => (
-  <Svg>
-    <circle cx="12" cy="12" r="10" />
-    <path d="m10 8 6 4-6 4V8Z" />
-  </Svg>
-)
-/** Where the route finishes: a flag. */
-export const RouteEndIcon = () => (
-  <Svg>
-    <path d="M4 22V4" />
-    <path d="M4 4h13l-2.5 4L17 12H4" />
+    <path d="m6 17 5-5-5-5" />
+    <path d="m12 17 5-5-5-5" />
   </Svg>
 )
 export const CalendarIcon = () => (
