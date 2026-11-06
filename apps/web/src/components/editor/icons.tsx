@@ -3,9 +3,11 @@ import type { ReactNode } from 'react'
 /**
  * Small stroke icons for the editor chrome, so no icon package is needed.
  */
-function Svg({ children }: { children: ReactNode }) {
+type IconProps = { size?: number }
+
+function Svg({ children, size = 16 }: { children: ReactNode; size?: number }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {children}
     </svg>
   )
@@ -23,8 +25,8 @@ export const RedoIcon = () => (
     <path d="M20 9H10a6 6 0 0 0 0 12h3" />
   </Svg>
 )
-export const RevertIcon = () => (
-  <Svg>
+export const RevertIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
     <path d="M3 3v5h5" />
   </Svg>
@@ -140,8 +142,8 @@ export const SpreadIcon = () => (
 )
 
 /** Icons for the reader's map controls. */
-export const PlusIcon = () => (
-  <Svg>
+export const PlusIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
     <path d="M12 5v14M5 12h14" />
   </Svg>
 )
@@ -227,3 +229,16 @@ export const StepTypeLineIcon = () => (
     <path d="M18 2v4M16 4h4" />
   </Svg>
 )
+
+export const FilterIcon = ({ size }: IconProps) => <Svg size={size}><path d="M3 5h18l-7 8.5V20l-4-2v-4.5L3 5Z" /></Svg>
+export const SearchIcon = ({ size }: IconProps) => <Svg size={size}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Svg>
+export const CloseIcon = ({ size }: IconProps) => <Svg size={size}><path d="M18 6 6 18M6 6l12 12" /></Svg>
+export const EditIcon = ({ size }: IconProps) => <Svg size={size}><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /></Svg>
+export const CloneIcon = ({ size }: IconProps) => <Svg size={size}><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h8" /></Svg>
+export const ExternalIcon = ({ size }: IconProps) => <Svg size={size}><path d="M14 4h6v6" /><path d="M20 4 10 14" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></Svg>
+export const OpenIcon = ({ size }: IconProps) => <Svg size={size}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" /></Svg>
+export const ArchiveIcon = ({ size }: IconProps) => <Svg size={size}><rect x="3" y="4" width="18" height="4" rx="1" /><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" /><path d="M10 12h4" /></Svg>
+export const CopyToIcon = ({ size }: IconProps) => <Svg size={size}><path d="M5 12h14" /><path d="m13 6 6 6-6 6" /></Svg>
+export const SortIcon = ({ size }: IconProps) => <Svg size={size}><path d="m8 9 4-4 4 4" /><path d="m8 15 4 4 4-4" /></Svg>
+export const SortAscIcon = ({ size }: IconProps) => <Svg size={size}><path d="M12 19V5" /><path d="m5 12 7-7 7 7" /></Svg>
+export const SortDescIcon = ({ size }: IconProps) => <Svg size={size}><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></Svg>

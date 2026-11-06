@@ -6,7 +6,9 @@ import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { ArchiveIcon, EditIcon, PlusIcon, RevertIcon } from './editor/icons'
 import { matchesSearch, TableFilters } from './TableFilters'
+import { SortHeader, useTableSort } from './TableSort'
 
 const CreateBucketMutation = graphql(`
   mutation CreateBucket($title: String!) {
@@ -55,6 +57,7 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
   const [usage, setUsage] = useState('')
   const active = buckets.filter((b) => b.state === 'active')
   const shown = active.filter((b) => matchesSearch(search, b.title) && (!status || (status === 'published') === b.isPublished) && (!usage || (usage === 'used') === b.inUse > 0))
+  const { sorted, sort, toggle } = useTableSort(shown, { title: (b) => b.title, status: (b) => (b.isPublished ? 'Published' : 'Draft only'), usage: (b) => b.inUse })
   const archived = buckets.filter((b) => b.state !== 'active')
   const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
 
@@ -90,7 +93,7 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
   return (
     <Stack gap="6">
       <Flex justify="flex-end">
-        <Button onClick={() => { setError(null); setDraft({ id: null, title: '' }) }}>New bucket</Button>
+        <Button onClick={() => { setError(null); setDraft({ id: null, title: '' }) }}><PlusIcon />New bucket</Button>
       </Flex>
 
       {pageError && <Text role="alert" color="fg.error" fontSize="sm">{pageError}</Text>}
@@ -111,9 +114,9 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
         <Table.Root size="lg">
           <Table.Header>
             <Table.Row>
-              <Table.ColumnHeader pl="6" fontWeight="medium" color="gray.700">Bucket</Table.ColumnHeader>
-              <Table.ColumnHeader fontWeight="medium" color="gray.700">Status</Table.ColumnHeader>
-              <Table.ColumnHeader fontWeight="medium" color="gray.700">Used in</Table.ColumnHeader>
+              <SortHeader pl="6" label="Bucket" sortKey="title" sort={sort} onSort={toggle} />
+              <SortHeader label="Status" sortKey="status" sort={sort} onSort={toggle} />
+              <SortHeader label="Used in" sortKey="usage" sort={sort} onSort={toggle} />
               <Table.ColumnHeader />
             </Table.Row>
           </Table.Header>
@@ -123,7 +126,7 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
                 <Table.Cell colSpan={4} pl="6" color="gray.700">{active.length === 0 ? 'No buckets yet. Create one for steps, groups and notes that more than one roadmap needs.' : 'No buckets match these filters.'}</Table.Cell>
               </Table.Row>
             )}
-            {shown.map((b) => (
+            {sorted.map((b) => (
               <Table.Row key={b.id}>
                 <Table.Cell pl="6" fontWeight="semibold">{b.title}</Table.Cell>
                 <Table.Cell>
@@ -135,15 +138,16 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
                 <Table.Cell textAlign="end" pr="6">
                   <Flex gap="2" justify="flex-end">
                     <Button asChild size="sm" variant="outline">
-                      <NextLink href={`/admin/buckets/${b.id}`}>Edit</NextLink>
+                      <NextLink href={`/admin/buckets/${b.id}`}><EditIcon />Edit</NextLink>
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => { setError(null); setDraft({ id: b.id, title: b.title }) }}>Rename</Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setError(null); setDraft({ id: b.id, title: b.title }) }}><EditIcon />Rename</Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       title={b.inUse > 0 ? 'Roadmaps still link to this bucket, so it cannot be archived yet' : 'Stop offering this bucket'}
                       onClick={() => void run(() => archive({ variables: { bucketId: b.id } }))}
                     >
+                      <ArchiveIcon />
                       Archive
                     </Button>
                   </Flex>
@@ -162,7 +166,7 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
               <Flex key={b.id} align="center" gap="3">
                 <Text>{b.title}</Text>
                 <Badge variant="outline">Archived</Badge>
-                <Button size="xs" variant="outline" onClick={() => void run(() => restore({ variables: { bucketId: b.id } }))}>Restore</Button>
+                <Button size="xs" variant="outline" onClick={() => void run(() => restore({ variables: { bucketId: b.id } }))}><RevertIcon />Restore</Button>
               </Flex>
             ))}
           </Stack>

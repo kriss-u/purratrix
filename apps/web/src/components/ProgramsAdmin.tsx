@@ -6,7 +6,9 @@ import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { ArchiveIcon, CloneIcon, EditIcon, OpenIcon, PlusIcon, RevertIcon } from './editor/icons'
 import { matchesSearch, TableFilters } from './TableFilters'
+import { SortHeader, useTableSort } from './TableSort'
 
 const SaveProgramMutation = graphql(`
   mutation SaveProgram($id: ID, $name: String!, $abbreviation: String) {
@@ -49,6 +51,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
   const [usage, setUsage] = useState('')
   const active = programs.filter((p) => p.state === 'active')
   const shown = active.filter((p) => matchesSearch(search, p.name, p.abbreviation) && (!usage || (usage === 'used') === p.inUse > 0))
+  const { sorted, sort, toggle } = useTableSort(shown, { name: (p) => p.name, abbreviation: (p) => p.abbreviation, roadmaps: (p) => p.inUse })
   const archived = programs.filter((p) => p.state !== 'active')
   const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
 
@@ -78,7 +81,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
   return (
     <Stack gap="6">
       <Flex justify="flex-end">
-        <Button onClick={() => { setError(null); setDraft({ id: null, name: '', abbreviation: '' }) }}>Add a program</Button>
+        <Button onClick={() => { setError(null); setDraft({ id: null, name: '', abbreviation: '' }) }}><PlusIcon />Add a program</Button>
       </Flex>
 
       {pageError && <Text role="alert" color="fg.error" fontSize="sm">{pageError}</Text>}
@@ -96,9 +99,9 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
         <Table.Root size="lg">
           <Table.Header>
             <Table.Row>
-              <Table.ColumnHeader pl="6" fontWeight="medium" color="gray.700">Program</Table.ColumnHeader>
-              <Table.ColumnHeader fontWeight="medium" color="gray.700">Abbreviation</Table.ColumnHeader>
-              <Table.ColumnHeader fontWeight="medium" color="gray.700">Roadmaps</Table.ColumnHeader>
+              <SortHeader pl="6" label="Program" sortKey="name" sort={sort} onSort={toggle} />
+              <SortHeader label="Abbreviation" sortKey="abbreviation" sort={sort} onSort={toggle} />
+              <SortHeader label="Roadmaps" sortKey="roadmaps" sort={sort} onSort={toggle} />
               <Table.ColumnHeader />
             </Table.Row>
           </Table.Header>
@@ -108,7 +111,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
                 <Table.Cell colSpan={4} pl="6" color="gray.700">{active.length === 0 ? 'No programs yet. Add one to start a roadmap.' : 'No programs match these filters.'}</Table.Cell>
               </Table.Row>
             )}
-            {shown.map((p) => (
+            {sorted.map((p) => (
               <Table.Row key={p.id}>
                 <Table.Cell pl="6" fontWeight="semibold">
                   <NextLink href={`/admin/programs/${p.id}`} title={`Open ${p.name}`} style={{ textDecoration: 'underline' }}>{p.name}</NextLink>
@@ -118,16 +121,17 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
                 <Table.Cell textAlign="end" pr="6">
                   <Flex gap="2" justify="flex-end">
                     <Button asChild size="sm" variant="outline">
-                      <NextLink href={`/admin/programs/${p.id}`}>Open</NextLink>
+                      <NextLink href={`/admin/programs/${p.id}`}><OpenIcon />Open</NextLink>
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => { setError(null); setDraft({ id: p.id, name: p.name, abbreviation: p.abbreviation ?? '' }) }}>Edit</Button>
-                    <Button size="sm" variant="ghost" title="Copy this program and all of its roadmaps under a new name" onClick={() => { setError(null); setDraft({ id: null, name: `${p.name} (copy)`, abbreviation: '', cloneOf: p }) }}>Clone</Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setError(null); setDraft({ id: p.id, name: p.name, abbreviation: p.abbreviation ?? '' }) }}><EditIcon />Edit</Button>
+                    <Button size="sm" variant="ghost" title="Copy this program and all of its roadmaps under a new name" onClick={() => { setError(null); setDraft({ id: null, name: `${p.name} (copy)`, abbreviation: '', cloneOf: p }) }}><CloneIcon />Clone</Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       title={p.inUse > 0 ? 'Roadmaps still belong to this program, so it cannot be archived yet' : 'Stop offering this program'}
                       onClick={() => void run(() => archive({ variables: { id: p.id } }))}
                     >
+                      <ArchiveIcon />
                       Archive
                     </Button>
                   </Flex>
@@ -146,7 +150,7 @@ export function ProgramsAdmin({ programs }: { programs: ProgramRow[] }) {
               <Flex key={p.id} align="center" gap="3">
                 <Text>{p.name}</Text>
                 <Badge variant="outline">Archived</Badge>
-                <Button size="xs" variant="outline" onClick={() => void run(() => save({ variables: { id: p.id, name: p.name, abbreviation: null } }))}>Restore</Button>
+                <Button size="xs" variant="outline" onClick={() => void run(() => save({ variables: { id: p.id, name: p.name, abbreviation: null } }))}><RevertIcon />Restore</Button>
               </Flex>
             ))}
           </Stack>

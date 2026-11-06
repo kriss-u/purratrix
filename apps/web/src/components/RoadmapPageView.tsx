@@ -14,10 +14,10 @@ export type RoadmapView = { title: string; program: string; degree: string; grap
 export function RoadmapPageView({ roadmap, registry: reg, top }: { roadmap: RoadmapView; registry: Registry; top?: ReactNode }) {
   const graph = roadmap.graph
   return (
-    <>
+    <Flex direction="column" minH="100vh">
       {top}
       <SiteHeader />
-      <Container maxW="1280px" px="0">
+      <Container maxW="1280px" px="0" flex="1">
         <Text fontSize="sm" color="gray.600" mt="6">
           Programs / {roadmap.program} / {roadmap.degree.split(' ')[0]}
         </Text>
@@ -32,6 +32,6 @@ export function RoadmapPageView({ roadmap, registry: reg, top }: { roadmap: Road
         </Box>
       </Container>
       <SiteFooter />
-    </>
+    </Flex>
   )
 }

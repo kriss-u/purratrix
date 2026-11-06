@@ -6,6 +6,7 @@ import { useMutation } from '@apollo/client/react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { CloneIcon } from './editor/icons'
 
 const CloneRoadmapMutation = graphql(`
   mutation CloneRoadmap($roadmapId: ID!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {
@@ -35,7 +36,7 @@ export function CloneRoadmapDialog({ source, levels, programs }: { source: Clone
 
   return (
     <>
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Clone</Button>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}><CloneIcon />Clone</Button>
       <Dialog.Root open={open} onOpenChange={(e) => setOpen(e.open)}>
         <Portal>
           <Dialog.Backdrop />

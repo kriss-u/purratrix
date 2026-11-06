@@ -6,6 +6,8 @@ import NextLink from 'next/link'
 import { useMemo, useState } from 'react'
 import { CloneRoadmapDialog } from './CloneRoadmapDialog'
 import { HealthBadge } from './HealthBadge'
+import { EditIcon, ExternalIcon } from './editor/icons'
+import { SortHeader, useTableSort } from './TableSort'
 import { matchesSearch, TableFilters } from './TableFilters'
 
 export type RoadmapRow = {
@@ -19,6 +21,13 @@ export type RoadmapRow = {
   term: unknown
   isPublished: boolean
   needsReview: boolean
+}
+
+/** A sort key that orders terms by year, then spring, summer, fall. */
+function termYearKey(t: TermT): string {
+  const { year, season } = t as { year?: number; season?: string }
+  const order = { spring: 1, summer: 2, fall: 3 } as Record<string, number>
+  return `${year ?? 0}-${order[season ?? ''] ?? 0}`
 }
 
 type Level = { key: string; name: string; abbreviation?: string | null; state: string }
@@ -52,6 +61,12 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
       ),
     [roadmaps, programId, level, status, health, search],
   )
+  const { sorted, sort, toggle } = useTableSort(shown, {
+    name: (r) => (showProgram ? `${r.program}, ${r.degree}` : r.degree),
+    term: (r) => (r.term ? termYearKey(r.term as TermT) : null),
+    status: (r) => (r.isPublished ? 'Published' : 'Draft'),
+    health: (r) => (r.needsReview ? 1 : 0),
+  })
   const activePrograms = programs.filter((p) => p.state === 'active')
   const activeLevels = levels.filter((l) => l.state === 'active')
   const abbr = (a?: string | null, name?: string) => (a ? `${a} · ${name}` : name ?? '')
@@ -77,10 +92,10 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
         <Table.Root size="lg">
           <Table.Header>
             <Table.Row>
-              <Table.ColumnHeader pl="6" fontWeight="medium" color="gray.700">{showProgram ? 'Roadmap' : 'Degree'}</Table.ColumnHeader>
-              <Table.ColumnHeader fontWeight="medium" color="gray.700">Term</Table.ColumnHeader>
-              <Table.ColumnHeader fontWeight="medium" color="gray.700">Status</Table.ColumnHeader>
-              <Table.ColumnHeader fontWeight="medium" color="gray.700">Health</Table.ColumnHeader>
+              <SortHeader pl="6" label={showProgram ? 'Roadmap' : 'Degree'} sortKey="name" sort={sort} onSort={toggle} />
+              <SortHeader label="Term" sortKey="term" sort={sort} onSort={toggle} />
+              <SortHeader label="Status" sortKey="status" sort={sort} onSort={toggle} />
+              <SortHeader label="Health" sortKey="health" sort={sort} onSort={toggle} />
               <Table.ColumnHeader />
             </Table.Row>
           </Table.Header>
@@ -90,7 +105,7 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
                 <Table.Cell colSpan={5} pl="6" color="gray.700">{roadmaps.length === 0 ? emptyText : 'No roadmaps match these filters.'}</Table.Cell>
               </Table.Row>
             )}
-            {shown.map((r) => (
+            {sorted.map((r) => (
               <Table.Row key={r.id}>
                 <Table.Cell pl="6" fontWeight="semibold">{showProgram ? `${r.program}, ${r.degree}` : r.degree}</Table.Cell>
                 <Table.Cell fontSize="sm" color="gray.700">{r.term ? termLabel(r.term as TermT) : 'Not set'}</Table.Cell>
@@ -103,12 +118,12 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
                 <Table.Cell textAlign="end" pr="6">
                   <Flex gap="3" justify="flex-end">
                     <Button asChild size="sm" variant="outline">
-                      <NextLink href={`/admin/roadmaps/${r.id}`}>Edit</NextLink>
+                      <NextLink href={`/admin/roadmaps/${r.id}`}><EditIcon />Edit</NextLink>
                     </Button>
                     <CloneRoadmapDialog source={r} levels={activeLevels} programs={activePrograms} />
                     {r.isPublished && (
                       <Button asChild size="sm" variant="ghost">
-                        <NextLink href={`/programs/${r.slug}`}>View live</NextLink>
+                        <NextLink href={`/programs/${r.slug}`} target="_blank" rel="noopener"><ExternalIcon />View live</NextLink>
                       </Button>
                     )}
                   </Flex>

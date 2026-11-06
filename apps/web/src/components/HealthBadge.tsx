@@ -1,12 +1,11 @@
-import { Flex, Text } from '@chakra-ui/react'
-
 /**
- * A roadmap's health: a green check with "Healthy", or a yellow warning with "Needs review".
+ * A roadmap's health as an icon only: a green check (healthy) or a yellow warning (needs review). The meaning is in the tooltip and the accessible label.
  */
 export function HealthBadge({ needsReview }: { needsReview: boolean }) {
+  const label = needsReview ? 'Needs review' : 'Healthy'
   return (
-    <Flex as="span" align="center" gap="1.5" display="inline-flex" color={needsReview ? 'orange.700' : 'gray.700'} fontWeight={needsReview ? 'medium' : undefined}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <span role="img" aria-label={label} title={label} style={{ display: 'inline-flex' }}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         {needsReview ? (
           <>
             <path d="M12 3.5 2.5 20h19L12 3.5Z" fill="#facc15" stroke="#a16207" strokeWidth="1.6" strokeLinejoin="round" />
@@ -20,7 +19,6 @@ export function HealthBadge({ needsReview }: { needsReview: boolean }) {
           </>
         )}
       </svg>
-      <Text as="span" fontSize="sm">{needsReview ? 'Needs review' : 'Healthy'}</Text>
-    </Flex>
+    </span>
   )
 }

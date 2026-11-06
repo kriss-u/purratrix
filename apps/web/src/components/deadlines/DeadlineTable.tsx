@@ -1,6 +1,8 @@
 import { Box, Button, Flex, Stack, Table, Text } from '@chakra-ui/react'
 import { useState } from 'react'
+import { ArchiveIcon, CopyToIcon, EditIcon } from '../editor/icons'
 import { matchesSearch, TableFilters } from '../TableFilters'
+import { SortHeader, useTableSort } from '../TableSort'
 import { ruleDate, SEASONS } from '@ecm/graph-core'
 import { describeRule, niceDate, SEASON_NAMES } from './format'
 import type { DeadlineTypeRow, LevelRow, SeasonRules } from './types'
@@ -28,6 +30,18 @@ export function DeadlineTable({ types: allTypes, level, yearOk, yearNumber, rule
       (!setup || (setup === 'set') === (Object.keys(rulesOf(t)).length > 0)) &&
       (!usage || (usage === 'used') === t.inUse > 0),
   )
+  const { sorted, sort, toggle } = useTableSort(shown, {
+    name: (t) => t.name,
+    ...Object.fromEntries(
+      SEASONS.map((s) => [
+        s,
+        (t: DeadlineTypeRow) => {
+          const rule = rulesOf(t)[s]
+          return rule && yearOk ? ruleDate(rule, { season: s, year: yearNumber }).toString() : null
+        },
+      ]),
+    ),
+  })
   return (
     <Stack gap="4">
     <TableFilters
@@ -45,9 +59,9 @@ export function DeadlineTable({ types: allTypes, level, yearOk, yearNumber, rule
       <Table.Root size="lg">
         <Table.Header>
           <Table.Row>
-            <Table.ColumnHeader pl="6" fontWeight="medium" color="gray.700">Deadline</Table.ColumnHeader>
+            <SortHeader pl="6" label="Deadline" sortKey="name" sort={sort} onSort={toggle} />
             {SEASONS.map((s) => (
-              <Table.ColumnHeader key={s} fontWeight="medium" color="gray.700">{SEASON_NAMES[s]}{yearOk ? ` ${yearNumber}` : ''}</Table.ColumnHeader>
+              <SortHeader key={s} label={`${SEASON_NAMES[s]}${yearOk ? ` ${yearNumber}` : ''}`} sortKey={s} sort={sort} onSort={toggle} />
             ))}
             <Table.ColumnHeader />
           </Table.Row>
@@ -58,7 +72,7 @@ export function DeadlineTable({ types: allTypes, level, yearOk, yearNumber, rule
               <Table.Cell colSpan={5} pl="6" color="gray.700">{!level ? 'Add a degree level first.' : allTypes.length === 0 ? 'No deadlines yet. Add one to get started.' : 'No deadlines match these filters.'}</Table.Cell>
             </Table.Row>
           )}
-          {shown.map((t) => (
+          {sorted.map((t) => (
             <Table.Row key={t.key}>
               <Table.Cell pl="6" verticalAlign="top">
                 <Text fontWeight="semibold">{t.name}</Text>
@@ -83,11 +97,11 @@ export function DeadlineTable({ types: allTypes, level, yearOk, yearNumber, rule
               })}
               <Table.Cell textAlign="end" pr="6" verticalAlign="top">
                 <Flex gap="2" justify="flex-end">
-                  <Button size="sm" variant="outline" onClick={() => onEdit(t)}>Edit</Button>
+                  <Button size="sm" variant="outline" onClick={() => onEdit(t)}><EditIcon />Edit</Button>
                   {Object.keys(rulesOf(t)).length > 0 && canCopy(t) && (
-                    <Button size="sm" variant="ghost" title="Start another degree level with these rules" onClick={() => onCopy(t)}>Copy to level</Button>
+                    <Button size="sm" variant="ghost" title="Start another degree level with these rules" onClick={() => onCopy(t)}><CopyToIcon />Copy to level</Button>
                   )}
-                  <Button size="sm" variant="ghost" onClick={() => onArchive(t.key)} title={t.inUse > 0 ? 'Steps still use this deadline, so it cannot be archived yet' : 'Stop offering this deadline for every degree level'}>Archive</Button>
+                  <Button size="sm" variant="ghost" onClick={() => onArchive(t.key)} title={t.inUse > 0 ? 'Steps still use this deadline, so it cannot be archived yet' : 'Stop offering this deadline for every degree level'}><ArchiveIcon />Archive</Button>
                 </Flex>
               </Table.Cell>
             </Table.Row>
