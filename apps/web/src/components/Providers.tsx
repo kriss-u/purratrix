@@ -4,6 +4,7 @@ import { ApolloClient, ApolloNextAppProvider, InMemoryCache } from '@apollo/clie
 import { HttpLink } from '@apollo/client'
 import { ChakraProvider } from '@chakra-ui/react'
 import { useEffect } from 'react'
+import { EmotionRegistry } from '@/components/EmotionRegistry'
 import { installTextMeasurer } from '@/lib/measure'
 import { system } from '@/lib/system'
 
@@ -25,7 +26,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => installTextMeasurer(), [])
   return (
     <ApolloNextAppProvider makeClient={makeClient}>
-      <ChakraProvider value={system}>{children}</ChakraProvider>
+      <EmotionRegistry>
+        <ChakraProvider value={system}>{children}</ChakraProvider>
+      </EmotionRegistry>
     </ApolloNextAppProvider>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { Box, Flex, Menu, Portal, Text } from '@chakra-ui/react'
+import { Box, Flex, Menu, Portal, Skeleton, Stack, Text } from '@chakra-ui/react'
 import { DENSITIES, type CompiledGraph, type Density, type Registry } from '@ecm/graph-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { relayoutGraph } from '@/lib/relayout'
@@ -32,6 +32,8 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
   // What is exported is the map as it is shown, with the spacing the reader chose.
   const getGraph = useCallback(() => graph, [graph])
   const [full, setFull] = useState(false)
+  // The map is drawn once the font is in and the frame is measured. Until then the legend beside it is a placeholder too, so the whole panel appears together.
+  const [ready, setReady] = useState(false)
   // Bumped when the room for the map changes, so it fits itself to the new size.
   const [refit, setRefit] = useState(0)
   // Only known in the browser, so the button appears after the page has loaded.
@@ -62,6 +64,7 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
           registry={registry}
           height={h}
           refit={refit}
+          onReady={() => setReady(true)}
           portalContainer={panel}
           // The full screen button comes right after the zoom buttons, at the end of the toolbar.
           controls={
@@ -108,7 +111,18 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
       </Box>
       <Box w={{ base: 'full', lg: '280px' }} flexShrink={0} borderTopWidth={{ base: '1px', lg: '0' }} borderLeftWidth={{ base: '0', lg: '1px' }} borderColor="border.muted" h={{ lg: h }} overflowY={{ lg: 'auto' }} p="4">
         <Text fontWeight="semibold" mb="3">Legend</Text>
-        <Legend registry={registry} bare />
+        {ready ? (
+          <Legend registry={registry} bare />
+        ) : (
+          <Stack gap="3.5" aria-busy="true" aria-label="Loading the legend">
+            {Array.from({ length: 12 }, (_, i) => (
+              <Flex key={i} align="center" gap="3">
+                <Skeleton h="6" w="12" borderRadius="md" flexShrink={0} />
+                <Skeleton h="3" flex="1" maxW={`${70 - (i % 3) * 15}%`} />
+              </Flex>
+            ))}
+          </Stack>
+        )}
       </Box>
       <ExportDialog open={exporting} onClose={() => setExporting(false)} getGraph={getGraph} registry={registry} title={title} container={panel} />
     </Flex>

@@ -1,9 +1,10 @@
 'use client'
 
-import { Badge, Box, CloseButton, Drawer, Flex, Link, Portal, Separator, Stack, Text } from '@chakra-ui/react'
+import { Badge, Box, CloseButton, Drawer, Flex, Link, Portal, Separator, Skeleton, Stack, Text } from '@chakra-ui/react'
 import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry } from '@ecm/graph-core'
 import { useMeasureVersion } from '@/lib/measure'
 import { Markdown } from './Markdown'
+import { RoadmapSkeleton } from './RoadmapSkeleton'
 import { CalendarIcon, ChevronDownIcon, FitIcon, MinusIcon, PlusIcon, RouteEndIcon, RouteStartIcon, SkipEndIcon, SkipStartIcon } from './editor/icons'
 import { ToolButton } from './editor/parts/ToolButton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -27,7 +28,7 @@ function gridStyle(v: View): React.CSSProperties {
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
  * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, controls, endControls, portalContainer }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; controls?: React.ReactNode; endControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null> }) {
+export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, controls, endControls, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; controls?: React.ReactNode; endControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
@@ -134,10 +135,20 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
 
   // The map is fitted once. When the graph changes later (a live draft preview refreshing), the reader's pan and zoom stay as they are.
   const fitted = useRef(false)
+  // The map's text is laid out from the real font's measurements, so the map is drawn once, when the font is in and the frame is measured.
+  // Until then a placeholder the size of the fitted map stands in for it, and nothing is drawn twice.
+  const [placed, setPlaced] = useState(false)
   useEffect(() => {
     if (!fitted.current) {
       fitted.current = true
-      fit(true)
+      const show = () => {
+        fit(true)
+        setPlaced(true)
+        onReady?.()
+      }
+      // After the font loads, the text measurer redraws in the same moment; waiting a tick lets it do that first, so the map first appears already measured.
+      if (document.fonts?.ready) void document.fonts.ready.then(() => setTimeout(show, 0))
+      else show()
     }
     const el = frame.current
     if (!el) return
@@ -224,14 +235,22 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
             if (e.key === 'Enter' || e.key === ' ') pick(e.target)
           }}
         >
-          <Box
-            style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? 'transform 0.45s ease' : undefined }}
-            css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(37,99,235,0.7)) drop-shadow(0 0 14px rgba(37,99,235,0.35))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#2563EB', strokeWidth: 4 } } : {}) }}
-            dangerouslySetInnerHTML={{ __html: svg }}
-          />
+          {placed ? (
+            <Box
+              style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? 'transform 0.45s ease' : undefined }}
+              css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(37,99,235,0.7)) drop-shadow(0 0 14px rgba(37,99,235,0.35))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#2563EB', strokeWidth: 4 } } : {}) }}
+              dangerouslySetInnerHTML={{ __html: svg }}
+            />
+          ) : (
+            // Same place and size as the fitted map: never larger than actual size, centred in the frame.
+            <Flex w="full" h="full" align="center" justify="center" role="status" aria-label="Loading the map">
+              <RoadmapSkeleton width={graph.width} height={graph.height} />
+            </Flex>
+          )}
         </Box>
         <Flex
           position="absolute"
+          visibility={placed ? 'visible' : 'hidden'}
           bottom="3"
           right="3"
           maxW="calc(100% - 1.5rem)"
@@ -261,6 +280,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
         </Flex>
         <Flex
           position="absolute"
+          visibility={placed ? 'visible' : 'hidden'}
           top="3"
           right="3"
           align="center"
@@ -276,14 +296,23 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           aria-label="Map zoom"
         >
           <ToolButton label="Zoom out" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1 / 1.25, r.width / 2, r.height / 2) }}><MinusIcon /></ToolButton>
-          <Text fontSize="xs" minW="9" textAlign="center" color="fg.muted" aria-label="Current zoom">{Math.round(view.k * 100)}%</Text>
+          <Text fontSize="xs" minW="9" textAlign="center" color="fg.muted" aria-label="Current zoom">{placed ? `${Math.round(view.k * 100)}%` : '\u00a0'}</Text>
           <ToolButton label="Zoom in" onClick={() => { const r = frame.current!.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2) }}><PlusIcon /></ToolButton>
           <Separator orientation="vertical" h="4" mx="0.5" />
           <ToolButton label="Fit the whole map" onClick={() => fit(true)}><FitIcon /></ToolButton>
         </Flex>
+        {!placed && (
+          // The controls take their places as pills, so the frame already has the shape it will have.
+          <>
+            <Skeleton position="absolute" bottom="3" right="3" h="9" w="64" maxW="calc(100% - 1.5rem)" borderRadius="lg" />
+            <Skeleton position="absolute" top="3" right="3" h="9" w="40" borderRadius="lg" />
+            {dates.length > 0 && <Skeleton position="absolute" top="14" right="3" h="40" w="52" borderRadius="lg" />}
+          </>
+        )}
         {dates.length > 0 && (
           <Box
             position="absolute"
+            visibility={placed ? 'visible' : 'hidden'}
             top="14"
             right="3"
             w="52"
