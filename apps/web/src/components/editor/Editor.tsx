@@ -1,16 +1,17 @@
 'use client'
 
-import { Background, ConnectionMode, ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, useViewport } from '@xyflow/react'
+import { Background, ConnectionMode, ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, useStoreApi, useViewport, type ConnectionLineComponentProps, type OnConnectStart } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Box, Flex } from '@chakra-ui/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { compileRoadmap } from '@ecm/graph-core'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BLOCK_TYPE_KEY, LEGACY_MARKER_TYPES, LINE_LEADER, NODE_LEADER, compileRoadmap } from '@ecm/graph-core'
 import { ExportDialog } from '../ExportDialog'
 import { computeDropHint } from './dropHint'
 import { reconnectRadiusFor } from './editorConstants'
-import type { EditorProps } from './editorTypes'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from './convert'
+import type { EditorProps, LineKind, Side } from './editorTypes'
+import { CONTAINER_TYPES, OVERLAY_TYPES, type FlowEdge, type FlowNode, type StepData } from './convert'
+import { previewPath } from './layout'
 import { RouteEdge } from './edges'
 import { useAddItems } from './hooks/useAddItems'
 import { useAutosave } from './hooks/useAutosave'
@@ -29,9 +30,10 @@ import { useRouteLines } from './hooks/useRouteLines'
 import { useLinkActions } from './hooks/useLinkActions'
 import { useUndoRedo } from './hooks/useUndoRedo'
 import { isTypingTarget } from './editorUtils'
+import { isMacNow, matches, shortcutConflicts, usableChords } from '@/lib/shortcuts'
 import { Inspector } from './Inspector'
 import { NodeActionsProvider, StageNode, StepNode } from './nodes'
-import { ArmedGhost, DropHintBubble, GlueMarker, PickBanner } from './parts/CanvasOverlays'
+import { ArmedGhost, CanvasNotice, ClickConnectLine, DropHintBubble, GlueMarker, LeaderHint, PickBanner, PreviewLine, ShortcutFlash, type DrawStyle } from './parts/CanvasOverlays'
 import { CanvasToolbar } from './parts/CanvasToolbar'
 import { DiscardDraftDialog, PublishHeldBackDialog } from './parts/EditorDialogs'
 import { EditorBanner, EditorHeader } from './parts/EditorHeader'
@@ -39,11 +41,15 @@ import { GuideLines } from './parts/GuideLines'
 import { PaletteSidebar } from './parts/PaletteSidebar'
 import { RegistryProvider, TermProvider, type TermState } from './RegistryContext'
 import { getSelection } from './selection'
+import { ShortcutsDialog } from '../ShortcutsDialog'
 import { StartEndDialog } from './StartEndDialog'
 import { TermDialog } from './TermDialog'
 import { useEditorBackend } from './useEditorBackend'
 
 export type { EditorProps, LibraryBucket } from './editorTypes'
+
+/** The line type choice that each kind of line a stored key can pick stands for. */
+const LINE_CHOICE: Record<string, 'route' | 'dotted' | 'ends'> = { route: 'route', dotted: 'dotted', lead: 'ends' }
 
 const nodeTypes = { step: StepNode, stage: StageNode }
 const edgeTypes = { route: RouteEdge }
@@ -63,6 +69,7 @@ function EditorInner(props: EditorProps) {
   const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates, locked: props.deadlinesLocked })
   const [termOpen, setTermOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   // The map as readers would see it, compiled from what is on the canvas right now (linked steps read, deadlines resolved).
   const exportGraph = useCallback(() => compileRoadmap(doc, new Set(Object.keys(registry.nodes)), termState.termDates, d.buckets, isBucket).graph, [doc, registry, termState.termDates, d.buckets, isBucket])
 
@@ -73,7 +80,42 @@ function EditorInner(props: EditorProps) {
   const selection = getSelection(nodes, edges)
 
   const nodeEdits = useNodeEdits({ registry, snap: d.snap, setNodes, setEdges })
-  const connectorEdits = useConnectorEdits({ registry, nodes, edges, setNodes, setEdges })
+  // True while a connection is being dragged out of a point, so every point on every step shows as a place to drop it.
+  const [connecting, setConnecting] = useState(false)
+  // The point a connector waiting for its second click was started from, so a line can follow the pointer from it.
+  const [clickFrom, setClickFrom] = useState<{ nodeId: string; handleId: string } | null>(null)
+  useEffect(() => {
+    if (!connecting) setClickFrom(null)
+  }, [connecting])
+  // The step the pointer is over, to remind you how to select the group it is in.
+  const [hoverNode, setHoverNode] = useState<FlowNode | null>(null)
+  // How the line being drawn looks: the finished connector's own colour, width and dashes, or a plain, thin, light line while the type is chosen from the two steps.
+  const drawStyle: DrawStyle = useMemo(() => {
+    const spec = keys.connector === 'route' ? registry.connectors.route : keys.connector === 'dotted' ? registry.connectors.dotted : keys.connector === 'ends' ? registry.connectors.lead : undefined
+    return spec ? { stroke: spec.color, strokeWidth: spec.width, strokeDasharray: spec.dash ?? undefined } : { stroke: '#b8b8c2', strokeWidth: 1.5 }
+  }, [keys.connector, registry])
+  // The line shown while a connector is dragged (or an end of one is moved), routed like a finished connector. React Flow gives it the point it started from and the pointer.
+  const hoverId = hoverNode?.id ?? null
+  const DragLine = useMemo(
+    () =>
+      function DragLine({ fromNode, fromHandle, toX, toY }: ConnectionLineComponentProps) {
+        const { getViewport } = useReactFlow()
+        const { x, y, zoom } = getViewport()
+        const path = fromHandle?.id ? previewPath(nodes, fromNode.id, fromHandle.id as Side, { x: (toX - x) / zoom, y: (toY - y) / zoom }, hoverId) : null
+        return path ? <PreviewLine path={path} style={drawStyle} /> : null
+      },
+    [drawStyle, nodes, hoverId],
+  )
+  // A passing message over the graph (a rule the author just ran into, or a warning), cleared after a few seconds.
+  const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warning' } | null>(null)
+  const info = notice?.text ?? null
+  const setInfo = useCallback((text: string | null) => setNotice(text ? { text, tone: 'info' } : null), [])
+  useEffect(() => {
+    if (!info) return
+    const t = setTimeout(() => setInfo(null), 9000)
+    return () => clearTimeout(t)
+  }, [info])
+  const connectorEdits = useConnectorEdits({ registry, nodes, edges, setNodes, setEdges, choice: keys.connector, notify: setInfo })
   useClipboard({ nodes, edges, setNodes, setEdges })
   const format = useMemo(() => ({ shrinkNodes: d.tidy, spread: d.spread, shrinkGroups: d.shrinkGroups }), [d.tidy, d.spread, d.shrinkGroups])
   const layout = useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, density: d.density, format, isBucket, base: d.base })
@@ -82,27 +124,35 @@ function EditorInner(props: EditorProps) {
   const { save } = autosave
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 's' || e.altKey || e.shiftKey) return
-      if (!(keys.isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return
+      if (!matches(e, 'save', isMacNow())) return
       e.preventDefault()
       void save()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [keys.isMac, save])
+  }, [save])
 
   // Cmd/Ctrl+A selects every node (left alone inside text fields, where it selects the text).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'a' || e.altKey || e.shiftKey) return
-      if (!(keys.isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return
-      if (isTypingTarget(e.target)) return
+      if (!matches(e, 'selectAll', isMacNow()) || isTypingTarget(e.target)) return
       e.preventDefault()
       setNodes((ns) => ns.map((n) => (n.selected ? n : { ...n, selected: true })))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [keys.isMac, setNodes])
+  }, [setNodes])
+
+  // ? opens the list of keyboard shortcuts (left alone inside text fields).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!matches(e, 'help', isMacNow()) || isTypingTarget(e.target)) return
+      e.preventDefault()
+      setShortcutsOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // Group the selected nodes (Ctrl/Cmd+G), or take the selected group away and keep what is in it (Ctrl/Cmd+Shift+G).
   const { groupNodes, ungroup } = nodeEdits
@@ -114,22 +164,155 @@ function EditorInner(props: EditorProps) {
   const ungroupNode = useCallback((id: string) => ungroup(id), [ungroup])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'g' || e.altKey) return
-      if (!(keys.isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) return
+      const ungrouping = matches(e, 'ungroup', isMacNow())
+      if (!ungrouping && !matches(e, 'group', isMacNow())) return
       if (isTypingTarget(e.target)) return
       e.preventDefault()
-      if (e.shiftKey) {
+      if (ungrouping) {
         for (const n of nodes) if (n.selected && n.data.kind === 'step' && CONTAINER_TYPES.includes(n.data.typeKey)) ungroup(n.id)
       } else groupSelected()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [keys.isMac, nodes, ungroup, groupSelected])
+  }, [nodes, ungroup, groupSelected])
 
   const publishing = usePublishing({ props, isBucket, backend, save: autosave.save, revRef: autosave.revRef, queue: autosave.queue, discarding: autosave.discarding, setTermState })
   const lines = useRouteLines({ doc, setNodes, setEdges, selectedCount: selection.selectedCount, selectedEdgeCount: selection.selectedEdgeCount, publish: publishing.publish })
+
+  // The start and end tool puts the route's start first and then its end, wherever a connection point is clicked; it is off once both are set.
+  const endsNext: LineKind | null = !lines.route.hasStart ? 'startLine' : !lines.route.hasEnd ? 'endLine' : null
+  const { setConnector } = keys
+  const store = useStoreApi()
+  const { markLine, setLine: setLineShape } = lines
+  const onConnectStart: OnConnectStart = useCallback(
+    (_, p) => {
+      if (keys.connector !== 'ends') {
+        setConnecting(true)
+        return
+      }
+      // This choice starts no connector: the click on a connection point becomes the start or end line instead.
+      store.getState().cancelConnection()
+      store.setState({ connectionClickStartHandle: null })
+      const node = nodes.find((n) => n.id === p.nodeId)
+      const side = p.handleId as Side | null
+      if (!endsNext || !side || !node || node.data.kind !== 'step' || CONTAINER_TYPES.includes(node.data.typeKey)) {
+        setInfo('The start and end of the route go on steps, not on groups.')
+        return
+      }
+      if (node.data.startLine || node.data.endLine) {
+        setInfo('That step already has the start or the end of the route. Pick another step.')
+        return
+      }
+      markLine(endsNext, node.id)
+      setLineShape(node.id, endsNext, { side, length: 60 })
+    },
+    [keys.connector, store, nodes, endsNext, markLine, setLineShape],
+  )
+  // When both ends are set there is nothing left to place, so lines go back to being chosen from the two steps.
+  useEffect(() => {
+    if (keys.connector === 'ends' && !endsNext) setConnector('auto')
+  }, [keys.connector, endsNext, setConnector])
+  // E chooses the start and end (while there is a start or end to place).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!matches(e, 'connector.ends', isMacNow()) || isTypingTarget(e.target)) return
+      if (endsNext) setConnector('ends')
+      else setInfo('The route already has its start and its end.')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [endsNext, setConnector])
+  // A brief label that confirms a shortcut was heard ("Hand tool"); a new one replaces the last and restarts its timer.
+  const [flash, setFlash] = useState<{ text: string; n: number } | null>(null)
+  useEffect(() => {
+    if (!flash) return
+    const t = setTimeout(() => setFlash(null), 1400)
+    return () => clearTimeout(t)
+  }, [flash])
+  const { undo: canUndoNow, redo: canRedoNow } = history.histSize
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return
+      const mac = isMacNow()
+      const say = (text: string) => setFlash({ text, n: Date.now() })
+      if (matches(e, 'tool.select', mac)) say('Select tool')
+      else if (matches(e, 'tool.hand', mac)) say('Hand tool')
+      else if (matches(e, 'connector.auto', mac)) say('Lines are chosen from the two steps')
+      else if (matches(e, 'connector.route', mac)) say('Lines you draw are routes')
+      else if (matches(e, 'connector.dotted', mac)) say('Lines you draw are dotted')
+      else if (matches(e, 'connector.ends', mac) && endsNext) say(endsNext === 'startLine' ? 'Click a dot to place the route start' : 'Click a dot to place the route end')
+      else if (matches(e, 'undo', mac) && canUndoNow > 0) say('Undo')
+      else if (matches(e, 'redo', mac) && canRedoNow > 0) say('Redo')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [endsNext, canUndoNow, canRedoNow])
+  // Esc drops the connector being drawn.
+  const drawing = useRef(false)
+  drawing.current = connecting
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!matches(e, 'cancel', isMacNow()) || !drawing.current) return
+      store.getState().cancelConnection()
+      store.setState({ connectionClickStartHandle: null })
+      setConnecting(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [store])
   const drag = useDragFeedback({ snap: d.snap, onNodesChange: d.onNodesChange, setNodes, setEdges, settle: layout.settle, makeRoom: layout.makeRoom, patchStage: nodeEdits.patchStage, setParent: nodeEdits.setParent })
   const add = useAddItems({ registry, setNodes, setEdges, hintNew: drag.hintNew, attachNew: drag.attachNew, orientNew: drag.orientNew })
+
+  // Keyboard shortcuts stored with the node types and lines: the leader key (T for a node, L for a line) and then the stored key. A stored key that is badly shaped, repeated,
+  // or clashes with a built-in shortcut is left out, and the author is told once.
+  const chords = useMemo(() => usableChords(registry), [registry])
+  useEffect(() => {
+    if (!shortcutConflicts(registry).length && !chords.ignored.length) return
+    console.warn('Keyboard shortcuts that clash or are badly formed were left out:', chords.ignored)
+    setNotice({ text: `Some stored keyboard shortcuts clash with others and are not used: ${chords.ignored.join(', ')}.`, tone: 'warning' })
+  }, [registry, chords])
+  const placeable = useCallback((key: string) => !!registry.nodes[key] && !OVERLAY_TYPES.includes(key) && !LEGACY_MARKER_TYPES.includes(key) && key !== BLOCK_TYPE_KEY, [registry])
+  /** Which stored key picks each node type and each line, for showing beside them. */
+  const nodeKeys = useMemo(() => Object.fromEntries(Object.entries(chords.nodes).filter(([, k]) => placeable(k)).map(([s, k]) => [k, s])), [chords, placeable])
+  const lineKeys = useMemo(() => Object.fromEntries(Object.entries(chords.lines).filter(([, k]) => k in LINE_CHOICE).map(([s, k]) => [LINE_CHOICE[k]!, s])), [chords])
+  // After the leader key the editor waits for the second key, and nothing else may use that press. Esc (or any key that is not one of the choices) cancels.
+  const [leader, setLeader] = useState<'node' | 'line' | null>(null)
+  // (setConnector is declared with the start and end choice above.)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target) || e.repeat) return
+      const mac = isMacNow()
+      if (!leader) {
+        if (matches(e, 'leader.node', mac)) setLeader('node')
+        else if (matches(e, 'leader.line', mac)) setLeader('line')
+        return
+      }
+      if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return
+      e.preventDefault()
+      e.stopPropagation()
+      setLeader(null)
+      if (matches(e, 'cancel', mac)) return
+      const say = (text: string) => setFlash({ text, n: Date.now() })
+      const pressed = e.ctrlKey || e.metaKey || e.altKey ? '' : e.key.toUpperCase()
+      if (leader === 'node') {
+        const node = chords.nodes[pressed]
+        if (node && placeable(node)) {
+          add.setArmed(node)
+          say(`Click the map to place ${registry.nodes[node]!.name}`)
+        } else say(`No node on ${NODE_LEADER} ${pressed || '?'}`)
+      } else {
+        const line = chords.lines[pressed] ? LINE_CHOICE[chords.lines[pressed]!] : undefined
+        if (line === 'ends' && !endsNext) say('The route already has its start and its end')
+        else if (line) {
+          setConnector(line)
+          say(line === 'route' ? 'Lines you draw are routes' : line === 'dotted' ? 'Lines you draw are dotted' : 'Click a dot to place the route start or end')
+        } else say(`No line on ${LINE_LEADER} ${pressed || '?'}`)
+      }
+    }
+    // Captured, so the second press reaches nothing else (T then H must not switch to the hand tool).
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [leader, chords, placeable, add, registry, endsNext, setConnector])
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const links = useLinkActions({
     doc,
@@ -147,10 +330,6 @@ function EditorInner(props: EditorProps) {
   })
   const display = useDisplayGraph({ nodes, edges, held: local.held, groupHint: drag.groupHint, glueHint: drag.glueHint })
 
-  // True while a connection is being dragged out of a point, so every point on every step shows as a place to drop it.
-  const [connecting, setConnecting] = useState(false)
-  // The step the pointer is over, to remind you how to select the group it is in.
-  const [hoverNode, setHoverNode] = useState<FlowNode | null>(null)
 
   const dropHint = useMemo(
     () => computeDropHint({ nodes, glueHint: drag.glueHint, groupHint: drag.groupHint, leaveHint: drag.leaveHint, hoverNode, altDown: keys.altDown, dragging: layout.dragging, armed: add.armed, pick: lines.pick }),
@@ -199,6 +378,7 @@ function EditorInner(props: EditorProps) {
                   bucketItems={props.bucket ? { items: d.items ?? [], selectedCount: nodes.filter((n) => n.selected && n.data.kind === 'step').length, onMake: links.makeItem, onRemove: links.removeItem, onRename: links.renameItem } : undefined}
                   published={publishing.published}
                   armed={add.armed}
+                  chords={nodeKeys}
                   onToggle={add.toggleArmed}
                   onDragStart={(key) => {
                     add.setArmed(null)
@@ -223,6 +403,13 @@ function EditorInner(props: EditorProps) {
                   position="relative"
                   bg="bg"
                   {...add.canvasHandlers}
+                  // A first click on a connection point leaves the connector waiting for its second click. Pressing anywhere that is not a connection point drops it,
+                  // so clicking a step, or the empty canvas, works as usual instead of being treated as the second click.
+                  onPointerDownCapture={(e) => {
+                    if (!store.getState().connectionClickStartHandle || (e.target as HTMLElement).closest('.react-flow__handle')) return
+                    store.setState({ connectionClickStartHandle: null })
+                    setConnecting(false)
+                  }}
                   css={add.armed || lines.pick ? { '& .react-flow__pane, & .react-flow__node, & .react-flow__edge': { cursor: 'crosshair !important' } } : undefined}
                 >
                   <ReactFlow
@@ -234,7 +421,14 @@ function EditorInner(props: EditorProps) {
                     onNodesChange={drag.handleNodesChange}
                     onEdgesChange={d.onEdgesChange}
                     onConnect={connectorEdits.onConnect}
-                    onConnectStart={() => setConnecting(true)}
+                    onConnectStart={onConnectStart}
+                    onClickConnectStart={(ev, p) => {
+                      onConnectStart(ev, p)
+                      if (keys.connector !== 'ends' && p.nodeId && p.handleId) setClickFrom({ nodeId: p.nodeId, handleId: p.handleId })
+                    }}
+                    connectionLineComponent={DragLine}
+                    onClickConnectEnd={() => setConnecting(false)}
+                    isValidConnection={connectorEdits.isValidConnection}
                     onConnectEnd={() => setConnecting(false)}
                     onReconnect={connectorEdits.onReconnect}
                     onReconnectStart={() => setConnecting(true)}
@@ -247,6 +441,8 @@ function EditorInner(props: EditorProps) {
                     onNodeMouseLeave={() => setHoverNode(null)}
                     onPaneClick={() => lines.setSelectedLine(null)}
                     connectionMode={ConnectionMode.Loose}
+                    // A connector can be made with two clicks (a connection point, then another) as well as by dragging between them.
+                    connectOnClick
                     elevateNodesOnSelect={false}
                     elevateEdgesOnSelect
                     defaultEdgeOptions={{ interactionWidth: 20 }}
@@ -261,7 +457,22 @@ function EditorInner(props: EditorProps) {
                   >
                     <Background gap={10} size={1.4} color="#c9c9d1" />
                   </ReactFlow>
+                  {clickFrom && <ClickConnectLine nodes={nodes} from={clickFrom} overId={hoverId} style={drawStyle} />}
+                  {leader && (
+                    <LeaderHint
+                      leader={leader === 'node' ? NODE_LEADER : LINE_LEADER}
+                      title={leader === 'node' ? 'Place a node' : 'Draw a line'}
+                      options={
+                        leader === 'node'
+                          ? Object.entries(nodeKeys).map(([k, s]) => ({ shortcut: s, name: registry.nodes[k]!.name }))
+                          : Object.entries(lineKeys).map(([c, s]) => ({ shortcut: s, name: c === 'route' ? 'Route' : c === 'dotted' ? 'Dotted' : 'Route start or end' }))
+                      }
+                    />
+                  )}
+                  {flash && !info && !leader && <ShortcutFlash text={flash.text} />}
+                  {notice && <CanvasNotice text={notice.text} tone={notice.tone} onClose={() => setNotice(null)} />}
                   {lines.pick && <PickBanner pick={lines.pick} onCancel={() => lines.setPick(null)} />}
+                  {keys.connector === 'ends' && endsNext && <PickBanner pick={endsNext} onCancel={() => setConnector('auto')} />}
                   {drag.guides.lines.length > 0 && <GuideLines guides={drag.guides.lines} boxes={drag.guides.boxes} vx={vx} vy={vy} zoom={zoom} />}
                   {drag.glueHint?.connectorId.startsWith('lead:') && <GlueMarker point={drag.glueHint.point} vx={vx} vy={vy} zoom={zoom} />}
                   {dropHint && <DropHintBubble hint={dropHint} vx={vx} vy={vy} zoom={zoom} isMac={keys.isMac} />}
@@ -270,6 +481,8 @@ function EditorInner(props: EditorProps) {
                     isBucket={isBucket}
                     tool={keys.tool}
                     onTool={keys.setTool}
+                    connector={keys.connector}
+                    onConnector={keys.setConnector}
                     undo={history.undo}
                     redo={history.redo}
                     canUndo={history.histSize.undo > 0}
@@ -294,6 +507,10 @@ function EditorInner(props: EditorProps) {
                     hasNodes={nodes.length > 0}
                     zoom={zoom}
                     onFit={fitAll}
+                    onShortcuts={() => setShortcutsOpen(true)}
+                    isMac={keys.isMac}
+                    endsNext={endsNext}
+                    lineKeys={lineKeys}
                   />
                 </Box>
                 <Box w="360px" borderLeftWidth="1px" borderColor="border.muted" overflowY="auto" flexShrink={0}>
@@ -342,6 +559,7 @@ function EditorInner(props: EditorProps) {
               onClose={() => publishing.setConfirm(null)}
               onPublish={() => void publishing.publish(true)}
             />
+            <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} isMac={keys.isMac} mode="editor" />
             <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.bucket?.title ?? `${props.program} ${props.degree}`} />
             {!isBucket && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
           </NodeActionsProvider>

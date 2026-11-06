@@ -1,4 +1,5 @@
 import { addEdge, reconnectEdge, useReactFlow, type Connection } from '@xyflow/react'
+import type { ConnectorChoice } from './useEditorKeys'
 import type { Registry } from '@ecm/graph-core'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
@@ -12,24 +13,41 @@ type Args = {
   edges: FlowEdge[]
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
+  /** What the toolbar says a new connector is: a route or dotted, or (auto) chosen from the two steps. */
+  choice: ConnectorChoice
+  /** Tells the author something (a message at the top of the editor). */
+  notify: (text: string) => void
 }
 
 /** Creating, moving, re-routing and deleting connectors, and the clean-up that follows deleting a node. */
-export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges }: Args) {
+export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges, choice, notify }: Args) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
 
-  /** A new connector is a route only between two key steps or milestones; to or from anything else (a group, a task, a note) it is dotted. The author can change it afterwards. */
+  const isKey = useCallback((id: string) => ['key_step', 'milestone'].includes((nodes.find((n) => n.id === id)?.data as StepData | undefined)?.typeKey ?? ''), [nodes])
+
+  /** A connector can never join a step to itself. */
+  const isValidConnection = useCallback((c: { source: string; target: string }) => c.source !== c.target, [])
+
+  /**
+   * A new connector is a route only between two key steps or milestones; to or from anything else (a group, a task, a note) it is dotted. The author can change it afterwards.
+   * With route chosen on the toolbar it is a route, and with dotted chosen it is dotted, except between two key steps or milestones, which a dotted line may not join.
+   */
   const onConnect = useCallback(
     (c: Connection) => {
-      const isKey = (id: string) => ['key_step', 'milestone'].includes((nodes.find((n) => n.id === id)?.data as StepData | undefined)?.typeKey ?? '')
-      const connectorKey = isKey(c.source) && isKey(c.target) ? 'route' : 'dotted'
+      if (c.source === c.target) return
+      const keyPair = isKey(c.source) && isKey(c.target)
+      if (choice === 'dotted' && keyPair) {
+        notify('A dotted line cannot join key steps or milestones. Choose route on the toolbar, or change the connector to a different type, if you want to join them.')
+        return
+      }
+      const connectorKey = choice === 'route' ? 'route' : choice === 'dotted' ? 'dotted' : keyPair ? 'route' : 'dotted'
       setEdges((es) =>
         es.some((e) => sameLink(e, c))
           ? es
           : addEdge(pinned(makeFlowEdge({ id: newId('e'), source: c.source, target: c.target, sourceHandle: c.sourceHandle ?? undefined, targetHandle: c.targetHandle ?? undefined, connectorKey }, registry)), es),
       )
     },
-    [setEdges, registry, nodes],
+    [setEdges, registry, isKey, choice, notify],
   )
 
   /**
@@ -85,5 +103,5 @@ export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges }
     [setEdges],
   )
 
-  return { onConnect, onReconnect, onNodesDelete, deleteSelected, setEdgeSide, autoEdge }
+  return { onConnect, isValidConnection, onReconnect, onNodesDelete, deleteSelected, setEdgeSide, autoEdge }
 }

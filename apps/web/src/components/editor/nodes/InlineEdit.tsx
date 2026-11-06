@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
+import { isMacNow, matches } from '@/lib/shortcuts'
 
 const TITLE_MAX = 120
 
@@ -37,10 +38,10 @@ export function InlineEdit({ value, onDone, onType, allowEmpty, style }: { value
       onInput={(e) => onType?.((e.currentTarget.textContent ?? '').replace(/\s+/g, ' ').slice(0, TITLE_MAX))}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === 'Enter') {
+        if (matches(e, 'text.confirm', isMacNow())) {
           e.preventDefault()
           finish(true)
-        } else if (e.key === 'Escape') {
+        } else if (matches(e, 'text.cancel', isMacNow())) {
           e.preventDefault()
           finish(false)
         }

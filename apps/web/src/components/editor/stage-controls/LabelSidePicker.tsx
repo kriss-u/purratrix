@@ -1,5 +1,6 @@
 'use client'
 
+import { isMacNow, matches } from '@/lib/shortcuts'
 import { Box, Checkbox, Field } from '@chakra-ui/react'
 import { useState } from 'react'
 import { short, type Orientation, type Side } from './shared'
@@ -43,7 +44,7 @@ export function LabelSidePicker({ orientation, label, value, onChange }: { orien
                 tabIndex={0}
                 style={{ cursor: 'pointer', outline: 'none' }}
                 onClick={() => onChange(s)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange(s) } }}
+                onKeyDown={(e) => { if (matches(e, 'control.activate', isMacNow())) { e.preventDefault(); onChange(s) } }}
                 onMouseEnter={() => setHover(s)}
                 onMouseLeave={() => setHover(null)}
               >

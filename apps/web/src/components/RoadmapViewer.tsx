@@ -3,6 +3,7 @@
 import { Badge, Box, CloseButton, Drawer, Flex, Link, Portal, Separator, Skeleton, Stack, Text } from '@chakra-ui/react'
 import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry } from '@ecm/graph-core'
 import { useMeasureVersion } from '@/lib/measure'
+import { isMacNow, matches } from '@/lib/shortcuts'
 import { Markdown } from './Markdown'
 import { RoadmapSkeleton } from './RoadmapSkeleton'
 import { CalendarIcon, ChevronDownIcon, FirstStepIcon, FitIcon, LastStepIcon, MinusIcon, NextStepIcon, PlusIcon, PrevStepIcon } from './editor/icons'
@@ -187,12 +188,13 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
   // Left and right arrow keys step back and forward along the route. Right with no step chosen yet goes to the start.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || selected) return
+      const back = matches(e, 'step.prev', isMacNow())
+      if (!back && !matches(e, 'step.next', isMacNow())) return
+      if (e.defaultPrevented || selected) return
       const t = e.target as HTMLElement | null
       // Leave the keys alone while the reader is typing or using a menu, list or dialog.
       if (t?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="dialog"], [role="slider"]')) return
-      const id = e.key === 'ArrowLeft' ? prevId : at < 0 ? startId : nextId
+      const id = back ? prevId : at < 0 ? startId : nextId
       if (!id) return
       e.preventDefault()
       focusNode(id)
@@ -265,7 +267,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
             if (gesture.current.moved <= 4) pick(e.target)
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') pick(e.target)
+            if (matches(e, 'step.open', isMacNow())) pick(e.target)
           }}
         >
           {placed ? (

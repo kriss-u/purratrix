@@ -1,5 +1,6 @@
 import { Badge, Box, Input, Text } from '@chakra-ui/react'
 import { useRef, useState } from 'react'
+import { isMacNow, matches } from '@/lib/shortcuts'
 import type { Banner } from '../editorTypes'
 
 type Props = {
@@ -40,8 +41,8 @@ export function BucketTitleField({ initialTitle, published, rename, onBanner }: 
         maxLength={100}
         onChange={(e) => setTitle(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur()
-          if (e.key === 'Escape') {
+          if (matches(e, 'text.confirm', isMacNow())) e.currentTarget.blur()
+          if (matches(e, 'text.cancel', isMacNow())) {
             setTitle(savedTitle.current)
             e.currentTarget.blur()
           }

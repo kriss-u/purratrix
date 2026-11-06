@@ -131,9 +131,12 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
         </>
       )}
       {data.flag && <div className="flag-label">{data.flagText ?? 'Not on the route'}</div>}
-      {SIDES.map(([sideId, position]) => (
-        <Handle key={sideId} id={sideId} type="source" position={position} className={resizable ? 'show' : undefined} />
-      ))}
+      {/* A click on a connection point starts or finishes a connector; it must not also reach the step and select it. The wrapper draws nothing, so the points keep their place. */}
+      <div style={{ display: 'contents' }} onClick={(e) => e.stopPropagation()}>
+        {SIDES.map(([sideId, position]) => (
+          <Handle key={sideId} id={sideId} type="source" position={position} className={hovered ? 'show' : undefined} />
+        ))}
+      </div>
     </div>
   )
 }

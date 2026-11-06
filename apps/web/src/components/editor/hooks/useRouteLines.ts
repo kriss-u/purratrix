@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
 import type { LineKind, Side } from '../editorTypes'
 import { isTypingTarget } from '../editorUtils'
+import { isMacNow, matches } from '@/lib/shortcuts'
 import { absBox } from '../layout'
 import type { StartEnd } from '../StartEndDialog'
 
@@ -88,11 +89,11 @@ export function useRouteLines({ doc, setNodes, setEdges, selectedCount, selected
     if (!selectedLine) return
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target)) return
-      if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (matches(e, 'delete', isMacNow())) {
         e.preventDefault()
         markLine(selectedLine.kind, null)
         setSelectedLine(null)
-      } else if (e.key === 'Escape') {
+      } else if (matches(e, 'cancel', isMacNow())) {
         setSelectedLine(null)
       }
     }
@@ -102,7 +103,7 @@ export function useRouteLines({ doc, setNodes, setEdges, selectedCount, selected
 
   useEffect(() => {
     if (!pick) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPick(null)
+    const onKey = (e: KeyboardEvent) => matches(e, 'cancel', isMacNow()) && setPick(null)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [pick])
@@ -164,6 +165,7 @@ export function useRouteLines({ doc, setNodes, setEdges, selectedCount, selected
     selectedLine,
     setSelectedLine,
     selectLine,
+    markLine,
     setLine,
     pickedLine,
     clearSelectedLine,

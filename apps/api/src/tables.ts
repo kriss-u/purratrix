@@ -1,4 +1,5 @@
-import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { boolean, check, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 export const registryEntry = pgTable(
   'registry_entry',
@@ -7,8 +8,18 @@ export const registryEntry = pgTable(
     key: text('key').notNull(),
     spec: jsonb('spec').notNull(),
     state: text('state').notNull().default('active'),
+    /**
+     * The key that picks this node type or connector from the keyboard: one capital letter or digit, pressed after a leader key (T for a node type, L for a line).
+     * Empty when it has none. Only node types and connectors have one, no two of a kind share one, and the check keeps anything else out, so readers and writers
+     * can rely on the shape without checking it again.
+     */
+    keyboardShortcut: text('keyboard_shortcut'),
   },
-  (t) => [primaryKey({ columns: [t.kind, t.key] })],
+  (t) => [
+    primaryKey({ columns: [t.kind, t.key] }),
+    check('registry_entry_shortcut_check', sql`${t.keyboardShortcut} is null or (${t.kind} in ('node', 'connector') and ${t.keyboardShortcut} ~ '^[A-Z0-9]$')`),
+    uniqueIndex('registry_entry_shortcut_key').on(t.kind, t.keyboardShortcut).where(sql`${t.keyboardShortcut} is not null`),
+  ],
 )
 
 /**

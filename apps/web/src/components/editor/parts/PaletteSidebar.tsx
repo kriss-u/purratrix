@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Flex, Stack, Text } from '@chakra-ui/react'
-import { LEGACY_MARKER_TYPES, BLOCK_TYPE_KEY, termLabel, type Registry } from '@ecm/graph-core'
+import { LEGACY_MARKER_TYPES, BLOCK_TYPE_KEY, NODE_LEADER, termLabel, type Registry } from '@ecm/graph-core'
 import { OVERLAY_TYPES } from '../convert'
 import { STAGE_KEY } from '../editorConstants'
 import type { Banner, LibraryBucket } from '../editorTypes'
@@ -20,6 +20,8 @@ type Props = {
   bucketItems?: { items: NonNullable<RoadmapDocT['items']>; selectedCount: number; onMake: (name: string) => boolean; onRemove: (id: string) => void; onRename: (id: string, name: string) => void }
   published: boolean
   armed: string | null
+  /** The stored key that picks each node type (after the node leader key), by node type key. */
+  chords?: Record<string, string>
   onToggle: (key: string) => void
   onDragStart: (key: string) => void
   // Roadmap header
@@ -34,7 +36,7 @@ type Props = {
 }
 
 /** The left column: what is being edited (roadmap term or block title) and the palette of things to add to the map. */
-export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketItems, published, armed, onToggle, onDragStart, program, degree, termState, onOpenTerm, bucketTitle, rename, onBanner }: Props) {
+export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketItems, published, armed, chords, onToggle, onDragStart, program, degree, termState, onOpenTerm, bucketTitle, rename, onBanner }: Props) {
   const specs = Object.values(registry.nodes).filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key) && s.key !== BLOCK_TYPE_KEY)
   return (
     <Flex direction="column" w="260px" borderRightWidth="1px" borderColor="border.muted" flexShrink={0}>
@@ -53,9 +55,6 @@ export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketIt
       )}
       <Stack gap="1" p="3" overflowY="auto" flex="1">
         <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mb="1">ADD TO MAP</Text>
-        {armed && (
-          <Text fontSize="xs" color="fg.muted" mb="1">Click the map to place it. To cancel, right-click the map or click the item again (Esc also works, but leaves full screen).</Text>
-        )}
         {!isBucket && (
           <PaletteItem dragKey={STAGE_KEY} label="Stage divider" armed={armed === STAGE_KEY} onClick={() => onToggle(STAGE_KEY)} onDragStart={onDragStart}>
             <Flex align="center" gap="3">
@@ -65,7 +64,7 @@ export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketIt
           </PaletteItem>
         )}
         {specs.map((s) => (
-          <PaletteItem key={s.key} dragKey={s.key} label={s.name} armed={armed === s.key} onClick={() => onToggle(s.key)} onDragStart={onDragStart}>
+          <PaletteItem key={s.key} dragKey={s.key} label={s.name} armed={armed === s.key} chord={chords?.[s.key] ? `${NODE_LEADER} ${chords[s.key]}` : undefined} onClick={() => onToggle(s.key)} onDragStart={onDragStart}>
             <Flex align="center" gap="3">
               <PaletteSwatch spec={s} />
               <Text fontSize="13px" truncate>{s.name}</Text>

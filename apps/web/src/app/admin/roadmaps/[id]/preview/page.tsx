@@ -33,6 +33,7 @@ const PreviewQuery = graphql(`
       key
       state
       spec
+      keyboardShortcut
     }
   }
 `)

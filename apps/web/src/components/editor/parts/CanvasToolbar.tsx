@@ -3,9 +3,11 @@ import { Box, Button, Flex, Menu, Portal, Separator, Text } from '@chakra-ui/rea
 import { DENSITIES, type Density } from '../arrange'
 import type { FormatOptions } from '../arrange'
 import type { FlowEdge, FlowNode } from '../convert'
-import type { Tool } from '../hooks/useEditorKeys'
-import { BalancedIcon, ChevronDownIcon, CompactIcon, ComfortableIcon, CursorIcon, GridIcon, ShrinkNodeIcon, SpreadIcon, TidyGroupIcon, HandIcon, RedoIcon, RevertIcon, UndoIcon } from '../icons'
+import type { ConnectorChoice, Tool } from '../hooks/useEditorKeys'
+import { BalancedIcon, ChevronDownIcon, CompactIcon, ComfortableIcon, CursorIcon, DottedIcon, EndsIcon, GridIcon, RouteIcon, ShrinkNodeIcon, SpreadIcon, StepTypeLineIcon, TidyGroupIcon, HandIcon, RedoIcon, RevertIcon, UndoIcon } from '../icons'
 import { ToolButton } from './ToolButton'
+import { LINE_LEADER } from '@ecm/graph-core'
+import { combosOf, comboText, hint, shortcut } from '@/lib/shortcuts'
 
 const FORMAT_OPTIONS: { key: keyof FormatOptions; name: string; hint: string; icon: React.ReactNode }[] = [
   { key: 'shrinkNodes', name: 'Resize nodes to their text', hint: 'The least width and height each node needs, like double clicking its border', icon: <ShrinkNodeIcon /> },
@@ -15,10 +17,17 @@ const FORMAT_OPTIONS: { key: keyof FormatOptions; name: string; hint: string; ic
 
 const DENSITY_ICON: Record<Density, React.ReactNode> = { compact: <CompactIcon />, balanced: <BalancedIcon />, comfortable: <ComfortableIcon /> }
 
+const TOOL_ICON: Record<Tool, React.ReactNode> = { select: <CursorIcon />, hand: <HandIcon /> }
+const CONNECTOR_ICON: Record<ConnectorChoice, React.ReactNode> = { auto: <StepTypeLineIcon />, route: <RouteIcon />, dotted: <DottedIcon />, ends: <EndsIcon /> }
+const CONNECTOR_NAME: Record<ConnectorChoice, string> = { auto: 'Chosen from the two steps', route: 'Route', dotted: 'Dotted', ends: 'Route start and end' }
+
 type Props = {
   isBucket: boolean
   tool: Tool
   onTool: (tool: Tool) => void
+  /** What a line drawn from a connection point becomes. */
+  connector: ConnectorChoice
+  onConnector: (c: ConnectorChoice) => void
   undo: () => void
   redo: () => void
   canUndo: boolean
@@ -35,6 +44,12 @@ type Props = {
   hasNodes: boolean
   zoom: number
   onFit: (duration: number) => void
+  onShortcuts: () => void
+  isMac: boolean
+  /** The stored key that picks each kind of line (after the line leader key), by line choice. */
+  lineKeys?: Partial<Record<ConnectorChoice, string>>
+  /** Which of the route's start and end a click on a connection point would place next, or null once both are set. */
+  endsNext: 'startLine' | 'endLine' | null
 }
 
 /** The floating toolbar at the bottom of the canvas: tools, history, snapping, auto-arrange and zoom. */
@@ -60,8 +75,8 @@ export function CanvasToolbar(p: Props) {
     >
       <Menu.Root positioning={{ placement: 'top-start' }} onSelect={(d) => p.onTool(d.value as Tool)}>
         <Flex align="center">
-          <Button size="xs" variant="ghost" h="7" minW="7" px="1.5" title={p.tool === 'select' ? 'Select tool (click for the hand tool)' : 'Hand tool (click for the select tool)'} aria-label="Switch tool" onClick={() => p.onTool(p.tool === 'select' ? 'hand' : 'select')}>
-            {p.tool === 'select' ? <CursorIcon /> : <HandIcon />}
+          <Button size="xs" variant="ghost" h="7" minW="7" px="1.5" title={p.tool === 'select' ? `Select tool, ${comboText('V', p.isMac)} (click for the hand tool)` : `Hand tool, ${comboText('H', p.isMac)} (click for the select tool)`} aria-label="Switch tool" onClick={() => p.onTool(p.tool === 'select' ? 'hand' : 'select')}>
+            {TOOL_ICON[p.tool]}
           </Button>
           <Menu.Trigger asChild>
             <Button size="xs" variant="ghost" h="7" minW="4" w="4" px="0" title="More tools" aria-label="More tools"><ChevronDownIcon /></Button>
@@ -70,15 +85,54 @@ export function CanvasToolbar(p: Props) {
         <Portal>
           <Menu.Positioner>
             <Menu.Content minW="44">
-              <Menu.Item value="select"><CursorIcon />Select<Menu.ItemCommand>V</Menu.ItemCommand></Menu.Item>
-              <Menu.Item value="hand"><HandIcon />Hand<Menu.ItemCommand>H</Menu.ItemCommand></Menu.Item>
+              <Menu.Item value="select"><CursorIcon />Select<Menu.ItemCommand>{comboText(combosOf(shortcut('tool.select'), p.isMac)[0]!, p.isMac)}</Menu.ItemCommand></Menu.Item>
+              <Menu.Item value="hand"><HandIcon />Hand<Menu.ItemCommand>{comboText(combosOf(shortcut('tool.hand'), p.isMac)[0]!, p.isMac)}</Menu.ItemCommand></Menu.Item>
             </Menu.Content>
           </Menu.Positioner>
         </Portal>
       </Menu.Root>
       <Separator orientation="vertical" h="4" mx="0.5" />
-      <ToolButton label="Undo (Ctrl/Cmd+Z)" onClick={p.undo} disabled={!p.canUndo}><UndoIcon /></ToolButton>
-      <ToolButton label="Redo (Ctrl/Cmd+Shift+Z)" onClick={p.redo} disabled={!p.canRedo}><RedoIcon /></ToolButton>
+      <Menu.Root positioning={{ placement: 'top-start' }} onSelect={(d) => p.onConnector(d.value as ConnectorChoice)}>
+        <Menu.Trigger asChild>
+          <Button size="xs" variant="ghost" h="7" minW="7" px="1.5" gap="1" title={`Lines drawn from a connection point: ${CONNECTOR_NAME[p.connector]}`} aria-label="Line type">
+            {CONNECTOR_ICON[p.connector]}
+            <ChevronDownIcon />
+          </Button>
+        </Menu.Trigger>
+        <Portal>
+          <Menu.Positioner>
+            <Menu.Content minW="56">
+              <Menu.ItemGroup>
+                <Menu.ItemGroupLabel>Drawn from a connection point</Menu.ItemGroupLabel>
+                <Menu.Item value="auto">
+                  <Box w="3" fontSize="xs">{p.connector === 'auto' ? '✓' : ''}</Box><StepTypeLineIcon />
+                  <Box>
+                    <Text>Chosen from the two steps</Text>
+                    <Text fontSize="xs" color="fg.muted">A route between key steps, dotted otherwise</Text>
+                  </Box>
+                  <Menu.ItemCommand>{comboText(combosOf(shortcut('connector.auto'), p.isMac)[0]!, p.isMac)}</Menu.ItemCommand>
+                </Menu.Item>
+                <Menu.Item value="route">
+                  <Box w="3" fontSize="xs">{p.connector === 'route' ? '✓' : ''}</Box><RouteIcon />Route
+                  <Menu.ItemCommand>{comboText(combosOf(shortcut('connector.route'), p.isMac)[0]!, p.isMac)}{p.lineKeys?.route ? ` or ${LINE_LEADER} ${p.lineKeys.route}` : ''}</Menu.ItemCommand>
+                </Menu.Item>
+                <Menu.Item value="dotted">
+                  <Box w="3" fontSize="xs">{p.connector === 'dotted' ? '✓' : ''}</Box><DottedIcon />Dotted
+                  <Menu.ItemCommand>{comboText(combosOf(shortcut('connector.dotted'), p.isMac)[0]!, p.isMac)}{p.lineKeys?.dotted ? ` or ${LINE_LEADER} ${p.lineKeys.dotted}` : ''}</Menu.ItemCommand>
+                </Menu.Item>
+                <Menu.Item value="ends" disabled={!p.endsNext}>
+                  <Box w="3" fontSize="xs">{p.connector === 'ends' ? '✓' : ''}</Box><EndsIcon />
+                  {p.endsNext === 'startLine' ? 'Route start' : p.endsNext === 'endLine' ? 'Route end' : 'Route start and end (both set)'}
+                  <Menu.ItemCommand>{comboText(combosOf(shortcut('connector.ends'), p.isMac)[0]!, p.isMac)}{p.lineKeys?.ends ? ` or ${LINE_LEADER} ${p.lineKeys.ends}` : ''}</Menu.ItemCommand>
+                </Menu.Item>
+              </Menu.ItemGroup>
+            </Menu.Content>
+          </Menu.Positioner>
+        </Portal>
+      </Menu.Root>
+      <Separator orientation="vertical" h="4" mx="0.5" />
+      <ToolButton label={hint('undo', p.isMac)} onClick={p.undo} disabled={!p.canUndo}><UndoIcon /></ToolButton>
+      <ToolButton label={hint('redo', p.isMac)} onClick={p.redo} disabled={!p.canRedo}><RedoIcon /></ToolButton>
       <ToolButton label="Discard changes since the last save" onClick={p.onRevert} disabled={!p.canRevert}><RevertIcon /></ToolButton>
       <Separator orientation="vertical" h="4" mx="0.5" />
       <ToolButton label={p.snap ? 'Snap to grid: on (click to turn off)' : 'Snap to grid: off (click to turn on)'} onClick={() => p.onSnap(!p.snap)} active={p.snap}><GridIcon /></ToolButton>
@@ -131,6 +185,8 @@ export function CanvasToolbar(p: Props) {
       <Text fontSize="xs" minW="9" textAlign="center" color="fg.muted" aria-label="Current zoom">{Math.round(p.zoom * 100)}%</Text>
       <ToolButton label="Zoom in" onClick={() => void rf.zoomIn({ duration: 150 })}><Text fontSize="md" lineHeight="1">+</Text></ToolButton>
       <Button size="xs" variant="ghost" h="7" px="2" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => p.onFit(200)}>Fit</Button>
+      <Separator orientation="vertical" h="4" mx="0.5" />
+      <ToolButton label={hint('help', p.isMac, 'Keyboard shortcuts')} onClick={p.onShortcuts}><Text fontSize="sm" fontWeight="semibold" lineHeight="1">?</Text></ToolButton>
     </Flex>
   )
 }

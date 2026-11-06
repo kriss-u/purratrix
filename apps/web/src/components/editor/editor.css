@@ -1,10 +1,13 @@
 .step-node { position: relative; }
-/* Connection points show while the step is hovered or selected (the node adds .show), and while a connection is being dragged. */
-.step-node .react-flow__handle { width: 8px; height: 8px; background: #2563eb; border: 1.5px solid #fff; opacity: 0; transition: opacity 0.1s; z-index: 3; }
-.step-node .react-flow__handle.show, [data-connecting="true"] .step-node .react-flow__handle { opacity: 1; }
+/* Connection points show only on the step under the pointer (the node adds .show), and on the step a waiting connector was started from. */
+.step-node .react-flow__handle { width: 11px; height: 11px; background: #2563eb; border: 1.5px solid #fff; opacity: 0; transition: opacity 0.1s, box-shadow 0.1s; z-index: 3; }
+/* The point under the pointer gets a ring, so it is clear which one a click will use (a transform would undo React Flow's own centring of the point). */
+.step-node .react-flow__handle:hover { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3); }
+.step-node .react-flow__handle.show, .step-node .react-flow__handle.clickconnecting, .step-node .react-flow__handle.connectingfrom { opacity: 1; }
+/* The point a connector was started from stays solid, with a ring, however far the pointer has gone. */
+.step-node .react-flow__handle.clickconnecting, .step-node .react-flow__handle.connectingfrom { box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.35); }
 /* Hidden points must not block the side resize strip underneath them. */
-.step-node .react-flow__handle:not(.show) { pointer-events: none !important; }
-[data-connecting="true"] .step-node .react-flow__handle { pointer-events: all !important; }
+.step-node .react-flow__handle:not(.show):not(.clickconnecting):not(.connectingfrom) { pointer-events: none !important; }
 .step-bbox { position: absolute; pointer-events: none; box-sizing: border-box; border: 1px solid transparent; }
 .react-flow__node:hover .step-bbox { border-color: #2563eb; }
 .react-flow__node.selected .step-bbox { border: 2px solid #2563eb; }

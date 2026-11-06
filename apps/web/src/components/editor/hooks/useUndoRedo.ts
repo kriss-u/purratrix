@@ -5,6 +5,7 @@ import { flowToDoc, type FlowEdge, type FlowNode } from '../convert'
 import { HISTORY_LIMIT, HISTORY_MERGE_MS } from '../editorConstants'
 import type { Snapshot } from '../editorTypes'
 import { isTypingTarget } from '../editorUtils'
+import { isMacNow, matches } from '@/lib/shortcuts'
 
 type Args = {
   docJson: string
@@ -75,19 +76,14 @@ export function useUndoRedo({ docJson, nodes, edges, base, setNodes, setEdges }:
 
   /** Cmd+Z / Cmd+Shift+Z on Mac, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y elsewhere. Left alone inside text fields so they keep their own undo. */
   useEffect(() => {
-    const mac = /Mac|iPhone|iPad/.test(navigator.platform)
     const onKey = (e: KeyboardEvent) => {
-      if (!(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || e.altKey) return
+      const mac = isMacNow()
+      const doUndo = matches(e, 'undo', mac)
+      if (!doUndo && !matches(e, 'redo', mac)) return
       if (isTypingTarget(e.target)) return
-      const key = e.key.toLowerCase()
-      if (key === 'z') {
-        e.preventDefault()
-        if (e.shiftKey) redo()
-        else undo()
-      } else if (key === 'y' && !mac && !e.shiftKey) {
-        e.preventDefault()
-        redo()
-      }
+      e.preventDefault()
+      if (doUndo) undo()
+      else redo()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

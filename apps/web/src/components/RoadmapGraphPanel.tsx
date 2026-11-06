@@ -4,7 +4,9 @@ import { Box, Flex, Menu, Portal, Skeleton, Stack, Text } from '@chakra-ui/react
 import { DENSITIES, type CompiledGraph, type Density, type Registry } from '@ecm/graph-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { relayoutGraph } from '@/lib/relayout'
+import { hint, isMacNow, matches } from '@/lib/shortcuts'
 import { ExportDialog } from '@/components/ExportDialog'
+import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { Legend } from '@/components/Legend'
 import { RoadmapViewer } from '@/components/RoadmapViewer'
 import { ArrangeIcon, BalancedIcon, CompactIcon, ComfortableIcon, DownloadIcon, FullscreenOffIcon, FullscreenOnIcon } from '@/components/editor/icons'
@@ -29,6 +31,9 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
   const graph = useMemo(() => (spacing === 'designed' ? designed : relayoutGraph(designed, registry, spacing)), [designed, registry, spacing])
   const panel = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
+  const [shortcuts, setShortcuts] = useState(false)
+  const [isMac, setIsMac] = useState(false)
+  useEffect(() => setIsMac(/Mac|iPhone|iPad/.test(navigator.platform)), [])
   // What is exported is the map as it is shown, with the spacing the reader chose.
   const getGraph = useCallback(() => graph, [graph])
   const [full, setFull] = useState(false)
@@ -54,6 +59,33 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
     if (document.fullscreenElement) void document.exitFullscreen()
     else void panel.current?.requestFullscreen?.()
   }
+  // ? opens the list of keyboard shortcuts (left alone in text fields and dialogs).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!matches(e, 'help.viewer', isMacNow()) || e.defaultPrevented) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      e.preventDefault()
+      setShortcuts(true)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
+  // F turns full screen on and off (ignored in text fields, with modifier keys, and where the browser has no full screen).
+  useEffect(() => {
+    if (!canFullscreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!matches(e, 'fullscreen', isMacNow()) || e.defaultPrevented) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      e.preventDefault()
+      if (document.fullscreenElement) void document.exitFullscreen()
+      else void panel.current?.requestFullscreen?.()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [canFullscreen])
   const h = full ? '100vh' : height
 
   return (
@@ -99,10 +131,11 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
               </Menu.Root>
               <ToolButton label="Export the map (PNG, JPEG, SVG or PDF)" onClick={() => setExporting(true)}><DownloadIcon /></ToolButton>
               {canFullscreen && (
-                <ToolButton label={full ? 'Exit full screen (Esc)' : 'Full screen'} onClick={toggle} active={full}>
+                <ToolButton label={full ? 'Exit full screen (F or Esc)' : hint('fullscreen', isMac, 'Full screen')} onClick={toggle} active={full}>
                   {full ? <FullscreenOffIcon /> : <FullscreenOnIcon />}
                 </ToolButton>
               )}
+              <ToolButton label={hint('help.viewer', isMac, 'Keyboard shortcuts')} onClick={() => setShortcuts(true)}><Text fontSize="sm" fontWeight="semibold" lineHeight="1">?</Text></ToolButton>
             </>
           }
         />
@@ -123,6 +156,7 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
         )}
       </Box>
       <ExportDialog open={exporting} onClose={() => setExporting(false)} getGraph={getGraph} registry={registry} title={title} container={panel} />
+      <ShortcutsDialog open={shortcuts} onClose={() => setShortcuts(false)} isMac={isMac} mode="viewer" container={panel} />
     </Flex>
   )
 }

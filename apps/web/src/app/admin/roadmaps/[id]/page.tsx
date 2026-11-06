@@ -38,6 +38,7 @@ const EditorQuery = graphql(`
       key
       state
       spec
+      keyboardShortcut
     }
   }
 `)

@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef } from 'react'
 import type { FlowEdge, FlowNode, StageData, StepData } from '../convert'
 import { isTypingTarget, newId, snapTo10 } from '../editorUtils'
+import { isMacNow, matches } from '@/lib/shortcuts'
 import { parentOffset } from '../layout'
 
 type Args = {
@@ -135,19 +136,22 @@ export function useClipboard({ nodes, edges, setNodes, setEdges }: Args) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      const mac = isMacNow()
+      const doCopy = matches(e, 'copy', mac)
+      const doCut = matches(e, 'cut', mac)
+      const doPaste = matches(e, 'paste', mac)
+      if (!doCopy && !doCut && !doPaste) return
       if (isTypingTarget(e.target)) return
       // Leave copying to the browser while words on the page are highlighted.
       if (window.getSelection()?.toString()) return
-      const key = e.key.toLowerCase()
-      if (key === 'c') {
+      if (doCopy) {
         if (copy()) e.preventDefault()
-      } else if (key === 'x') {
+      } else if (doCut) {
         if (gather().picked.length) {
           e.preventDefault()
           cut()
         }
-      } else if (key === 'v') {
+      } else if (doPaste) {
         if (clip.current) {
           e.preventDefault()
           paste()

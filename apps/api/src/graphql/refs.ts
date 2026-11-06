@@ -15,6 +15,7 @@ export const RegistryEntryRef = builder.objectRef<{
   key: string
   spec: unknown
   state: string
+  keyboardShortcut: string | null
 }>('RegistryEntry')
 RegistryEntryRef.implement({
   fields: (t) => ({
@@ -22,6 +23,7 @@ RegistryEntryRef.implement({
     key: t.exposeString('key'),
     spec: t.field({ type: 'JSON', resolve: (e) => e.spec }),
     state: t.exposeString('state'),
+    keyboardShortcut: t.exposeString('keyboardShortcut', { nullable: true }),
   }),
 })
 

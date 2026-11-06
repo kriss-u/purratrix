@@ -12,6 +12,8 @@ export type NodeSpec = {
   weight: number
   icon: string | null
   meaning: string
+  /** The key that picks this node type from the keyboard, after the node leader key. Kept beside the spec, not in it. */
+  keyboardShortcut?: string | null
 }
 
 export type ConnectorSpec = {
@@ -22,6 +24,8 @@ export type ConnectorSpec = {
   dash: string | null
   /** What the connector means to a reader, shown in the legend. */
   meaning?: string
+  /** The key that picks this kind of line from the keyboard, after the line leader key. Kept beside the spec, not in it. */
+  keyboardShortcut?: string | null
 }
 
 export type Registry = {

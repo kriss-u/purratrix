@@ -78,6 +78,13 @@
       "when": 1793899429889,
       "tag": "0010_program_abbreviation",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793930196397,
+      "tag": "0011_registry_shortcuts",
+      "breakpoints": true
     }
   ]
 }

@@ -146,6 +146,7 @@ type Query {
 
 type RegistryEntry {
   key: String!
+  keyboardShortcut: String
   kind: String!
   spec: JSON!
   state: String!

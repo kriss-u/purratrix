@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, stageCorner, type FlowEdge, type FlowNode } from '../convert'
 import { DRAG_TYPE, STAGE_KEY } from '../editorConstants'
 import { newId, snapTo10 } from '../editorUtils'
+import { isMacNow, matches } from '@/lib/shortcuts'
 
 type Args = {
   registry: Registry
@@ -122,7 +123,7 @@ export function useAddItems({ registry, setNodes, setEdges, hintNew, attachNew, 
   useEffect(() => {
     if (!armed) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (matches(e, 'cancel', isMacNow())) {
         // Marked as handled, in case the browser honours that and stays in full screen.
         e.preventDefault()
         putDown()

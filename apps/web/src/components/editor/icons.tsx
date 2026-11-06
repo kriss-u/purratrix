@@ -206,3 +206,24 @@ export const FullscreenOffIcon = () => (
     <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
   </Svg>
 )
+export const DottedIcon = () => (
+  <Svg>
+    <circle cx="5" cy="18" r="2" />
+    <circle cx="19" cy="6" r="2" />
+    <path d="M7.5 16.5l1.2-1.2M11 13l1.2-1.2M14.5 9.5l1.2-1.2" strokeDasharray="0.1 3.4" />
+  </Svg>
+)
+export const EndsIcon = () => (
+  <Svg>
+    <path d="M12 3v10" strokeDasharray="2.5 2.5" />
+    <rect x="7" y="14" width="10" height="6" rx="1.5" />
+  </Svg>
+)
+export const StepTypeLineIcon = () => (
+  <Svg>
+    <circle cx="5" cy="19" r="2" />
+    <circle cx="19" cy="9" r="2" />
+    <path d="M7 19h5a3 3 0 0 0 3-3v-4" strokeDasharray="3 3" />
+    <path d="M18 2v4M16 4h4" />
+  </Svg>
+)

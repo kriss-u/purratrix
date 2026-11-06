@@ -6,7 +6,7 @@ let blankImage: HTMLImageElement | undefined
 const blank = () => (blankImage ??= Object.assign(new Image(), { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }))
 
 /** A palette card. Drag it onto the canvas, or click it to add at the centre of the view. */
-export function PaletteItem({ dragKey, label, armed, onClick, onDragStart, children }: { dragKey: string; label: string; armed: boolean; onClick: () => void; onDragStart: (key: string) => void; children: React.ReactNode }) {
+export function PaletteItem({ dragKey, label, armed, chord, onClick, onDragStart, children }: { dragKey: string; label: string; armed: boolean; /** The keys that pick this item, shown at the end of the card (such as "T S"). */ chord?: string; onClick: () => void; onDragStart: (key: string) => void; children: React.ReactNode }) {
   return (
     <Flex
       as="button"
@@ -33,7 +33,12 @@ export function PaletteItem({ dragKey, label, armed, onClick, onDragStart, child
       _hover={{ bg: 'bg.muted' }}
       _active={{ cursor: 'grabbing' }}
     >
-      <Box pointerEvents="none">{children}</Box>
+      <Box pointerEvents="none" minW="0">{children}</Box>
+      {chord && (
+        <Box as="kbd" ml="auto" flexShrink={0} pointerEvents="none" fontSize="10px" fontWeight="semibold" fontFamily="inherit" color="fg.muted" px="1.5" py="0.5" borderWidth="1px" borderColor="border.muted" borderBottomWidth="2px" borderRadius="sm" aria-label={`Shortcut ${chord}`}>
+          {chord}
+        </Box>
+      )}
     </Flex>
   )
 }

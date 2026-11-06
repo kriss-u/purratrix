@@ -1,0 +1,3 @@
+ALTER TABLE "registry_entry" ADD COLUMN "keyboard_shortcut" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "registry_entry_shortcut_key" ON "registry_entry" USING btree ("kind","keyboard_shortcut") WHERE "registry_entry"."keyboard_shortcut" is not null;--> statement-breakpoint
+ALTER TABLE "registry_entry" ADD CONSTRAINT "registry_entry_shortcut_check" CHECK ("registry_entry"."keyboard_shortcut" is null or ("registry_entry"."kind" in ('node', 'connector') and "registry_entry"."keyboard_shortcut" ~ '^[A-Z0-9]$'));

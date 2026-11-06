@@ -3,6 +3,7 @@
 import { Box, Stack, Text } from '@chakra-ui/react'
 import { renderNode, type CompiledNode, type ConditionClauseT, type ConnectorSpec, type Registry } from '@ecm/graph-core'
 import { useState } from 'react'
+import { isMacNow, matches } from '@/lib/shortcuts'
 
 export type Side = 'top' | 'right' | 'bottom' | 'left'
 
@@ -66,7 +67,7 @@ export function SidePicker({ label, step, registry, side, connector, arrow, onCh
             return (
               <g key={sd} role="button" tabIndex={0} aria-label={`${label}: ${sd}`} aria-pressed={on} style={{ cursor: 'pointer', outline: 'none' }}
                 onClick={() => onChange(sd)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onChange(sd) } }}
+                onKeyDown={(e) => { if (matches(e, 'control.activate', isMacNow())) { e.preventDefault(); onChange(sd) } }}
                 onMouseEnter={() => setHover(sd)} onMouseLeave={() => setHover(null)}>
                 <circle cx={cx} cy={cy} r={12} fill="transparent" />
                 <circle cx={cx} cy={cy} r={on ? 6 : hover === sd ? 5.5 : 4.5} fill={on ? '#2563EB' : '#fff'} stroke={on || hover === sd ? '#2563EB' : '#71717a'} strokeWidth={2} />

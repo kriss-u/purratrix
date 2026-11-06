@@ -22,6 +22,7 @@ const BucketEditorQuery = graphql(`
       key
       state
       spec
+      keyboardShortcut
     }
   }
 `)
