@@ -52,8 +52,6 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
   const gesture = useRef<{ moved: number; pinch?: number }>({ moved: 0 })
   // While the map glides to a step it animates.
   const [gliding, setGliding] = useState(false)
-  // How long the glide lasts: step navigation moves further, so it is slower than a double click zoom.
-  const [glideMs, setGlideMs] = useState(450)
   // The step the reader last clicked or jumped to. It stays outlined and glowing, and the previous and next buttons move along the route from it.
   const [current, setCurrent] = useState<string | null>(null)
   const [datesOpen, setDatesOpen] = useState(true)
@@ -134,7 +132,6 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
       if (next.k < READABLE) next = frameFor(neighbours)
       if (next.k < READABLE) next = frameFor(new Set())
       clearTimeout(glide.current)
-      setGlideMs(450)
       setGliding(true)
       setView(next)
       setCurrent(id)
@@ -186,31 +183,6 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
   useEffect(() => {
     if (refit > 0) fit(true)
   }, [refit, fit])
-
-  const lastClick = useRef(0)
-  /**
-   * A click that follows another within 350ms zooms in by 1.6× (a bigger step than the + button) around the spot clicked; with Shift it zooms back out by the same amount.
-   * This is done from the clicks themselves instead of the browser's double click event, which fires once per pair, so clicking quickly keeps zooming with every click.
-   * Real steps are left out, since a click on one opens its details; groups and empty canvas both zoom.
-   */
-  const zoomOnRapidClick = (e: React.MouseEvent) => {
-    const el = frame.current
-    const prev = lastClick.current
-    lastClick.current = e.timeStamp
-    if (!el || gesture.current.moved > 4 || e.timeStamp - prev > 350) return
-    const hit = (e.target as Element).closest('[data-node-id]')
-    const node = hit ? byId.get(hit.getAttribute('data-node-id') ?? '') : undefined
-    if (node && registry.nodes[node.typeKey]?.shape !== 'group') {
-      lastClick.current = 0
-      return
-    }
-    const { left, top } = el.getBoundingClientRect()
-    clearTimeout(glide.current)
-    setGlideMs(120)
-    setGliding(true)
-    glide.current = setTimeout(() => setGliding(false), 180)
-    zoomAt(e.shiftKey ? 1 / 1.6 : 1.6, e.clientX - left, e.clientY - top)
-  }
 
   // Left and right arrow keys step back and forward along the route. Right with no step chosen yet goes to the start.
   useEffect(() => {
@@ -282,7 +254,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           cursor="grab"
           userSelect="none"
           bg="#fafafa"
-          style={{ ...gridStyle(view), transition: gliding ? `background-position ${glideMs}ms ease-out` : undefined }}
+          style={{ ...gridStyle(view), transition: gliding ? 'background-position 0.45s ease' : undefined }}
           css={{ touchAction: 'pan-y' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -291,7 +263,6 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           onClick={(e) => {
             // A drag that ends over a step is not a click on it.
             if (gesture.current.moved <= 4) pick(e.target)
-            zoomOnRapidClick(e)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') pick(e.target)
@@ -299,7 +270,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
         >
           {placed ? (
             <Box
-              style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? `transform ${glideMs}ms ease-out` : undefined }}
+              style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? 'transform 0.45s ease' : undefined }}
               css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(217,70,239,0.75)) drop-shadow(0 0 14px rgba(217,70,239,0.4))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#C026D3', strokeWidth: 4 } } : {}) }}
               dangerouslySetInnerHTML={{ __html: svg }}
             />

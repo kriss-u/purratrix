@@ -153,14 +153,14 @@ export function Legend({ registry, bare = false }: { registry: Registry; bare?: 
             <Heading>ON THE MAP</Heading>
             <Row name="Start" meaning="Where the route begins">
               <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
-                <line x1="24" y1="22" x2="24" y2="7" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
-                <g dangerouslySetInnerHTML={{ __html: leadMarker('start', { x: 24, y: 6 }, '#2563EB', 'top') }} />
+                <line x1="9" y1="12" x2="45" y2="12" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
+                <g dangerouslySetInnerHTML={{ __html: leadMarker('start', { x: 8, y: 12 }, '#2563EB', 'left') }} />
               </svg>
             </Row>
             <Row name="End" meaning="Where the route finishes">
               <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
-                <line x1="24" y1="2" x2="24" y2="16" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
-                <g dangerouslySetInnerHTML={{ __html: leadMarker('end', { x: 24, y: 19 }, '#2563EB', 'bottom') }} />
+                <line x1="3" y1="12" x2="39" y2="12" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
+                <g dangerouslySetInnerHTML={{ __html: leadMarker('end', { x: 40, y: 12 }, '#2563EB', 'right') }} />
               </svg>
             </Row>
             <Row name="Stage divider" meaning={divider?.meaning || 'A new stage starts here'}>
