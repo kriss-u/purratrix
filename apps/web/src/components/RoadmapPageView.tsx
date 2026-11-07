@@ -1,4 +1,4 @@
-import { Box, Container, Flex, Heading, Text } from '@chakra-ui/react'
+import { Box, Flex, Heading, Text } from '@chakra-ui/react'
 import type { CompiledGraph, Registry } from '@ecm/graph-core'
 import type { ReactNode } from 'react'
 import { RoadmapGraphPanel } from '@/components/RoadmapGraphPanel'
@@ -14,24 +14,23 @@ export type RoadmapView = { title: string; program: string; degree: string; grap
 export function RoadmapPageView({ roadmap, registry: reg, top }: { roadmap: RoadmapView; registry: Registry; top?: ReactNode }) {
   const graph = roadmap.graph
   return (
-    <Flex direction="column" minH="100vh">
+    <Flex direction="column" minH="100dvh">
       {top}
-      <SiteHeader />
-      <Container maxW="1280px" px="0" flex="1">
-        <Text fontSize="sm" color="gray.600" mt="6">
-          Programs / {roadmap.program} / {roadmap.degree.split(' ')[0]}
-        </Text>
-        <Flex justify="space-between" align="center" mt="3">
-          <Heading as="h1" fontSize="3xl" fontWeight="bold" letterSpacing="-0.01em">
+      <SiteHeader wide />
+      <Flex as="main" direction="column" flex="1" minH="0">
+        <Flex align="baseline" gap="4" wrap="wrap" px="4" py="3">
+          <Heading as="h1" fontSize="xl" fontWeight="bold" letterSpacing="-0.01em">
             {roadmap.title}
           </Heading>
+          <Text fontSize="sm" color="gray.600">
+            {roadmap.program} / {roadmap.degree.split(' ')[0]}
+          </Text>
         </Flex>
-
-        <Box mt="4">
+        <Box flex="1" minH="0">
           <RoadmapGraphPanel graph={graph} registry={reg} title={`${roadmap.program} ${roadmap.degree}`} />
         </Box>
-      </Container>
-      <SiteFooter />
+      </Flex>
+      <SiteFooter wide />
     </Flex>
   )
 }

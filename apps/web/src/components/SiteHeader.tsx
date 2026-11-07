@@ -15,11 +15,11 @@ const ViewerQuery = graphql(`
 /**
  * The public top bar with the logo and main links. Shows the editor sign in entry to visitors, or a link to the editor to someone already signed in.
  */
-export async function SiteHeader() {
+export async function SiteHeader({ wide = false }: { wide?: boolean }) {
   const { viewer } = await serverQuery(ViewerQuery)
   return (
     <Box as="header" borderBottomWidth="1px" borderColor="gray.100" bg="white">
-      <Container maxW="1280px" px="0">
+      <Container maxW={wide ? 'none' : '1280px'} px={wide ? '4' : '0'}>
         <Flex h="52px" align="center" justify="space-between">
           <Logo />
           <Button asChild size="sm" borderRadius="md">

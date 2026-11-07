@@ -39,10 +39,17 @@ export function installTextMeasurer(): void {
   })
   bump()
   // The font may still be loading at this point. Measure again once it is in.
-  void document.fonts?.ready.then(() => {
+  const remeasure = () => {
     cache.clear()
     bump()
-  })
+  }
+  const fonts = document.fonts
+  if (!fonts) return
+  // `fonts.ready` can resolve before the browser has asked for the page's font at all (it only fetches a face once text uses it),
+  // which would leave the measurer on a fallback font's widths. So ask for the weights the map uses, and measure again whenever any font finishes loading.
+  fonts.addEventListener('loadingdone', remeasure)
+  const weights = [400, 500, 600, 700]
+  void Promise.allSettled(weights.map((w) => fonts.load(`${w} 14px ${family()}`))).then(() => fonts.ready).then(remeasure)
 }
 
 /** Re-renders the caller when text measuring changes, for drawings that depend on it. */

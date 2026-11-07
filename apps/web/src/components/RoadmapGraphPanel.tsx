@@ -12,7 +12,8 @@ import { RoadmapViewer } from '@/components/RoadmapViewer'
 import { ArrangeIcon, BalancedIcon, CompactIcon, ComfortableIcon, DownloadIcon, FullscreenOffIcon, FullscreenOnIcon } from '@/components/editor/icons'
 import { ToolButton } from '@/components/editor/parts/ToolButton'
 
-const HEIGHT = 'min(75vh, 900px)'
+// The page chrome (top bar, title row, footer) takes about 160px; the map and legend get the rest of the screen.
+const HEIGHT = 'max(480px, calc(100dvh - 160px))'
 
 /** The ways a reader can space the map: as the editors drew it, or one of the density presets. */
 const SPACING: [string, string, string][] = [['designed', 'As designed', 'The spacing the editors chose'], ...DENSITIES.map((d): [string, string, string] => [d.key, d.name, d.hint])]
@@ -89,7 +90,7 @@ export function RoadmapGraphPanel({ graph: designed, registry, height = HEIGHT, 
   const h = full ? '100vh' : height
 
   return (
-    <Flex ref={panel} direction={{ base: 'column', lg: 'row' }} borderRadius={full ? '0' : 'xl'} overflow="hidden" borderWidth={full ? '0' : '1px'} borderColor="border.muted" bg="white" minW="0">
+    <Flex ref={panel} direction={{ base: 'column', lg: 'row' }} borderRadius="0" overflow="hidden" borderTopWidth={full ? '0' : '1px'} borderColor="border.muted" bg="white" minW="0">
       <Box flex="1" minW="0" position="relative">
         <RoadmapViewer
           graph={graph}
