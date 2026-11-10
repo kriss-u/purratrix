@@ -21,13 +21,6 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
   const others = graph.nodes.filter((n) => !containers.includes(n))
   containers.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey])))
 
-  const dividerSpec = registry.connectors['stage_divider']
-  for (const stage of graph.stages) {
-    const g = stageGeometry(stage)
-    out.push(`<rect x="${g.bar.x}" y="${g.bar.y}" width="${g.bar.w}" height="${g.bar.h}" fill="${dividerSpec?.color ?? '#000'}"/>`)
-    out.push(`<text x="${g.label.x}" y="${g.label.y}" text-anchor="${g.label.anchor}" ${textStyle(14, SMALL_WEIGHT)} fill="#000">${esc(stage.label)}</text>`)
-  }
-
   for (const edge of graph.edges) {
     const a = byId.get(edge.source)
     const b = byId.get(edge.target)
@@ -35,6 +28,13 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
     if (!a || !b || !style) continue
     const dash = style.dash ? ` stroke-dasharray="${style.dash}" stroke-linecap="round"` : ''
     out.push(`<path d="${edgePath(edge, a, b)}" fill="none" stroke="${style.color}" stroke-width="${style.width}"${dash}/>`)
+  }
+
+  const dividerSpec = registry.connectors['stage_divider']
+  for (const stage of graph.stages) {
+    const g = stageGeometry(stage)
+    out.push(`<rect x="${g.bar.x}" y="${g.bar.y}" width="${g.bar.w}" height="${g.bar.h}" fill="${dividerSpec?.color ?? '#000'}"/>`)
+    out.push(`<text x="${g.label.x}" y="${g.label.y}" text-anchor="${g.label.anchor}" ${textStyle(14, SMALL_WEIGHT)} fill="#000">${esc(stage.label)}</text>`)
   }
 
   // Start and end lines: a straight dashed line out of one side of a step.
