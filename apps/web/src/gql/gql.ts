@@ -24,10 +24,11 @@ type Documents = {
     "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n      role\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n      keyboardShortcut\n    }\n  }\n": typeof types.EditorDraftDocument,
     "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n      role\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n      keyboardShortcut\n    }\n  }\n": typeof types.PreviewDraftDocument,
     "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n": typeof types.HomeRoadmapsDocument,
-    "\n  query Profile {\n    viewer {\n      email\n      role\n      answers\n    }\n  }\n": typeof types.ProfileDocument,
-    "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
+    "\n  query Profile {\n    viewer {\n      email\n      name\n      role\n      answers\n    }\n  }\n": typeof types.ProfileDocument,
+    "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
     "\n  query SignInSession {\n    viewer {\n      role\n    }\n  }\n": typeof types.SignInSessionDocument,
     "\n  query SignUpSession {\n    viewer {\n      role\n    }\n  }\n": typeof types.SignUpSessionDocument,
+    "\n  mutation AccountSignOut {\n    signOut\n  }\n": typeof types.AccountSignOutDocument,
     "\n  mutation CreateBucket($title: String!) {\n    createBucket(title: $title) {\n      id\n    }\n  }\n": typeof types.CreateBucketDocument,
     "\n  mutation RenameBucket($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n": typeof types.RenameBucketDocument,
     "\n  mutation ArchiveBucket($bucketId: ID!) {\n    archiveBucket(bucketId: $bucketId)\n  }\n": typeof types.ArchiveBucketDocument,
@@ -36,14 +37,17 @@ type Documents = {
     "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": typeof types.SignInDocument,
     "\n  mutation CreateRoadmap($title: String!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": typeof types.CreateRoadmapDocument,
     "\n  mutation SaveAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": typeof types.SaveAnswersDocument,
+    "\n  mutation FollowRoadmap($roadmapId: ID!) {\n    followRoadmap(roadmapId: $roadmapId) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n": typeof types.FollowRoadmapDocument,
+    "\n  mutation SetHideInapplicable($roadmapId: ID!, $hide: Boolean!) {\n    setHideInapplicable(roadmapId: $roadmapId, hide: $hide) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n": typeof types.SetHideInapplicableDocument,
+    "\n  mutation SetStepStatus($roadmapId: ID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n": typeof types.SetStepStatusDocument,
     "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": typeof types.SaveProfileAnswersDocument,
     "\n  mutation SaveProgram($id: ID, $name: String!, $abbreviation: String) {\n    saveProgram(id: $id, name: $name, abbreviation: $abbreviation) {\n      id\n    }\n  }\n": typeof types.SaveProgramDocument,
     "\n  mutation CloneProgram($id: ID!, $name: String!) {\n    cloneProgram(id: $id, name: $name) {\n      id\n    }\n  }\n": typeof types.CloneProgramDocument,
     "\n  mutation ArchiveProgram($id: ID!) {\n    archiveProgram(id: $id)\n  }\n": typeof types.ArchiveProgramDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": typeof types.SignOutDocument,
-    "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      role\n    }\n  }\n": typeof types.SiteHeaderViewerDocument,
+    "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      role\n    }\n  }\n": typeof types.SiteHeaderViewerDocument,
     "\n  mutation StudentSignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": typeof types.StudentSignInDocument,
-    "\n  mutation StudentSignUp($email: String!, $password: String!) {\n    signUp(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": typeof types.StudentSignUpDocument,
+    "\n  mutation StudentSignUp($name: String!, $email: String!, $password: String!) {\n    signUp(name: $name, email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": typeof types.StudentSignUpDocument,
     "\n  mutation SaveDegreeLevel($key: String!, $name: String!, $abbreviation: String) {\n    saveDegreeLevel(key: $key, name: $name, abbreviation: $abbreviation) {\n      key\n    }\n  }\n": typeof types.SaveDegreeLevelDocument,
     "\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n": typeof types.ArchiveDegreeLevelDocument,
     "\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n": typeof types.SaveDeadlineTypeDocument,
@@ -70,10 +74,11 @@ const documents: Documents = {
     "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n      role\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n      keyboardShortcut\n    }\n  }\n": types.EditorDraftDocument,
     "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n      role\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n      keyboardShortcut\n    }\n  }\n": types.PreviewDraftDocument,
     "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n": types.HomeRoadmapsDocument,
-    "\n  query Profile {\n    viewer {\n      email\n      role\n      answers\n    }\n  }\n": types.ProfileDocument,
-    "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
+    "\n  query Profile {\n    viewer {\n      email\n      name\n      role\n      answers\n    }\n  }\n": types.ProfileDocument,
+    "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
     "\n  query SignInSession {\n    viewer {\n      role\n    }\n  }\n": types.SignInSessionDocument,
     "\n  query SignUpSession {\n    viewer {\n      role\n    }\n  }\n": types.SignUpSessionDocument,
+    "\n  mutation AccountSignOut {\n    signOut\n  }\n": types.AccountSignOutDocument,
     "\n  mutation CreateBucket($title: String!) {\n    createBucket(title: $title) {\n      id\n    }\n  }\n": types.CreateBucketDocument,
     "\n  mutation RenameBucket($bucketId: ID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n": types.RenameBucketDocument,
     "\n  mutation ArchiveBucket($bucketId: ID!) {\n    archiveBucket(bucketId: $bucketId)\n  }\n": types.ArchiveBucketDocument,
@@ -82,14 +87,17 @@ const documents: Documents = {
     "\n  mutation SignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": types.SignInDocument,
     "\n  mutation CreateRoadmap($title: String!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {\n    createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {\n      id\n    }\n  }\n": types.CreateRoadmapDocument,
     "\n  mutation SaveAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": types.SaveAnswersDocument,
+    "\n  mutation FollowRoadmap($roadmapId: ID!) {\n    followRoadmap(roadmapId: $roadmapId) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n": types.FollowRoadmapDocument,
+    "\n  mutation SetHideInapplicable($roadmapId: ID!, $hide: Boolean!) {\n    setHideInapplicable(roadmapId: $roadmapId, hide: $hide) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n": types.SetHideInapplicableDocument,
+    "\n  mutation SetStepStatus($roadmapId: ID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n": types.SetStepStatusDocument,
     "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": types.SaveProfileAnswersDocument,
     "\n  mutation SaveProgram($id: ID, $name: String!, $abbreviation: String) {\n    saveProgram(id: $id, name: $name, abbreviation: $abbreviation) {\n      id\n    }\n  }\n": types.SaveProgramDocument,
     "\n  mutation CloneProgram($id: ID!, $name: String!) {\n    cloneProgram(id: $id, name: $name) {\n      id\n    }\n  }\n": types.CloneProgramDocument,
     "\n  mutation ArchiveProgram($id: ID!) {\n    archiveProgram(id: $id)\n  }\n": types.ArchiveProgramDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": types.SignOutDocument,
-    "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      role\n    }\n  }\n": types.SiteHeaderViewerDocument,
+    "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      role\n    }\n  }\n": types.SiteHeaderViewerDocument,
     "\n  mutation StudentSignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": types.StudentSignInDocument,
-    "\n  mutation StudentSignUp($email: String!, $password: String!) {\n    signUp(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": types.StudentSignUpDocument,
+    "\n  mutation StudentSignUp($name: String!, $email: String!, $password: String!) {\n    signUp(name: $name, email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": types.StudentSignUpDocument,
     "\n  mutation SaveDegreeLevel($key: String!, $name: String!, $abbreviation: String) {\n    saveDegreeLevel(key: $key, name: $name, abbreviation: $abbreviation) {\n      key\n    }\n  }\n": types.SaveDegreeLevelDocument,
     "\n  mutation ArchiveDegreeLevel($key: String!) {\n    archiveDegreeLevel(key: $key) {\n      key\n    }\n  }\n": types.ArchiveDegreeLevelDocument,
     "\n  mutation SaveDeadlineType($key: String!, $name: String!, $level: String!, $rules: JSON!) {\n    saveDeadlineType(key: $key, name: $name, level: $level, rules: $rules) {\n      key\n    }\n  }\n": types.SaveDeadlineTypeDocument,
@@ -163,11 +171,11 @@ export function graphql(source: "\n  query HomeRoadmaps {\n    roadmaps {\n     
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Profile {\n    viewer {\n      email\n      role\n      answers\n    }\n  }\n"): (typeof documents)["\n  query Profile {\n    viewer {\n      email\n      role\n      answers\n    }\n  }\n"];
+export function graphql(source: "\n  query Profile {\n    viewer {\n      email\n      name\n      role\n      answers\n    }\n  }\n"): (typeof documents)["\n  query Profile {\n    viewer {\n      email\n      name\n      role\n      answers\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
+export function graphql(source: "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -176,6 +184,10 @@ export function graphql(source: "\n  query SignInSession {\n    viewer {\n      
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query SignUpSession {\n    viewer {\n      role\n    }\n  }\n"): (typeof documents)["\n  query SignUpSession {\n    viewer {\n      role\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AccountSignOut {\n    signOut\n  }\n"): (typeof documents)["\n  mutation AccountSignOut {\n    signOut\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -211,6 +223,18 @@ export function graphql(source: "\n  mutation SaveAnswers($answers: JSON!) {\n  
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  mutation FollowRoadmap($roadmapId: ID!) {\n    followRoadmap(roadmapId: $roadmapId) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n"): (typeof documents)["\n  mutation FollowRoadmap($roadmapId: ID!) {\n    followRoadmap(roadmapId: $roadmapId) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetHideInapplicable($roadmapId: ID!, $hide: Boolean!) {\n    setHideInapplicable(roadmapId: $roadmapId, hide: $hide) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n"): (typeof documents)["\n  mutation SetHideInapplicable($roadmapId: ID!, $hide: Boolean!) {\n    setHideInapplicable(roadmapId: $roadmapId, hide: $hide) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetStepStatus($roadmapId: ID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n"): (typeof documents)["\n  mutation SetStepStatus($roadmapId: ID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n"): (typeof documents)["\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -231,7 +255,7 @@ export function graphql(source: "\n  mutation SignOut {\n    signOut\n  }\n"): (
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      role\n    }\n  }\n"): (typeof documents)["\n  query SiteHeaderViewer {\n    viewer {\n      email\n      role\n    }\n  }\n"];
+export function graphql(source: "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      role\n    }\n  }\n"): (typeof documents)["\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      role\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -239,7 +263,7 @@ export function graphql(source: "\n  mutation StudentSignIn($email: String!, $pa
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation StudentSignUp($email: String!, $password: String!) {\n    signUp(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n"): (typeof documents)["\n  mutation StudentSignUp($email: String!, $password: String!) {\n    signUp(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n"];
+export function graphql(source: "\n  mutation StudentSignUp($name: String!, $email: String!, $password: String!) {\n    signUp(name: $name, email: $email, password: $password) {\n      email\n      role\n    }\n  }\n"): (typeof documents)["\n  mutation StudentSignUp($name: String!, $email: String!, $password: String!) {\n    signUp(name: $name, email: $email, password: $password) {\n      email\n      role\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

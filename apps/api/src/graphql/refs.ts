@@ -1,11 +1,14 @@
 import { builder } from '../builder.js'
 import { and, eq } from 'drizzle-orm'
+import { getPersonal, getProgress } from '../personal.js'
 import { db, program, roadmap, roadmapPublished } from '../db.js'
 
-export const ViewerRef = builder.objectRef<{ email: string; role: string; answers: Record<string, string> }>('Viewer')
+export const ViewerRef = builder.objectRef<{ email: string; name?: string; role: string; answers: Record<string, string> }>('Viewer')
 ViewerRef.implement({
   fields: (t) => ({
     email: t.exposeString('email'),
+    /** What the student asked to be called; empty for the editor. */
+    name: t.string({ resolve: (v) => v.name ?? '' }),
     role: t.exposeString('role'),
     /** What the student has said about themselves, by facet key, such as { residency: "international" }. */
     answers: t.field({ type: 'JSON', resolve: (v) => v.answers }),
@@ -97,6 +100,16 @@ DegreeLevelRef.implement({
   }),
 })
 
+export const PersonalRef = builder.objectRef<{ roadmapId: string; hideInapplicable: boolean }>('PersonalRoadmap')
+PersonalRef.implement({
+  fields: (t) => ({
+    roadmapId: t.exposeID('roadmapId'),
+    hideInapplicable: t.exposeBoolean('hideInapplicable'),
+    /** What the student has marked, by step id: { stepId: "done" | "in_progress" | "skipped" }. A step with no entry is not started. */
+    progress: t.field({ type: 'JSON', resolve: (p, _args, ctx) => (ctx.viewer?.role === 'student' ? getProgress(ctx.viewer.id, p.roadmapId) : {}) }),
+  }),
+})
+
 export const PublishedRoadmapRef = builder.objectRef<{
   id: string
   slug: string
@@ -113,6 +126,12 @@ PublishedRoadmapRef.implement({
     program: t.exposeString('program'),
     degree: t.exposeString('degree'),
     graph: t.field({ type: 'JSON', resolve: (r) => r.graph }),
+    /** The signed in student's own copy of this roadmap, or null if they have not personalized or started tracking it. */
+    personal: t.field({
+      type: PersonalRef,
+      nullable: true,
+      resolve: (r, _args, ctx) => (ctx.viewer?.role === 'student' ? getPersonal(ctx.viewer.id, r.id) : null),
+    }),
   }),
 })
 

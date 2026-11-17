@@ -122,6 +122,52 @@ export const appUser = pgTable('app_user', {
   /** Always stored lower case and trimmed, so one address cannot register twice. */
   email: text('email').notNull().unique('app_user_email_key'),
   passwordHash: text('password_hash').notNull(),
+  /** What the student asked to be called. Shown in the header and on the profile. */
+  name: text('name').notNull().default(''),
   answers: jsonb('answers').notNull().default({}),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })
+
+/**
+ * A student's own copy of a roadmap: the roadmaps they chose to personalize or started tracking. It is made when they press "Personalize this roadmap"
+ * and also when they first change something on one (their hide setting, later a step's status), so they never have to ask for it twice.
+ * What a student has said about themselves stays on `app_user.answers`, shared by every roadmap; only choices about this one roadmap live here.
+ */
+export const userRoadmap = pgTable(
+  'user_roadmap',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    roadmapId: uuid('roadmap_id')
+      .notNull()
+      .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** Whether steps that do not apply are left out of the map (true) or only faded (false). */
+    hideInapplicable: boolean('hide_inapplicable').notNull().default(false),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.roadmapId] })],
+)
+
+/**
+ * What a student has marked a step as: in progress, done or skipped. A step with no row is "not started". It is kept by roadmap and step id, not by version,
+ * so publishing a newer version never loses anyone's marks; a mark for a step that has since been removed is simply ignored when reading.
+ */
+export const stepProgress = pgTable(
+  'step_progress',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    roadmapId: uuid('roadmap_id')
+      .notNull()
+      .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    nodeId: text('node_id').notNull(),
+    status: text('status').notNull(),
+    updatedAt: timestamp('updated_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.roadmapId, t.nodeId] }),
+    check('step_progress_status_check', sql`${t.status} in ('in_progress', 'done', 'skipped')`),
+  ],
+)

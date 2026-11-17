@@ -1,6 +1,7 @@
 import type { CompiledNode } from '../compile'
 import { leadEnd } from '../markers'
 import type { LeadLineT } from '../schema'
+import { isTrackable, statusBadgeSvg, type StepStatus } from '../status'
 import { type NodeSpec } from './types'
 import { plainWeight, textStyle, esc, measureText, wrapText } from './text'
 import { iconSvg } from './icons'
@@ -48,7 +49,7 @@ export function fitTitle(title: string, width: number, bodyHeight: number, fontS
 /** How faded a step is drawn when it is not for the reader. */
 export const DIM_OPACITY = 0.35
 
-export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number; dim?: boolean }): string {
+export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number; dim?: boolean; status?: StepStatus }): string {
   const s: NodeSpec = spec ?? {
     key: node.typeKey, name: node.typeKey, shape: 'rounded_box', fill: '#fff', border: '#999',
     borderWidth: 1, radius: 8, text: '#000', weight: 500, icon: null, meaning: '',
@@ -56,9 +57,12 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
   const { x, y, w, h } = node
   const weight = plainWeight(s.weight)
   const isContainer = s.shape === 'container'
-  const dash = s.shape === 'dashed_box' ? ' stroke-dasharray="6 4"' : ''
   const radius = s.shape === 'pill' ? h / 2 : s.radius
   const fill = s.fill === 'transparent' ? 'none' : s.fill
+  // A marked step keeps its shape and its text exactly as they are. Its status is an icon on its top border (drawn below); a skipped step also has a dashed border and a struck-through title.
+  const status = !isContainer && s.shape !== 'group' && isTrackable(s) ? options?.status : undefined
+  // A skipped step has a dashed border, like an optional one.
+  const dash = s.shape === 'dashed_box' || status === 'skipped' ? ' stroke-dasharray="6 4"' : ''
   const border = s.borderWidth > 0 && s.border !== 'none' ? ` stroke="${s.border}" stroke-width="${s.borderWidth}"` : ''
   const parts: string[] = [`<g data-node-id="${esc(node.id)}" class="rm-node${options?.dim ? ' rm-dim' : ''}"${options?.dim ? ` opacity="${DIM_OPACITY}"` : ''} tabindex="0" role="button" aria-label="${esc(node.title)}">`]
   parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${fill}"${border}${dash}/>`)
@@ -83,7 +87,9 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
     const body = h - footerHeight(deco, w)
     // The box is what was drawn and placed, so the title adapts to it: if it wraps onto more lines than the box has room for (the stored size was
     // fitted with an estimate of the font, and the real font can be a little wider), it is set slightly smaller until it fits, never over the border.
+    // A marked step adds nothing to the step, so the title has all of its room. A skipped step's title is struck through.
     const fit = fitTitle(node.title, w - PAD_X * 2 - iconSpace, body, fontSize, weight)
+    const titleStyle = (size: number) => (status === 'skipped' ? textStyle(size, weight).replace(/"$/, ';text-decoration:line-through"') : textStyle(size, weight))
     const lines = fit.lines
     const lineHeight = (NODE_LINE * fit.fontSize) / NODE_FONT
     const mid = y + body / 2
@@ -95,15 +101,17 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
       const left = x + (w - blockW) / 2
       if (iconSpace) parts.push(iconSvg(s.icon, left + 10, mid, s.text))
       lines.forEach((line, i) => {
-        parts.push(`<text class="rm-title" x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" ${textStyle(fit.fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
+        parts.push(`<text class="rm-title" x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" ${titleStyle(fit.fontSize)} fill="${s.text}">${esc(line)}</text>`)
       })
     } else {
       if (iconSpace) parts.push(iconSvg(s.icon, x + 24, mid, s.text))
       lines.forEach((line, i) => {
-        parts.push(`<text class="rm-title" x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" ${textStyle(fit.fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
+        parts.push(`<text class="rm-title" x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" ${titleStyle(fit.fontSize)} fill="${s.text}">${esc(line)}</text>`)
       })
     }
   }
+
+  if (status) parts.push(statusBadgeSvg(status, x, y, w))
 
   if (!isContainer && s.shape !== 'group') {
     const footer = footerMarkup({ conditionText: node.conditionText, deadlineLabel: node.deadline?.label }, x, y, w, h, radius)

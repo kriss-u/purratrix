@@ -6,7 +6,7 @@ import type { Answers } from '@ecm/graph-core'
 
 export type Viewer =
   | { role: 'editor'; email: string; answers: Answers }
-  | { role: 'student'; email: string; id: string; answers: Answers }
+  | { role: 'student'; email: string; name: string; id: string; answers: Answers }
   | null
 
 export type Context = {

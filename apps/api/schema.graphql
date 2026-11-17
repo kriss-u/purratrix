@@ -68,6 +68,7 @@ type Mutation {
   createBucket(title: String!): Bucket!
   createRoadmap(degreeLevel: String!, programId: ID!, season: String!, title: String!, year: Int!): RoadmapSummary!
   discardDraft(roadmapId: ID!): DiscardDraftResult!
+  followRoadmap(roadmapId: ID!): PersonalRoadmap!
   publishBucket(bucketId: ID!): PublishBucketResult!
   publishRoadmap(confirmHeldBack: Boolean, roadmapId: ID!): PublishResult!
   renameBucket(bucketId: ID!, title: String!): Boolean!
@@ -79,16 +80,24 @@ type Mutation {
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
   saveProgram(abbreviation: String, id: ID, name: String!): Program!
   setDeadlinesLocked(locked: Boolean!, roadmapId: ID!): TermState!
+  setHideInapplicable(hide: Boolean!, roadmapId: ID!): PersonalRoadmap!
   setRoadmapTerm(degreeLevel: String!, roadmapId: ID!, season: String!, year: Int!): TermState!
+  setStepStatus(nodeId: String!, roadmapId: ID!, status: String): PersonalRoadmap!
   setTermDate(date: String, roadmapId: ID!, type: String!): TermState!
   signIn(email: String!, password: String!): Viewer!
   signOut: Boolean!
-  signUp(email: String!, password: String!): Viewer!
+  signUp(email: String!, name: String!, password: String!): Viewer!
 }
 
 type NextDraft {
   rev: Int!
   versionId: ID!
+}
+
+type PersonalRoadmap {
+  hideInapplicable: Boolean!
+  progress: JSON!
+  roadmapId: ID!
 }
 
 type Program {
@@ -125,6 +134,7 @@ type PublishedRoadmap {
   degree: String!
   graph: JSON!
   id: ID!
+  personal: PersonalRoadmap
   program: String!
   slug: String!
   title: String!
@@ -187,5 +197,6 @@ type TermState {
 type Viewer {
   answers: JSON!
   email: String!
+  name: String!
   role: String!
 }

@@ -11,7 +11,8 @@ import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, 
 import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.js'
 import { Term } from '@ecm/graph-core'
 import { env } from '../env.js'
-import { ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
+import { ensurePersonal, setStepStatus } from '../personal.js'
+import { PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
 
 /** Sets the signed session cookie. */
 function startSession(ctx: Context, value: string) {
@@ -195,11 +196,12 @@ builder.mutationFields((t) => ({
   signUp: t.field({
     type: ViewerRef,
     args: {
+      name: t.arg.string({ required: true }),
       email: t.arg.string({ required: true }),
       password: t.arg.string({ required: true }),
     },
-    resolve: async (_root, { email, password }, ctx) => {
-      const student = await signUpStudent(email, password)
+    resolve: async (_root, { name, email, password }, ctx) => {
+      const student = await signUpStudent(name, email, password)
       startSession(ctx, `${STUDENT_PREFIX}${student.id}`)
       return { ...student, role: 'student' }
     },
@@ -222,6 +224,24 @@ builder.mutationFields((t) => ({
 }))
 
 builder.mutationFields((t) => ({
+  followRoadmap: t.field({
+    type: PersonalRef,
+    authScopes: { student: true },
+    args: { roadmapId: t.arg.id({ required: true }) },
+    resolve: (_root, { roadmapId }, ctx) => ensurePersonal((ctx.viewer as { id: string }).id, String(roadmapId)),
+  }),
+  setStepStatus: t.field({
+    type: PersonalRef,
+    authScopes: { student: true },
+    args: { roadmapId: t.arg.id({ required: true }), nodeId: t.arg.string({ required: true }), status: t.arg.string({ required: false }) },
+    resolve: (_root, { roadmapId, nodeId, status }, ctx) => setStepStatus((ctx.viewer as { id: string }).id, String(roadmapId), nodeId, status),
+  }),
+  setHideInapplicable: t.field({
+    type: PersonalRef,
+    authScopes: { student: true },
+    args: { roadmapId: t.arg.id({ required: true }), hide: t.arg.boolean({ required: true }) },
+    resolve: (_root, { roadmapId, hide }, ctx) => ensurePersonal((ctx.viewer as { id: string }).id, String(roadmapId), hide),
+  }),
   createBucket: t.field({
     type: BucketRef,
     authScopes: { editor: true },

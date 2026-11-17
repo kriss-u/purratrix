@@ -5,12 +5,13 @@ import { FONT, SMALL_WEIGHT, textStyle, esc } from './text'
 import { edgePath, leadMarker, LEAD_CONNECTOR } from './edges'
 import { stageGeometry } from './stage'
 import { DIM_OPACITY, renderNode } from './nodeRender'
+import type { StepStatus } from '../status'
 
 /**
  * Renders a compiled roadmap as a standalone SVG string. The registry supplies every style, so a node
  * only needs its type key. The same output is used for the public page, previews and file export.
  */
-export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry, view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string> }): string {
+export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry, view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, StepStatus> }): string {
   const dim = view?.dim ?? new Set<string>()
   const hide = view?.hide ?? new Set<string>()
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
@@ -22,7 +23,7 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry, view?
   const shown = graph.nodes.filter((n) => !hide.has(n.id))
   const containers = shown.filter((n) => registry.nodes[n.typeKey]?.shape === 'container' || registry.nodes[n.typeKey]?.shape === 'group')
   const others = shown.filter((n) => !containers.includes(n))
-  containers.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey], { dim: dim.has(n.id) })))
+  containers.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey], { dim: dim.has(n.id), status: view?.status?.get(n.id) })))
 
   for (const edge of graph.edges) {
     const a = byId.get(edge.source)
@@ -54,7 +55,7 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry, view?
     }
   }
 
-  others.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey], { dim: dim.has(n.id) })))
+  others.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey], { dim: dim.has(n.id), status: view?.status?.get(n.id) })))
   out.push('</svg>')
   return out.join('')
 }

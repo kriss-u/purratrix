@@ -8,26 +8,29 @@ import { hashPassword, needsRehash, verifyPassword } from './password.js'
 
 const Email = z.string().trim().toLowerCase().pipe(z.email().max(254))
 // A ceiling as well as a floor: hashing cost grows with nothing, but there is no reason to accept a megabyte "password".
+const Name = z.string().trim().min(1, 'Enter your name').max(100)
 const Password = z.string().min(8, 'Use at least 8 characters').max(200)
 
-export type Student = { id: string; email: string; answers: Answers }
+export type Student = { id: string; email: string; name: string; answers: Answers }
 
 const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 
 // Checked against when an email is unknown, so signing in takes about as long whether or not the account exists.
 const DUMMY_HASH = hashPassword('not-a-real-password', env.SESSION_SECRET)
 
-const toStudent = (row: { id: string; email: string; answers: unknown }): Student => ({ id: row.id, email: row.email, answers: cleanAnswers(row.answers) })
+const toStudent = (row: { id: string; email: string; name: string; answers: unknown }): Student => ({ id: row.id, email: row.email, name: row.name, answers: cleanAnswers(row.answers) })
 
 /** Creates a student account. The email is stored lower case and may be registered once. */
-export async function signUpStudent(emailInput: string, passwordInput: string): Promise<Student> {
+export async function signUpStudent(nameInput: string, emailInput: string, passwordInput: string): Promise<Student> {
+  const name = Name.safeParse(nameInput)
+  if (!name.success) throw bad(name.error.issues[0]?.message ?? 'Enter your name')
   const email = Email.safeParse(emailInput)
   if (!email.success) throw bad('Enter a valid email address')
   const password = Password.safeParse(passwordInput)
   if (!password.success) throw bad(password.error.issues[0]?.message ?? 'Choose a different password')
   const [row] = await db
     .insert(appUser)
-    .values({ email: email.data, passwordHash: hashPassword(password.data, env.SESSION_SECRET) })
+    .values({ name: name.data, email: email.data, passwordHash: hashPassword(password.data, env.SESSION_SECRET) })
     .onConflictDoNothing()
     .returning()
   if (!row) throw bad('That email already has an account. Sign in instead.')

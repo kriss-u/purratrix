@@ -3,12 +3,13 @@ import NextLink from 'next/link'
 import { graphql } from '@/gql'
 import { serverQuery } from '@/lib/server-api'
 import { Logo } from './Logo'
-import { SignOutButton } from './SignOutButton'
+import { AccountMenu } from './AccountMenu'
 
 const ViewerQuery = graphql(`
   query SiteHeaderViewer {
     viewer {
       email
+      name
       role
     }
   }
@@ -28,10 +29,7 @@ export async function SiteHeader({ wide = false }: { wide?: boolean }) {
             {viewer?.role === 'editor' ? (
               <Button asChild size="sm" borderRadius="md"><NextLink href="/admin">Open editor</NextLink></Button>
             ) : viewer ? (
-              <>
-                <Button asChild size="sm" variant="ghost" borderRadius="md"><NextLink href="/profile">{viewer.email}</NextLink></Button>
-                <SignOutButton to="/" />
-              </>
+              <AccountMenu name={viewer.name} email={viewer.email} />
             ) : (
               <>
                 <Button asChild size="sm" variant="ghost" borderRadius="md"><NextLink href="/signin">Sign in</NextLink></Button>

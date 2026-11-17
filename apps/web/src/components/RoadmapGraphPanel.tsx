@@ -26,7 +26,7 @@ const SPACING_ICON: Record<string, React.ReactNode> = { designed: <ArrangeIcon /
  * and the legend stays the same size however far the map is zoomed. On a narrow screen the strip becomes a section under the map.
  * A button at the end of the map's controls puts the whole piece (map and legend) on the full screen, so nothing else on the page is in the way; Escape or the same button leaves it.
  */
-export function RoadmapGraphPanel({ graph: designed, registry, view, height = HEIGHT, title = 'roadmap' }: { graph: CompiledGraph; registry: Registry; view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string> }; height?: string; title?: string }) {
+export function RoadmapGraphPanel({ graph: designed, registry, view, stepExtra, statusMenu, aside, height = HEIGHT, title = 'roadmap' }: { graph: CompiledGraph; registry: Registry; view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, import('@ecm/graph-core').StepStatus> }; aside?: React.ReactNode; statusMenu?: import('react').ComponentProps<typeof RoadmapViewer>['statusMenu']; stepExtra?: (node: import('@ecm/graph-core').CompiledNode) => React.ReactNode; height?: string; title?: string }) {
   // How roomy the map is: as the editors drew it, or laid out again for one of the density presets. Readers choose; nothing is saved.
   const [spacing, setSpacing] = useState<'designed' | Density>('designed')
   const graph = useMemo(() => (spacing === 'designed' ? designed : relayoutGraph(designed, registry, spacing)), [designed, registry, spacing])
@@ -96,6 +96,8 @@ export function RoadmapGraphPanel({ graph: designed, registry, view, height = HE
           graph={graph}
           registry={registry}
           view={view}
+          stepExtra={stepExtra}
+          statusMenu={statusMenu}
           height={h}
           refit={refit}
           onReady={() => setReady(true)}
@@ -143,6 +145,7 @@ export function RoadmapGraphPanel({ graph: designed, registry, view, height = HE
         />
       </Box>
       <Box w={{ base: 'full', lg: '280px' }} flexShrink={0} borderTopWidth={{ base: '1px', lg: '0' }} borderLeftWidth={{ base: '0', lg: '1px' }} borderColor="border.muted" h={{ lg: h }} overflowY={{ lg: 'auto' }} p="4">
+        {aside}
         <Text fontWeight="semibold" mb="3">Legend</Text>
         {ready ? (
           <Legend registry={registry} bare />

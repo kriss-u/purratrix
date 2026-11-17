@@ -5,7 +5,7 @@ import { PersonalizedRoadmap, type PersonalViewer } from '@/components/Personali
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 
-export type RoadmapView = { title: string; program: string; degree: string; graph: CompiledGraph }
+export type RoadmapView = { id?: string; personal?: { hideInapplicable: boolean; progress?: unknown } | null; title: string; program: string; degree: string; graph: CompiledGraph }
 
 /**
  * The reader-facing roadmap page: header, legend and the SVG graph with a step drawer.
@@ -18,7 +18,15 @@ export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null }: 
       {top}
       <SiteHeader wide />
       <Flex as="main" direction="column" flex="1" minH="0">
-        <Flex align="baseline" gap="4" wrap="wrap" px="4" py="3">
+        <PersonalizedRoadmap
+          graph={graph}
+          registry={reg}
+          title={`${roadmap.program} ${roadmap.degree}`}
+          viewer={viewer}
+          roadmapId={roadmap.id}
+          personal={roadmap.personal ?? null}
+          heading={
+            <Flex align="baseline" gap="4" wrap="wrap">
           <Heading as="h1" fontSize="xl" fontWeight="bold" letterSpacing="-0.01em">
             {roadmap.title}
           </Heading>
@@ -26,9 +34,8 @@ export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null }: 
             {roadmap.program} / {roadmap.degree.split(' ')[0]}
           </Text>
         </Flex>
-        <Box flex="1" minH="0">
-          <PersonalizedRoadmap graph={graph} registry={reg} title={`${roadmap.program} ${roadmap.degree}`} viewer={viewer} />
-        </Box>
+          }
+        />
       </Flex>
       <SiteFooter wide />
     </Flex>

@@ -14,6 +14,10 @@ const RoadmapQuery = graphql(`
       program
       degree
       graph
+      personal {
+        hideInapplicable
+        progress
+      }
     }
     viewer {
       role

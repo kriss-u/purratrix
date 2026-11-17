@@ -13,6 +13,13 @@ function Svg({ children, size = 16 }: { children: ReactNode; size?: number }) {
   )
 }
 
+export const PencilIcon = ({ size }: IconProps) => (
+  <Svg size={size}>
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </Svg>
+)
+
 export const UndoIcon = () => (
   <Svg>
     <path d="M9 14 4 9l5-5" />
