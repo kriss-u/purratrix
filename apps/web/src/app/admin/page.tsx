@@ -10,6 +10,7 @@ const AdminQuery = graphql(`
   query AdminRoadmaps {
     viewer {
       email
+      role
     }
     degreeLevels {
       key
@@ -45,7 +46,7 @@ export const dynamic = 'force-dynamic'
  */
 export default async function AdminPage() {
   const data = await serverQuery(AdminQuery).catch(() => null)
-  if (!data?.viewer) redirect('/admin/login')
+  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
 
   return (
     <AdminShell email={data.viewer.email} current="Roadmaps">

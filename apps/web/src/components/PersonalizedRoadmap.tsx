@@ -1,0 +1,182 @@
+'use client'
+
+import { useMutation } from '@apollo/client/react'
+import { Flex } from '@chakra-ui/react'
+import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, leaveOutSteps, progressCounts, stepsNotForMe, type StepStatus, type Answers, type CompiledGraph, type Registry } from '@ecm/graph-core'
+import { usePathname } from 'next/navigation'
+import { useCallback, useMemo, useState } from 'react'
+import { AnswersControls } from '@/components/AnswersControls'
+import { AppliesToMe } from '@/components/AppliesToMe'
+import { ProgressCard } from '@/components/ProgressCard'
+import { StepStatusPanel } from '@/components/StepStatusPanel'
+import { RoadmapGraphPanel } from '@/components/RoadmapGraphPanel'
+import { graphql } from '@/gql'
+import { relayoutGraph } from '@/lib/relayout'
+
+const SaveAnswersMutation = graphql(`
+  mutation SaveAnswers($answers: JSON!) {
+    saveAnswers(answers: $answers) {
+      answers
+    }
+  }
+`)
+
+const FollowMutation = graphql(`
+  mutation FollowRoadmap($roadmapId: ID!) {
+    followRoadmap(roadmapId: $roadmapId) {
+      roadmapId
+      hideInapplicable
+    }
+  }
+`)
+
+const HideMutation = graphql(`
+  mutation SetHideInapplicable($roadmapId: ID!, $hide: Boolean!) {
+    setHideInapplicable(roadmapId: $roadmapId, hide: $hide) {
+      roadmapId
+      hideInapplicable
+    }
+  }
+`)
+
+const SetStatusMutation = graphql(`
+  mutation SetStepStatus($roadmapId: ID!, $nodeId: String!, $status: String) {
+    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {
+      roadmapId
+      progress
+    }
+  }
+`)
+
+/** What the server sends as the student's marks, as a map of only the marks that are valid. */
+function toMarks(raw: unknown): Map<string, StepStatus> {
+  return new Map(Object.entries((raw ?? {}) as Record<string, unknown>).filter((e): e is [string, StepStatus] => isStepStatus(e[1])))
+}
+
+export type PersonalViewer = { role: string; answers: Answers } | null
+
+/**
+ * The roadmap graph for one reader. Nothing is asked up front: a step that depends on who the student is asks right in its drawer ("Does this apply to
+ * me?"), the answer is saved to their profile, and steps that are not for them are drawn faded (or left out, if they choose) at once. A visitor who is
+ * not signed in can answer too, for this visit only.
+ */
+export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, roadmapId, personal }: { graph: CompiledGraph; registry: Registry; title: string; viewer: PersonalViewer; heading: React.ReactNode; roadmapId?: string; personal: { hideInapplicable: boolean; progress?: unknown } | null }) {
+  const path = usePathname()
+  const isStudent = viewer?.role === 'student'
+  const [answers, setAnswers] = useState<Answers>(viewer?.answers ?? {})
+  // The student's own copy of this roadmap. It is made by "Personalize this roadmap", and also by the first answer or hide choice, so nothing is lost.
+  const [following, setFollowing] = useState(!!personal)
+  const [onlyMine, setOnlyMine] = useState(personal?.hideInapplicable ?? false)
+  const [save, { loading, error }] = useMutation(SaveAnswersMutation)
+  const [followMutation] = useMutation(FollowMutation)
+  const [statusMutation, { loading: marking }] = useMutation(SetStatusMutation)
+  const [marks, setMarks] = useState(() => toMarks(personal?.progress))
+  const [hideMutation] = useMutation(HideMutation)
+
+  const used = useMemo(() => facetsUsed(graph.nodes.map((n) => n.condition)), [graph])
+  const answeredHere = used.filter((f) => answers[f] !== undefined)
+  const notForMe = useMemo(() => stepsNotForMe(graph, answers), [graph, answers])
+  const hiding = onlyMine && notForMe.size > 0
+  // Hiding is not a gap in the map: the steps are taken out, the route is joined up, and everything is laid out and routed again, the way the editor's
+  // auto format does. Readers never edit the map; this happens by itself.
+  const shown = useMemo(() => (hiding ? relayoutGraph(leaveOutSteps(graph, notForMe), registry, 'balanced') : graph), [hiding, graph, notForMe, registry])
+  const view = useMemo(() => (notForMe.size && !hiding) || marks.size ? { dim: notForMe.size && !hiding ? notForMe : undefined, status: marks } : undefined, [notForMe, hiding, marks])
+  const counts = useMemo(() => progressCounts(graph, registry, marks, notForMe), [graph, registry, marks, notForMe])
+
+  // Marking a step starts tracking: the student's own copy of the roadmap is made by the first mark, so there is nothing to set up first.
+  const mark = useCallback(
+    (nodeId: string, status: StepStatus | null) => {
+      if (!isStudent || !roadmapId) return
+      const before = marks
+      setFollowing(true)
+      setMarks((prev) => {
+        const next = new Map(prev)
+        if (status) next.set(nodeId, status)
+        else next.delete(nodeId)
+        return next
+      })
+      void statusMutation({ variables: { roadmapId, nodeId, status } })
+        .then((r) => r.data && setMarks(toMarks(r.data.setStepStatus.progress)))
+        .catch(() => setMarks(before))
+    },
+    [isStudent, roadmapId, marks, statusMutation],
+  )
+
+  const follow = useCallback(() => {
+    if (!isStudent || !roadmapId || following) return
+    setFollowing(true)
+    void followMutation({ variables: { roadmapId } }).catch(() => setFollowing(false))
+  }, [isStudent, roadmapId, following, followMutation])
+
+  const chooseHide = useCallback(
+    (hide: boolean) => {
+      setOnlyMine(hide)
+      if (!isStudent || !roadmapId) return
+      setFollowing(true)
+      void hideMutation({ variables: { roadmapId, hide } }).catch(() => setOnlyMine(!hide))
+    },
+    [isStudent, roadmapId, hideMutation],
+  )
+
+  const answer = useCallback(
+    async (facet: string, value: string) => {
+      if (!isStudent) {
+        setAnswers((prev) => cleanAnswers({ ...prev, [facet]: value }))
+        return
+      }
+      const result = await save({ variables: { answers: { [facet]: value } } }).catch(() => null)
+      if (result?.data) {
+        setAnswers(result.data.saveAnswers.answers as Answers)
+        follow()
+      }
+    },
+    [isStudent, save, follow],
+  )
+
+  // Hovering any step a student can do (not groups or notes) offers the same three marks as the drawer.
+  const statusMenu = useMemo(
+    () => (isStudent && roadmapId ? { enabled: (n: { typeKey: string }) => isTrackable(registry.nodes[n.typeKey]), marks, onMark: mark } : undefined),
+    [isStudent, roadmapId, registry, marks, mark],
+  )
+
+  const signInHref = `/signin?next=${encodeURIComponent(path)}`
+  const stepExtra = useCallback(
+    (node: Parameters<typeof AppliesToMe>[0]['node']) => (
+      <>
+        <AppliesToMe node={node} answers={answers} signedIn={isStudent || viewer?.role === 'editor'} signInHref={signInHref} busy={loading} onAnswer={answer} />
+        {isTrackable(registry.nodes[node.typeKey]) && viewer?.role !== 'editor' && (
+          <StepStatusPanel status={marks.get(node.id)} canTrack={isStudent && !!roadmapId} signInHref={signInHref} busy={marking} onChange={(s) => mark(node.id, s)} />
+        )}
+      </>
+    ),
+    [answers, isStudent, viewer?.role, signInHref, loading, answer, registry, marks, marking, mark, roadmapId],
+  )
+
+  const controls = (
+    <AnswersControls
+      used={used}
+      answers={answers}
+      busy={loading}
+      failed={!!error}
+      hidden={notForMe.size}
+      onlyMine={onlyMine}
+      showSignIn={!viewer}
+      signInHref={signInHref}
+      following={following}
+      onFollow={follow}
+      onOnlyMine={chooseHide}
+      onAnswer={answer}
+    />
+  )
+
+  return (
+    <>
+      {/* The title row and the reader's answers share one line, so personalizing takes no room of its own. */}
+      <Flex align="center" justify="space-between" gap="4" wrap="wrap" px="4" py="3">
+        {heading}
+        {controls}
+      </Flex>
+      <RoadmapGraphPanel graph={shown} registry={registry} view={view} statusMenu={statusMenu} aside={isStudent && following ? <ProgressCard counts={counts} /> : undefined} stepExtra={stepExtra} title={title} />
+    </>
+  )
+}

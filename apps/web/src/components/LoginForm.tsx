@@ -38,7 +38,7 @@ export function LoginForm() {
       onSubmit={async (e: React.FormEvent) => {
         e.preventDefault()
         const result = await signIn({ variables: { email, password } }).catch(() => null)
-        if (result?.data) router.replace('/admin')
+        if (result?.data) router.replace(result.data.signIn.role === 'editor' ? '/admin' : '/')
       }}
     >
       <Heading as="h1" fontSize="2xl" fontWeight="bold">Sign in</Heading>

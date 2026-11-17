@@ -1,5 +1,6 @@
 import { Box, Grid, Text } from '@chakra-ui/react'
 import { PaletteSwatch } from '@/components/editor/PaletteSwatch'
+import { StatusSwatch } from '@/components/StatusIcon'
 import { footerHeight, footerMarkup, leadMarker, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
 
 const SWATCH_W = 68
@@ -175,6 +176,12 @@ export function Legend({ registry, bare = false }: { registry: Registry; bare?: 
               <LineSample color={c.color} width={c.width} dash={c.dash} />
             </Row>
           ))}
+        </Box>
+        <Box>
+          <Heading>YOUR PROGRESS</Heading>
+          <Row name="Done" quiet><StatusSwatch status="done" /></Row>
+          <Row name="In progress" quiet><StatusSwatch status="in_progress" /></Row>
+          <Row name="Skipped (struck through)" quiet><StatusSwatch status="skipped" /></Row>
         </Box>
       </Grid>
     </Box>

@@ -1,10 +1,14 @@
 'use client'
 
 import { Badge, Box, CloseButton, Drawer, Flex, Link, Portal, Separator, Skeleton, Stack, Text } from '@chakra-ui/react'
-import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry } from '@ecm/graph-core'
+import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry, type StepStatus } from '@ecm/graph-core'
 import { useMeasureVersion } from '@/lib/measure'
 import { isMacNow, matches } from '@/lib/shortcuts'
 import { Markdown } from './Markdown'
+import { StepStatusRow, STATUS_ROW_HEIGHT, STATUS_ROW_OVERLAP, STATUS_ROW_WIDTH } from './StepStatusRow'
+
+/** Below this zoom the hover row would be too small to use, so it is not shown. */
+const MIN_MENU_ZOOM = 0.5
 import { RoadmapSkeleton } from './RoadmapSkeleton'
 import { CalendarIcon, ChevronDownIcon, FirstStepIcon, FitIcon, LastStepIcon, MinusIcon, NextStepIcon, PlusIcon, PrevStepIcon } from './editor/icons'
 import { ToolButton } from './editor/parts/ToolButton'
@@ -41,13 +45,17 @@ function gridStyle(v: View): React.CSSProperties {
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
  * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Moving around (steps, zoom, fit) is at the bottom right; `topControls` holds the one-off actions (spacing, export, full screen) at the top right. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, topControls, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; topControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
+export function RoadmapViewer({ graph, registry, view: personal, stepExtra, statusMenu, height = 'min(75vh, 900px)', refit = 0, topControls, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, import('@ecm/graph-core').StepStatus> }; stepExtra?: (node: CompiledNode) => React.ReactNode; statusMenu?: { enabled: (node: CompiledNode) => boolean; marks: ReadonlyMap<string, StepStatus>; onMark: (id: string, status: StepStatus | null) => void }; height?: string; refit?: number; topControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
-  const svg = useMemo(() => renderRoadmapSvg(graph, registry), [graph, registry, measured])
+  const svg = useMemo(() => renderRoadmapSvg(graph, registry, personal), [graph, registry, personal, measured])
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
   const frame = useRef<HTMLDivElement>(null)
+  const shell = useRef<HTMLDivElement>(null)
+  // The step the pointer is on. Its "Mark this step" row is drawn inside the map, so it moves and scales with the steps.
+  const [hover, setHover] = useState<{ id: string } | null>(null)
+  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<{ moved: number; pinch?: number }>({ moved: 0 })
@@ -203,7 +211,24 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
     return () => document.removeEventListener('keydown', onKey)
   }, [prevId, nextId, startId, at, selected, focusNode])
 
+  // The row is part of the map, so it is drawn at the map's scale. Zoomed far out it would be too small to use, so it is left off there (the step's drawer still has the marks).
+  const hoverNode = hover ? byId.get(hover.id) : undefined
+  const zoomedIn = view.k >= MIN_MENU_ZOOM
+  const keepMenu = () => clearTimeout(hoverTimer.current)
+  const closeMenuSoon = () => {
+    clearTimeout(hoverTimer.current)
+    hoverTimer.current = setTimeout(() => setHover(null), 180)
+  }
+  const onPointerOver = (e: React.PointerEvent) => {
+    if (!statusMenu || pointers.current.size > 0 || e.pointerType === 'touch') return
+    const el = (e.target as Element).closest('[data-node-id]')
+    const node = el ? byId.get(el.getAttribute('data-node-id') ?? '') : undefined
+    if (!el || !node || !statusMenu.enabled(node)) return
+    keepMenu()
+    setHover({ id: node.id })
+  }
   const onPointerDown = (e: React.PointerEvent) => {
+    setHover(null)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (pointers.current.size === 1) gesture.current = { moved: 0 }
   }
@@ -236,6 +261,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
    * Finds the node under an event target and selects it. Group containers without details are ignored.
    */
   function pick(target: EventTarget | null) {
+    setHover(null)
     const el = (target as Element | null)?.closest('[data-node-id]')
     const node = el ? byId.get(el.getAttribute('data-node-id') ?? '') : undefined
     // Clicking empty canvas clears the current step.
@@ -248,7 +274,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
 
   return (
     <>
-      <Box position="relative">
+      <Box position="relative" ref={shell}>
         <Box
           ref={frame}
           overflow="hidden"
@@ -259,6 +285,8 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
           style={{ ...gridStyle(view), transition: gliding ? 'background-position 0.45s ease' : undefined }}
           css={{ touchAction: 'pan-y' }}
           onPointerDown={onPointerDown}
+          onPointerOver={onPointerOver}
+          onPointerOut={(e) => (e.target as Element).closest('[data-node-id]') && closeMenuSoon()}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
@@ -272,10 +300,24 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
         >
           {placed ? (
             <Box
-              style={{ width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? 'transform 0.45s ease' : undefined }}
+              style={{ position: 'relative', width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? 'transform 0.45s ease' : undefined }}
               css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(217,70,239,0.75)) drop-shadow(0 0 14px rgba(217,70,239,0.4))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#C026D3', strokeWidth: 4 } } : {}) }}
-              dangerouslySetInnerHTML={{ __html: svg }}
-            />
+            >
+              <div dangerouslySetInnerHTML={{ __html: svg }} />
+              {hoverNode && statusMenu && zoomedIn && (
+                <StepStatusRow
+                  left={hoverNode.x - (graph.originX ?? 0) + hoverNode.w / 2 - STATUS_ROW_WIDTH / 2}
+                  top={hoverNode.y - (graph.originY ?? 0) - STATUS_ROW_HEIGHT + STATUS_ROW_OVERLAP}
+                  status={statusMenu.marks.get(hoverNode.id)}
+                  onEnter={keepMenu}
+                  onLeave={closeMenuSoon}
+                  onChoose={(status) => {
+                    statusMenu.onMark(hoverNode.id, status)
+                    setHover(null)
+                  }}
+                />
+              )}
+            </Box>
           ) : (
             // Same place and size as the fitted map: never larger than actual size, centred in the frame.
             <Flex w="full" h="full" align="center" justify="center" role="status" aria-label="Loading the map">
@@ -375,6 +417,7 @@ export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', re
                       {selected.deadline && <Badge bg="black" color="white">Deadline {selected.deadline.label}</Badge>}
                     </Box>
                     {selected.note && <Text fontWeight="medium">{selected.note}</Text>}
+                    {stepExtra?.(selected)}
                     {selected.details.trim() && <Markdown>{selected.details}</Markdown>}
                     {!selected.details.trim() && selected.links.length === 0 && <Text color="gray.600">There is nothing to display here.</Text>}
                     {selected.links.length > 0 && (

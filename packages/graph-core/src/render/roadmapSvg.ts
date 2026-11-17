@@ -4,30 +4,35 @@ import { type Registry } from './types'
 import { FONT, SMALL_WEIGHT, textStyle, esc } from './text'
 import { edgePath, leadMarker, LEAD_CONNECTOR } from './edges'
 import { stageGeometry } from './stage'
-import { renderNode } from './nodeRender'
+import { DIM_OPACITY, renderNode } from './nodeRender'
+import type { StepStatus } from '../status'
 
 /**
  * Renders a compiled roadmap as a standalone SVG string. The registry supplies every style, so a node
  * only needs its type key. The same output is used for the public page, previews and file export.
  */
-export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): string {
+export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry, view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, StepStatus> }): string {
+  const dim = view?.dim ?? new Set<string>()
+  const hide = view?.hide ?? new Set<string>()
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const out: string[] = []
   out.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${graph.originX ?? 0} ${graph.originY ?? 0} ${graph.width} ${graph.height}" width="${graph.width}" height="${graph.height}" role="img" aria-label="Roadmap graph" font-family="${FONT}">`,
   )
 
-  const containers = graph.nodes.filter((n) => registry.nodes[n.typeKey]?.shape === 'container' || registry.nodes[n.typeKey]?.shape === 'group')
-  const others = graph.nodes.filter((n) => !containers.includes(n))
-  containers.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey])))
+  const shown = graph.nodes.filter((n) => !hide.has(n.id))
+  const containers = shown.filter((n) => registry.nodes[n.typeKey]?.shape === 'container' || registry.nodes[n.typeKey]?.shape === 'group')
+  const others = shown.filter((n) => !containers.includes(n))
+  containers.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey], { dim: dim.has(n.id), status: view?.status?.get(n.id) })))
 
   for (const edge of graph.edges) {
     const a = byId.get(edge.source)
     const b = byId.get(edge.target)
     const style = registry.connectors[edge.connectorKey]
-    if (!a || !b || !style) continue
+    if (!a || !b || !style || hide.has(a.id) || hide.has(b.id)) continue
+    const faded = dim.has(a.id) || dim.has(b.id) ? ` opacity="${DIM_OPACITY}"` : ''
     const dash = style.dash ? ` stroke-dasharray="${style.dash}" stroke-linecap="round"` : ''
-    out.push(`<path d="${edgePath(edge, a, b)}" fill="none" stroke="${style.color}" stroke-width="${style.width}"${dash}/>`)
+    out.push(`<path d="${edgePath(edge, a, b)}" fill="none" stroke="${style.color}" stroke-width="${style.width}"${dash}${faded}/>`)
   }
 
   const dividerSpec = registry.connectors['stage_divider']
@@ -40,7 +45,7 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
   // Start and end lines: a straight dashed line out of one side of a step.
   const lead = registry.connectors['lead'] ?? LEAD_CONNECTOR
   const leadDash = lead.dash ? ` stroke-dasharray="${lead.dash}" stroke-linecap="round"` : ''
-  for (const n of graph.nodes) {
+  for (const n of shown) {
     for (const [kind, line] of [['start', n.startLine], ['end', n.endLine]] as const) {
       if (!line) continue
       const a = leadAnchor(n, line.side)
@@ -50,7 +55,7 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry): stri
     }
   }
 
-  others.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey])))
+  others.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey], { dim: dim.has(n.id), status: view?.status?.get(n.id) })))
   out.push('</svg>')
   return out.join('')
 }

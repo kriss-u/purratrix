@@ -1,5 +1,7 @@
 import { GraphQLError } from 'graphql'
-import { SESSION_COOKIE, verifyEditor } from '../auth.js'
+import { SESSION_COOKIE, STUDENT_PREFIX, verifyEditor } from '../auth.js'
+import { authenticateStudent, saveAnswers, signUpStudent } from '../users.js'
+import type { Context } from '../context.js'
 import { builder } from '../builder.js'
 import { and } from 'drizzle-orm'
 import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket, renameBucket, restoreBucket, saveBucketDraft } from '../bucket/index.js'
@@ -9,7 +11,22 @@ import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, 
 import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.js'
 import { Term } from '@ecm/graph-core'
 import { env } from '../env.js'
-import { ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
+import { ensurePersonal, setStepStatus } from '../personal.js'
+import { PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
+
+/** Sets the signed session cookie. */
+function startSession(ctx: Context, value: string) {
+  // Editors are signed out after a working day; students stay signed in for a month.
+  const maxAge = value === 'editor' ? 60 * 60 * 12 : 60 * 60 * 24 * 30
+  ctx.reply.setCookie(SESSION_COOKIE, value, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: env.COOKIE_SECURE,
+    signed: true,
+    maxAge,
+  })
+}
 
 builder.mutationFields((t) => ({
   createRoadmap: t.field({
@@ -165,17 +182,37 @@ builder.mutationFields((t) => ({
       email: t.arg.string({ required: true }),
       password: t.arg.string({ required: true }),
     },
-    resolve: (_root, { email, password }, ctx) => {
-      if (!verifyEditor(email, password)) throw new Error('Invalid email or password')
-      ctx.reply.setCookie(SESSION_COOKIE, 'editor', {
-        path: '/',
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: env.COOKIE_SECURE,
-        signed: true,
-        maxAge: 60 * 60 * 12,
-      })
-      return { email: env.EDITOR_EMAIL, role: 'editor' }
+    resolve: async (_root, { email, password }, ctx) => {
+      if (verifyEditor(email, password)) {
+        startSession(ctx, 'editor')
+        return { email: env.EDITOR_EMAIL, role: 'editor', answers: {} }
+      }
+      const student = await authenticateStudent(email, password)
+      if (!student) throw new Error('Invalid email or password')
+      startSession(ctx, `${STUDENT_PREFIX}${student.id}`)
+      return { ...student, role: 'student' }
+    },
+  }),
+  signUp: t.field({
+    type: ViewerRef,
+    args: {
+      name: t.arg.string({ required: true }),
+      email: t.arg.string({ required: true }),
+      password: t.arg.string({ required: true }),
+    },
+    resolve: async (_root, { name, email, password }, ctx) => {
+      const student = await signUpStudent(name, email, password)
+      startSession(ctx, `${STUDENT_PREFIX}${student.id}`)
+      return { ...student, role: 'student' }
+    },
+  }),
+  saveAnswers: t.field({
+    type: ViewerRef,
+    authScopes: { student: true },
+    args: { answers: t.arg({ type: 'JSON', required: true }) },
+    resolve: async (_root, { answers }, ctx) => {
+      const student = await saveAnswers((ctx.viewer as { id: string }).id, answers)
+      return { ...student, role: 'student' }
     },
   }),
   signOut: t.boolean({
@@ -187,6 +224,24 @@ builder.mutationFields((t) => ({
 }))
 
 builder.mutationFields((t) => ({
+  followRoadmap: t.field({
+    type: PersonalRef,
+    authScopes: { student: true },
+    args: { roadmapId: t.arg.id({ required: true }) },
+    resolve: (_root, { roadmapId }, ctx) => ensurePersonal((ctx.viewer as { id: string }).id, String(roadmapId)),
+  }),
+  setStepStatus: t.field({
+    type: PersonalRef,
+    authScopes: { student: true },
+    args: { roadmapId: t.arg.id({ required: true }), nodeId: t.arg.string({ required: true }), status: t.arg.string({ required: false }) },
+    resolve: (_root, { roadmapId, nodeId, status }, ctx) => setStepStatus((ctx.viewer as { id: string }).id, String(roadmapId), nodeId, status),
+  }),
+  setHideInapplicable: t.field({
+    type: PersonalRef,
+    authScopes: { student: true },
+    args: { roadmapId: t.arg.id({ required: true }), hide: t.arg.boolean({ required: true }) },
+    resolve: (_root, { roadmapId, hide }, ctx) => ensurePersonal((ctx.viewer as { id: string }).id, String(roadmapId), hide),
+  }),
   createBucket: t.field({
     type: BucketRef,
     authScopes: { editor: true },

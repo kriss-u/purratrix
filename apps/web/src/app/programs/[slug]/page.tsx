@@ -1,4 +1,4 @@
-import type { CompiledGraph } from '@ecm/graph-core'
+import type { Answers, CompiledGraph } from '@ecm/graph-core'
 import { notFound } from 'next/navigation'
 import { RoadmapPageView } from '@/components/RoadmapPageView'
 import { graphql } from '@/gql'
@@ -14,6 +14,14 @@ const RoadmapQuery = graphql(`
       program
       degree
       graph
+      personal {
+        hideInapplicable
+        progress
+      }
+    }
+    viewer {
+      role
+      answers
     }
     registry {
       kind
@@ -31,7 +39,7 @@ export const dynamic = 'force-dynamic'
  */
 export default async function RoadmapPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  const { roadmap, registry } = await serverQuery(RoadmapQuery, { slug })
+  const { roadmap, registry, viewer } = await serverQuery(RoadmapQuery, { slug })
   if (!roadmap) notFound()
-  return <RoadmapPageView roadmap={{ ...roadmap, graph: roadmap.graph as CompiledGraph }} registry={buildRegistry(registry)} />
+  return <RoadmapPageView roadmap={{ ...roadmap, graph: roadmap.graph as CompiledGraph }} registry={buildRegistry(registry)} viewer={viewer ? { role: viewer.role, answers: viewer.answers as Answers } : null} />
 }

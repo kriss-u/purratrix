@@ -8,17 +8,33 @@ import { z } from 'zod'
  *   residency is [domestic, international]  "Domestic or international students"
  *   residency isNot [international]         "Not for international students"
  *
+ * A facet that is a number (a GPA) uses `lt` (below the limit) or `gte` (at or above it) and holds the limit as its one value:
+ *
+ *   gpa lt [3.5]                            "GPA under 3.5"
+ *
  * No clauses means the step is for everyone. Anything a facet cannot say ("if you have AP credit") goes in the step's free-text note instead.
  */
 export const ConditionClause = z.object({
   facet: z.string().max(40),
-  op: z.enum(['is', 'isNot']),
+  op: z.enum(['is', 'isNot', 'lt', 'gte']),
   values: z.array(z.string().max(40)).min(1),
 })
 export type ConditionClauseT = z.infer<typeof ConditionClause>
 
+export type ClauseOp = ConditionClauseT['op']
+
 export type FacetSpec = {
+  /** Whether the answer is one of the listed `values` (the default) or a number between `min` and `max`. */
+  kind?: 'choice' | 'number'
+  /** For a number: the range an answer must fall in, and what to show in the empty field. */
+  min?: number
+  max?: number
+  placeholder?: string
+  /** How a student says each answer about themselves, for the button that gives it: "I am an international student". */
+  statements?: Record<string, string>
   name: string
+  /** The question a student is asked to answer this facet, as a sentence. */
+  question: string
   /** What the applicants are called in a sentence: "International students". */
   noun: string
   /** The values in the order the editor lists them, with the word each one stands for. */
@@ -30,7 +46,16 @@ export type FacetSpec = {
  * generated text and any later personalization all read this one list.
  */
 export const FACETS: Record<string, FacetSpec> = {
-  residency: { name: 'Residency', noun: 'students', values: { domestic: 'Domestic', international: 'International' } },
+  residency: {
+    name: 'Residency',
+    question: 'Are you a domestic or an international student?',
+    noun: 'students',
+    values: { domestic: 'Domestic', international: 'International' },
+    statements: { domestic: 'I am a domestic student', international: 'I am an international student' },
+  },
+  // One GPA question for each level of study a roadmap can ask about, because a student can have several and they are not the same number.
+  gpa_highschool: { kind: 'number', min: 0, max: 6, placeholder: 'e.g. 3.4', name: 'High school GPA', question: 'What is your weighted high school GPA?', noun: 'High school GPA', values: {} },
+  gpa_undergrad: { kind: 'number', min: 0, max: 6, placeholder: 'e.g. 3.4', name: 'Undergraduate GPA', question: 'What is your undergraduate GPA?', noun: 'Undergraduate GPA', values: {} },
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -38,6 +63,7 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 /** The words for one clause, for example "International students only". A facet or value that is no longer defined is written as it was stored. */
 export function clauseLabel(c: ConditionClauseT): string {
   const spec = FACETS[c.facet]
+  if (c.op === 'lt' || c.op === 'gte') return `${spec?.noun ?? c.facet} ${c.op === 'lt' ? 'under' : ''} ${c.values[0] ?? ''}${c.op === 'gte' ? ' or higher' : ''}`.replace(/\s+/g, ' ').trim()
   const words = c.values.map((v) => spec?.values[v] ?? v)
   const who = words.map((w, i) => (i === 0 ? w : lower(w))).join(' or ')
   const noun = spec?.noun ?? c.facet
@@ -54,8 +80,55 @@ export function conditionPill(c: { condition?: ConditionClauseT[]; conditionText
   return [audienceLabel(c.condition), c.conditionText?.trim()].filter(Boolean).join(' · ') || undefined
 }
 
+/** What a student has told us about themselves: the value they chose for each facet, by facet key. A facet they have not answered is simply absent. */
+export type Answers = Record<string, string>
+
+/**
+ * Whether one clause holds for the answers, or undefined when it cannot be told yet because the facet has not been answered.
+ */
+export function clauseMatches(c: ConditionClauseT, answers: Answers): boolean | undefined {
+  const answer = answers[c.facet]
+  if (answer === undefined) return undefined
+  if (c.op === 'lt' || c.op === 'gte') {
+    const value = Number(answer)
+    const limit = Number(c.values[0])
+    if (!Number.isFinite(value) || !Number.isFinite(limit)) return undefined
+    return c.op === 'lt' ? value < limit : value >= limit
+  }
+  return c.op === 'is' ? c.values.includes(answer) : !c.values.includes(answer)
+}
+
+/**
+ * Whether a step is for someone with these answers. Every clause must hold. A facet the person has not answered never rules a step out, so a new
+ * visitor sees everything until they say who they are.
+ */
+export function matchesCondition(condition: ConditionClauseT[] | undefined, answers: Answers): boolean {
+  return (condition ?? []).every((c) => clauseMatches(c, answers) !== false)
+}
+
+/** The facets that some step in the list depends on, in the order the facets are defined. These are the questions worth asking a student about this roadmap. */
+export function facetsUsed(conditions: (ConditionClauseT[] | undefined)[]): string[] {
+  const used = new Set(conditions.flatMap((c) => (c ?? []).map((x) => x.facet)))
+  return Object.keys(FACETS).filter((k) => used.has(k))
+}
+
+/** Keeps only answers that name a defined facet and a value it allows (one of its choices, or a number in its range), so stored answers can be trusted. */
+export function cleanAnswers(input: unknown): Answers {
+  const out: Answers = {}
+  if (!input || typeof input !== 'object') return out
+  for (const [facet, value] of Object.entries(input as Record<string, unknown>)) {
+    const spec = FACETS[facet]
+    if (!spec || typeof value !== 'string') continue
+    if (spec.kind === 'number') {
+      const n = Number(value)
+      if (value.trim() !== '' && Number.isFinite(n) && n >= (spec.min ?? -Infinity) && n <= (spec.max ?? Infinity)) out[facet] = String(n)
+    } else if (value in spec.values) out[facet] = value
+  }
+  return out
+}
+
 /** Sets, changes or removes a facet's clause in a condition. `values` empty or `op` undefined removes it. */
-export function withClause(condition: ConditionClauseT[], facet: string, op: 'is' | 'isNot' | undefined, values: string[]): ConditionClauseT[] {
+export function withClause(condition: ConditionClauseT[], facet: string, op: ClauseOp | undefined, values: string[]): ConditionClauseT[] {
   const rest = condition.filter((c) => c.facet !== facet)
   return op && values.length ? [...rest, { facet, op, values }] : rest
 }

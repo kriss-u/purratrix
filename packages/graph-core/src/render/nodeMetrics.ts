@@ -12,7 +12,7 @@ export const NODE_LINE = 20
 
 export const PAD_X = 14
 
-const PAD_Y = 8
+export const PAD_Y = 8
 
 export const ICON_SPACE = 28
 

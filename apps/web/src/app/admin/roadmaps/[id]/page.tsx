@@ -9,6 +9,7 @@ const EditorQuery = graphql(`
   query EditorDraft($id: ID!) {
     viewer {
       email
+      role
     }
     draft(roadmapId: $id) {
       roadmapId
@@ -52,7 +53,7 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
   const { id } = await params
   const data = await serverQuery(EditorQuery, { id }).catch(() => null)
   if (!data) redirect('/admin/login')
-  if (!data.viewer) redirect('/admin/login')
+  if (data.viewer?.role !== 'editor') redirect('/admin/login')
   const roadmap = data.adminRoadmaps.find((r) => r.id === id)
   if (!roadmap) notFound()
   return (

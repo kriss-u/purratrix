@@ -3,17 +3,20 @@ import NextLink from 'next/link'
 import { graphql } from '@/gql'
 import { serverQuery } from '@/lib/server-api'
 import { Logo } from './Logo'
+import { AccountMenu } from './AccountMenu'
 
 const ViewerQuery = graphql(`
   query SiteHeaderViewer {
     viewer {
       email
+      name
+      role
     }
   }
 `)
 
 /**
- * The public top bar with the logo and main links. Shows the editor sign in entry to visitors, or a link to the editor to someone already signed in.
+ * The public top bar with the logo and main links. Visitors get sign in and sign up, students get their profile and sign out, and the editor gets a link to the editor.
  */
 export async function SiteHeader({ wide = false }: { wide?: boolean }) {
   const { viewer } = await serverQuery(ViewerQuery)
@@ -22,9 +25,18 @@ export async function SiteHeader({ wide = false }: { wide?: boolean }) {
       <Container maxW={wide ? 'none' : '1280px'} px={wide ? '4' : '0'}>
         <Flex h="52px" align="center" justify="space-between">
           <Logo />
-          <Button asChild size="sm" borderRadius="md">
-            {viewer ? <NextLink href="/admin">Open editor</NextLink> : <NextLink href="/admin/login">Editor sign in</NextLink>}
-          </Button>
+          <Flex align="center" gap="2">
+            {viewer?.role === 'editor' ? (
+              <Button asChild size="sm" borderRadius="md"><NextLink href="/admin">Open editor</NextLink></Button>
+            ) : viewer ? (
+              <AccountMenu name={viewer.name} email={viewer.email} />
+            ) : (
+              <>
+                <Button asChild size="sm" variant="ghost" borderRadius="md"><NextLink href="/signin">Sign in</NextLink></Button>
+                <Button asChild size="sm" borderRadius="md"><NextLink href="/signup">Create account</NextLink></Button>
+              </>
+            )}
+          </Flex>
         </Flex>
       </Container>
     </Box>

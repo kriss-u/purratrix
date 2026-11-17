@@ -1,8 +1,8 @@
-import { Checkbox, Stack, Text } from '@chakra-ui/react'
-import { FACETS, audienceLabel, withClause, type ConditionClauseT } from '@ecm/graph-core'
+import { Checkbox, Input, Stack, Text } from '@chakra-ui/react'
+import { FACETS, audienceLabel, withClause, type ClauseOp, type ConditionClauseT } from '@ecm/graph-core'
 import { SelectField } from './SelectField'
 
-type Mode = 'all' | 'is' | 'isNot'
+type Mode = 'all' | ClauseOp
 
 /**
  * Who a step is for. For each question about the applicant (such as residency) the author picks everyone, only some answers, or everyone except some.
@@ -17,7 +17,24 @@ export function AudienceField({ condition, onChange }: { condition: ConditionCla
         const clause = condition.find((c) => c.facet === key)
         const mode: Mode = clause?.op ?? 'all'
         const picked = clause?.values ?? []
-        const set = (op: 'is' | 'isNot' | undefined, values: string[]) => onChange(withClause(condition, key, op, values))
+        if (facet.kind === 'number') {
+          // A number question (a GPA): everyone, or only those under or at/above a limit.
+          const limit = picked[0] ?? ''
+          return (
+            <Stack key={key} gap="2">
+              <SelectField
+                label={facet.name}
+                value={mode}
+                onChange={(v) => (v === 'all' ? set(undefined, []) : set(v as ClauseOp, [limit || '3.5']))}
+                options={[['all', 'Everyone'], ['lt', 'Only below a limit'], ['gte', 'Only at or above a limit']]}
+              />
+              {mode !== 'all' && (
+                <Input size="sm" type="number" step="any" min={facet.min} max={facet.max} aria-label={`${facet.name} limit`} value={limit} onChange={(e) => set(mode, [e.target.value])} />
+              )}
+            </Stack>
+          )
+        }
+        const set = (op: ClauseOp | undefined, values: string[]) => onChange(withClause(condition, key, op, values))
         return (
           <Stack key={key} gap="2">
             <SelectField

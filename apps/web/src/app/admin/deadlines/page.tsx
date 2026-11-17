@@ -9,6 +9,7 @@ const DeadlinesQuery = graphql(`
   query AdminDeadlines {
     viewer {
       email
+      role
     }
     degreeLevels {
       key
@@ -34,7 +35,7 @@ export const dynamic = 'force-dynamic'
  */
 export default async function DeadlinesPage() {
   const data = await serverQuery(DeadlinesQuery).catch(() => null)
-  if (!data?.viewer) redirect('/admin/login')
+  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
 
   return (
     <AdminShell email={data.viewer.email} current="Deadlines">
