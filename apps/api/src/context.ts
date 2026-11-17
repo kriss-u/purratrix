@@ -1,8 +1,13 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import { SESSION_COOKIE } from './auth.js'
+import { SESSION_COOKIE, STUDENT_PREFIX } from './auth.js'
 import { env } from './env.js'
+import { findStudent } from './users.js'
+import type { Answers } from '@ecm/graph-core'
 
-export type Viewer = { email: string; role: 'editor' } | null
+export type Viewer =
+  | { role: 'editor'; email: string; answers: Answers }
+  | { role: 'student'; email: string; id: string; answers: Answers }
+  | null
 
 export type Context = {
   req: FastifyRequest
@@ -11,14 +16,17 @@ export type Context = {
 }
 
 /**
- * Builds the per-request GraphQL context by reading and verifying the signed session cookie.
+ * Builds the per-request GraphQL context by reading and verifying the signed session cookie. The cookie says either `editor` or `student:<id>`;
+ * a student is looked up so a deleted account stops working at once.
  */
-export function buildContext(req: FastifyRequest, reply: FastifyReply): Context {
+export async function buildContext(req: FastifyRequest, reply: FastifyReply): Promise<Context> {
   const raw = req.cookies[SESSION_COOKIE]
   const unsigned = raw ? req.unsignCookie(raw) : null
-  const viewer: Viewer =
-    unsigned?.valid && unsigned.value === 'editor'
-      ? { email: env.EDITOR_EMAIL, role: 'editor' }
-      : null
+  let viewer: Viewer = null
+  if (unsigned?.valid && unsigned.value === 'editor') viewer = { role: 'editor', email: env.EDITOR_EMAIL, answers: {} }
+  else if (unsigned?.valid && unsigned.value?.startsWith(STUDENT_PREFIX)) {
+    const student = await findStudent(unsigned.value.slice(STUDENT_PREFIX.length))
+    if (student) viewer = { role: 'student', ...student }
+  }
   return { req, reply, viewer }
 }

@@ -9,6 +9,7 @@ const BucketsQuery = graphql(`
   query AdminBuckets {
     viewer {
       email
+      role
     }
     buckets {
       id
@@ -29,7 +30,7 @@ export const dynamic = 'force-dynamic'
  */
 export default async function BucketsPage() {
   const data = await serverQuery(BucketsQuery).catch(() => null)
-  if (!data?.viewer) redirect('/admin/login')
+  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
 
   return (
     <AdminShell email={data.viewer.email} current="Buckets">

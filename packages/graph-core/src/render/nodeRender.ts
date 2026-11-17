@@ -4,7 +4,7 @@ import type { LeadLineT } from '../schema'
 import { type NodeSpec } from './types'
 import { plainWeight, textStyle, esc, measureText, wrapText } from './text'
 import { iconSvg } from './icons'
-import { NODE_FONT, NODE_LINE, PAD_X, ICON_SPACE, hasDrawnIcon, isCentered, CONTAINER_TITLE_TOP } from './nodeMetrics'
+import { NODE_FONT, NODE_LINE, PAD_X, ICON_SPACE, PAD_Y, hasDrawnIcon, isCentered, CONTAINER_TITLE_TOP } from './nodeMetrics'
 import { footerHeight, footerMarkup } from './nodeFooter'
 
 /**
@@ -30,7 +30,25 @@ export function nodeExtent(node: { w: number; h: number; startLine?: LeadLineT; 
 /**
  * Renders one node as an SVG group, including its label, icon, and the condition and deadline footer inside its box.
  */
-export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number }): string {
+const MIN_TITLE_FONT = 10
+
+/**
+ * Wraps a step's title for the room it has. Starts at the normal size and steps down by half a pixel until the wrapped lines fit the height of the
+ * text area, so a title never crosses the step's border. Stops at a minimum size, where a title that still does not fit is left as it is.
+ */
+export function fitTitle(title: string, width: number, bodyHeight: number, fontSize: number, weight: number): { lines: string[]; fontSize: number } {
+  for (let size = fontSize; ; size -= 0.5) {
+    const lines = wrapText(title, width, size, weight)
+    // Lines are NODE_LINE apart at the normal size; only the first and last add glyph height (about 12px) to the block.
+    const needed = ((lines.length - 1) * NODE_LINE + 12) * (size / NODE_FONT) + PAD_Y * 2
+    if (needed <= bodyHeight || size - 0.5 < MIN_TITLE_FONT) return { lines, fontSize: size }
+  }
+}
+
+/** How faded a step is drawn when it is not for the reader. */
+export const DIM_OPACITY = 0.35
+
+export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number; dim?: boolean }): string {
   const s: NodeSpec = spec ?? {
     key: node.typeKey, name: node.typeKey, shape: 'rounded_box', fill: '#fff', border: '#999',
     borderWidth: 1, radius: 8, text: '#000', weight: 500, icon: null, meaning: '',
@@ -42,7 +60,7 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
   const radius = s.shape === 'pill' ? h / 2 : s.radius
   const fill = s.fill === 'transparent' ? 'none' : s.fill
   const border = s.borderWidth > 0 && s.border !== 'none' ? ` stroke="${s.border}" stroke-width="${s.borderWidth}"` : ''
-  const parts: string[] = [`<g data-node-id="${esc(node.id)}" class="rm-node" tabindex="0" role="button" aria-label="${esc(node.title)}">`]
+  const parts: string[] = [`<g data-node-id="${esc(node.id)}" class="rm-node${options?.dim ? ' rm-dim' : ''}"${options?.dim ? ` opacity="${DIM_OPACITY}"` : ''} tabindex="0" role="button" aria-label="${esc(node.title)}">`]
   parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${fill}"${border}${dash}/>`)
 
   const iconSpace = hasDrawnIcon(s) ? ICON_SPACE : 0
@@ -60,25 +78,29 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
       })
     }
   } else {
-    const lines = wrapText(node.title, w - PAD_X * 2 - iconSpace, fontSize, weight)
     // The text sits in the part of the step above its footer.
     const deco = { conditionText: node.conditionText, deadlineLabel: node.deadline?.label }
     const body = h - footerHeight(deco, w)
+    // The box is what was drawn and placed, so the title adapts to it: if it wraps onto more lines than the box has room for (the stored size was
+    // fitted with an estimate of the font, and the real font can be a little wider), it is set slightly smaller until it fits, never over the border.
+    const fit = fitTitle(node.title, w - PAD_X * 2 - iconSpace, body, fontSize, weight)
+    const lines = fit.lines
+    const lineHeight = (NODE_LINE * fit.fontSize) / NODE_FONT
     const mid = y + body / 2
-    const startY = mid - ((lines.length - 1) * lineHeight) / 2 + (5 * fontSize) / NODE_FONT
-    const widest = Math.max(...lines.map((l) => measureText(l, fontSize, weight)))
+    const startY = mid - ((lines.length - 1) * lineHeight) / 2 + (5 * fit.fontSize) / NODE_FONT
+    const widest = Math.max(...lines.map((l) => measureText(l, fit.fontSize, weight)))
     if (isCentered(s)) {
       // Icon and text are one block, centered in the shape.
       const blockW = iconSpace + widest
       const left = x + (w - blockW) / 2
       if (iconSpace) parts.push(iconSvg(s.icon, left + 10, mid, s.text))
       lines.forEach((line, i) => {
-        parts.push(`<text class="rm-title" x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" ${textStyle(fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
+        parts.push(`<text class="rm-title" x="${left + iconSpace + widest / 2}" y="${startY + i * lineHeight}" text-anchor="middle" ${textStyle(fit.fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
       })
     } else {
       if (iconSpace) parts.push(iconSvg(s.icon, x + 24, mid, s.text))
       lines.forEach((line, i) => {
-        parts.push(`<text class="rm-title" x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" ${textStyle(fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
+        parts.push(`<text class="rm-title" x="${x + PAD_X + iconSpace}" y="${startY + i * lineHeight}" ${textStyle(fit.fontSize, weight)} fill="${s.text}">${esc(line)}</text>`)
       })
     }
   }

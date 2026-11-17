@@ -12,6 +12,7 @@ const PreviewQuery = graphql(`
   query PreviewDraft($id: ID!) {
     viewer {
       email
+      role
     }
     draft(roadmapId: $id) {
       roadmapId
@@ -47,7 +48,7 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
   const { id } = await params
   const { v } = await searchParams
   const data = await serverQuery(PreviewQuery, { id }).catch(() => null)
-  if (!data?.viewer) redirect('/admin/login')
+  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
   if (!data.draft) notFound()
   const { draft } = data
   // Links carry the draft's id, so a link to an older draft (one since published) says so instead of showing something else.

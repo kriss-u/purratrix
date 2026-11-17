@@ -12,9 +12,9 @@ const SignOutMutation = graphql(`
 `)
 
 /**
- * Ends the editor session and returns to the sign in page.
+ * Ends the session and goes to `to`: the editor sign in page unless told otherwise.
  */
-export function SignOutButton() {
+export function SignOutButton({ to = '/admin/login' }: { to?: string }) {
   const router = useRouter()
   const [signOut, { loading }] = useMutation(SignOutMutation)
   return (
@@ -24,7 +24,7 @@ export function SignOutButton() {
       loading={loading}
       onClick={async () => {
         await signOut()
-        router.replace('/admin/login')
+        router.replace(to)
         router.refresh()
       }}
     >

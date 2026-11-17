@@ -9,6 +9,7 @@ const ProgramsQuery = graphql(`
   query AdminPrograms {
     viewer {
       email
+      role
     }
     programs {
       id
@@ -28,7 +29,7 @@ export const dynamic = 'force-dynamic'
  */
 export default async function ProgramsPage() {
   const data = await serverQuery(ProgramsQuery).catch(() => null)
-  if (!data?.viewer) redirect('/admin/login')
+  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
 
   return (
     <AdminShell email={data.viewer.email} current="Programs">

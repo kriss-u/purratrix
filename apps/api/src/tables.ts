@@ -112,3 +112,16 @@ export const bucketVersion = pgTable(
   },
   (t) => [unique('bucket_version_bucket_id_number_key').on(t.bucketId, t.number)],
 )
+
+/**
+ * A student account. Editors are not stored here: the one editor account comes from the environment.
+ * `answers` holds what the student has told us about themselves, one value per facet (see `FACETS` in graph-core), asked for only when a roadmap needs it.
+ */
+export const appUser = pgTable('app_user', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Always stored lower case and trimmed, so one address cannot register twice. */
+  email: text('email').notNull().unique('app_user_email_key'),
+  passwordHash: text('password_hash').notNull(),
+  answers: jsonb('answers').notNull().default({}),
+  createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+})

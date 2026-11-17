@@ -41,11 +41,11 @@ function gridStyle(v: View): React.CSSProperties {
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
  * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Moving around (steps, zoom, fit) is at the bottom right; `topControls` holds the one-off actions (spacing, export, full screen) at the top right. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry, height = 'min(75vh, 900px)', refit = 0, topControls, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; height?: string; refit?: number; topControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
+export function RoadmapViewer({ graph, registry, view: personal, height = 'min(75vh, 900px)', refit = 0, topControls, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string> }; height?: string; refit?: number; topControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
-  const svg = useMemo(() => renderRoadmapSvg(graph, registry), [graph, registry, measured])
+  const svg = useMemo(() => renderRoadmapSvg(graph, registry, personal), [graph, registry, personal, measured])
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
   const frame = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })

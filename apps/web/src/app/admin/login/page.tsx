@@ -10,6 +10,7 @@ const SessionQuery = graphql(`
   query LoginSession {
     viewer {
       email
+      role
     }
   }
 `)
@@ -28,7 +29,7 @@ const GLANCE = [
  */
 export default async function LoginPage() {
   const session = await serverQuery(SessionQuery).catch(() => null)
-  if (session?.viewer) redirect('/admin')
+  if (session?.viewer?.role === 'editor') redirect('/admin')
   return (
     <>
       <Box borderBottomWidth="1px" borderColor="gray.100">

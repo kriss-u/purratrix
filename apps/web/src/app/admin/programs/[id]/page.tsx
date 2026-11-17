@@ -11,6 +11,7 @@ const ProgramDetailQuery = graphql(`
   query AdminProgramDetail {
     viewer {
       email
+      role
     }
     degreeLevels {
       key
@@ -49,7 +50,7 @@ export const dynamic = 'force-dynamic'
 export default async function ProgramDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const data = await serverQuery(ProgramDetailQuery).catch(() => null)
-  if (!data?.viewer) redirect('/admin/login')
+  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
   const program = data.programs.find((p) => p.id === id)
   if (!program) notFound()
 

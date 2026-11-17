@@ -72,6 +72,7 @@ type Mutation {
   publishRoadmap(confirmHeldBack: Boolean, roadmapId: ID!): PublishResult!
   renameBucket(bucketId: ID!, title: String!): Boolean!
   restoreBucket(bucketId: ID!): Boolean!
+  saveAnswers(answers: JSON!): Viewer!
   saveBucketDraft(baseRev: Int!, bucketId: ID!, doc: JSON!): SaveBucketResult!
   saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
   saveDegreeLevel(abbreviation: String, key: String!, name: String!): DegreeLevel!
@@ -82,6 +83,7 @@ type Mutation {
   setTermDate(date: String, roadmapId: ID!, type: String!): TermState!
   signIn(email: String!, password: String!): Viewer!
   signOut: Boolean!
+  signUp(email: String!, password: String!): Viewer!
 }
 
 type NextDraft {
@@ -183,6 +185,7 @@ type TermState {
 }
 
 type Viewer {
+  answers: JSON!
   email: String!
   role: String!
 }

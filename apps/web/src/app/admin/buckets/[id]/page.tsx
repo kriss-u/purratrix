@@ -8,6 +8,7 @@ const BucketEditorQuery = graphql(`
   query EditorBucket($id: ID!) {
     viewer {
       email
+      role
     }
     bucketDraft(bucketId: $id) {
       bucketId
@@ -35,7 +36,7 @@ export const dynamic = 'force-dynamic'
 export default async function BucketEditorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const data = await serverQuery(BucketEditorQuery, { id }).catch(() => null)
-  if (!data?.viewer) redirect('/admin/login')
+  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
   if (!data.bucketDraft) notFound()
   const draft = data.bucketDraft
   return (

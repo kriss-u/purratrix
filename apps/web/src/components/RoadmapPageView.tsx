@@ -1,7 +1,7 @@
 import { Box, Flex, Heading, Text } from '@chakra-ui/react'
 import type { CompiledGraph, Registry } from '@ecm/graph-core'
 import type { ReactNode } from 'react'
-import { RoadmapGraphPanel } from '@/components/RoadmapGraphPanel'
+import { PersonalizedRoadmap, type PersonalViewer } from '@/components/PersonalizedRoadmap'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 
@@ -11,7 +11,7 @@ export type RoadmapView = { title: string; program: string; degree: string; grap
  * The reader-facing roadmap page: header, legend and the SVG graph with a step drawer.
  * The public page and the admin draft preview both render this, so the preview matches what visitors will see.
  */
-export function RoadmapPageView({ roadmap, registry: reg, top }: { roadmap: RoadmapView; registry: Registry; top?: ReactNode }) {
+export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null }: { roadmap: RoadmapView; registry: Registry; top?: ReactNode; viewer?: PersonalViewer }) {
   const graph = roadmap.graph
   return (
     <Flex direction="column" minH="100dvh">
@@ -27,7 +27,7 @@ export function RoadmapPageView({ roadmap, registry: reg, top }: { roadmap: Road
           </Text>
         </Flex>
         <Box flex="1" minH="0">
-          <RoadmapGraphPanel graph={graph} registry={reg} title={`${roadmap.program} ${roadmap.degree}`} />
+          <PersonalizedRoadmap graph={graph} registry={reg} title={`${roadmap.program} ${roadmap.degree}`} viewer={viewer} />
         </Box>
       </Flex>
       <SiteFooter wide />

@@ -19,6 +19,8 @@ export type ConditionClauseT = z.infer<typeof ConditionClause>
 
 export type FacetSpec = {
   name: string
+  /** The question a student is asked to answer this facet, as a sentence. */
+  question: string
   /** What the applicants are called in a sentence: "International students". */
   noun: string
   /** The values in the order the editor lists them, with the word each one stands for. */
@@ -30,7 +32,7 @@ export type FacetSpec = {
  * generated text and any later personalization all read this one list.
  */
 export const FACETS: Record<string, FacetSpec> = {
-  residency: { name: 'Residency', noun: 'students', values: { domestic: 'Domestic', international: 'International' } },
+  residency: { name: 'Residency', question: 'Are you a domestic or an international student?', noun: 'students', values: { domestic: 'Domestic', international: 'International' } },
 }
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -52,6 +54,37 @@ export function audienceLabel(condition: ConditionClauseT[] | undefined): string
 /** The text of the condition pill drawn on a step: who it is for, then the author's own note. Undefined when the step has neither. */
 export function conditionPill(c: { condition?: ConditionClauseT[]; conditionText?: string }): string | undefined {
   return [audienceLabel(c.condition), c.conditionText?.trim()].filter(Boolean).join(' · ') || undefined
+}
+
+/** What a student has told us about themselves: the value they chose for each facet, by facet key. A facet they have not answered is simply absent. */
+export type Answers = Record<string, string>
+
+/**
+ * Whether a step is for someone with these answers. Every clause must hold. A facet the person has not answered never rules a step out, so a new
+ * visitor sees everything until they say who they are.
+ */
+export function matchesCondition(condition: ConditionClauseT[] | undefined, answers: Answers): boolean {
+  return (condition ?? []).every((c) => {
+    const answer = answers[c.facet]
+    if (answer === undefined) return true
+    return c.op === 'is' ? c.values.includes(answer) : !c.values.includes(answer)
+  })
+}
+
+/** The facets that some step in the list depends on, in the order the facets are defined. These are the questions worth asking a student about this roadmap. */
+export function facetsUsed(conditions: (ConditionClauseT[] | undefined)[]): string[] {
+  const used = new Set(conditions.flatMap((c) => (c ?? []).map((x) => x.facet)))
+  return Object.keys(FACETS).filter((k) => used.has(k))
+}
+
+/** Keeps only answers that name a defined facet and one of its values, so stored answers can be trusted. */
+export function cleanAnswers(input: unknown): Answers {
+  const out: Answers = {}
+  if (!input || typeof input !== 'object') return out
+  for (const [facet, value] of Object.entries(input as Record<string, unknown>)) {
+    if (typeof value === 'string' && FACETS[facet] && value in FACETS[facet]!.values) out[facet] = value
+  }
+  return out
 }
 
 /** Sets, changes or removes a facet's clause in a condition. `values` empty or `op` undefined removes it. */

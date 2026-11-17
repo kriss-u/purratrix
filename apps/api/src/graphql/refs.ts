@@ -2,11 +2,13 @@ import { builder } from '../builder.js'
 import { and, eq } from 'drizzle-orm'
 import { db, program, roadmap, roadmapPublished } from '../db.js'
 
-export const ViewerRef = builder.objectRef<{ email: string; role: string }>('Viewer')
+export const ViewerRef = builder.objectRef<{ email: string; role: string; answers: Record<string, string> }>('Viewer')
 ViewerRef.implement({
   fields: (t) => ({
     email: t.exposeString('email'),
     role: t.exposeString('role'),
+    /** What the student has said about themselves, by facet key, such as { residency: "international" }. */
+    answers: t.field({ type: 'JSON', resolve: (v) => v.answers }),
   }),
 })
 
