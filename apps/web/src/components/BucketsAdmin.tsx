@@ -135,8 +135,8 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
                   </Text>
                 </Table.Cell>
                 <Table.Cell color="gray.700">{b.inUse === 0 ? 'No roadmaps' : `${b.inUse} roadmap${b.inUse === 1 ? '' : 's'}`}</Table.Cell>
-                <Table.Cell textAlign="end" pr="6">
-                  <Flex gap="2" justify="flex-end">
+                <Table.Cell textAlign="start">
+                  <Flex gap="2" justify="flex-start">
                     <Button asChild size="sm" variant="outline">
                       <NextLink href={`/admin/buckets/${b.id}`}><EditIcon />Edit</NextLink>
                     </Button>

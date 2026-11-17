@@ -145,8 +145,8 @@ export function ProgramsAdmin({ programs, degreeLevels }: { programs: ProgramRow
                 <Table.Cell color="gray.700">{p.college ?? <Text as="span" color="gray.500">Not set</Text>}</Table.Cell>
                 <Table.Cell color="gray.700">{p.inUse}</Table.Cell>
                 <Table.Cell><Badge variant="subtle" colorPalette={listing(p).color}>{listing(p).label}</Badge></Table.Cell>
-                <Table.Cell textAlign="end" pr="6">
-                  <Flex gap="2" justify="flex-end">
+                <Table.Cell textAlign="start">
+                  <Flex gap="2" justify="flex-start">
                     <Button asChild size="sm" variant="outline">
                       <NextLink href={`/admin/programs/${p.id}`}><OpenIcon />Open</NextLink>
                     </Button>

@@ -129,8 +129,8 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
                   </Text>
                 </Table.Cell>
                 <Table.Cell><HealthBadge needsReview={r.needsReview} /></Table.Cell>
-                <Table.Cell textAlign="end" pr="6">
-                  <Flex gap="3" justify="flex-end">
+                <Table.Cell textAlign="start">
+                  <Flex gap="3" justify="flex-start">
                     <Button asChild size="sm" variant="outline">
                       <NextLink href={`/admin/roadmaps/${r.id}`}><EditIcon />Edit</NextLink>
                     </Button>

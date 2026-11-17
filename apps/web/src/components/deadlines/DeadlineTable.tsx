@@ -95,8 +95,8 @@ export function DeadlineTable({ types: allTypes, level, yearOk, yearNumber, rule
                   </Table.Cell>
                 )
               })}
-              <Table.Cell textAlign="end" pr="6" verticalAlign="top">
-                <Flex gap="2" justify="flex-end">
+              <Table.Cell textAlign="start" verticalAlign="top">
+                <Flex gap="2" justify="flex-start">
                   <Button size="sm" variant="outline" onClick={() => onEdit(t)}><EditIcon />Edit</Button>
                   {Object.keys(rulesOf(t)).length > 0 && canCopy(t) && (
                     <Button size="sm" variant="ghost" title="Start another degree level with these rules" onClick={() => onCopy(t)}><CopyToIcon />Copy to level</Button>

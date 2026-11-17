@@ -98,13 +98,14 @@ function EditorInner(props: EditorProps) {
   const hoverId = hoverNode?.id ?? null
   const DragLine = useMemo(
     () =>
-      function DragLine({ fromNode, fromHandle, toX, toY }: ConnectionLineComponentProps) {
+      function DragLine({ fromNode, fromHandle, pointer, toNode, toHandle }: ConnectionLineComponentProps) {
         const { getViewport } = useReactFlow()
+        // React Flow draws this inside its viewport (so no pan and zoom is added to the line), but the pointer it gives is relative to the canvas on screen: bring it into canvas coordinates.
         const { x, y, zoom } = getViewport()
-        const path = fromHandle?.id ? previewPath(nodes, fromNode.id, fromHandle.id as Side, { x: (toX - x) / zoom, y: (toY - y) / zoom }, hoverId) : null
-        return path ? <PreviewLine path={path} style={drawStyle} /> : null
+        const path = fromHandle?.id ? previewPath(nodes, fromNode.id, fromHandle.id as Side, { x: (pointer.x - x) / zoom, y: (pointer.y - y) / zoom }, toNode?.id ?? null, toNode && toHandle?.id ? (toHandle.id as Side) : null) : null
+        return path ? <PreviewLine path={path} style={drawStyle} inViewport /> : null
       },
-    [drawStyle, nodes, hoverId],
+    [drawStyle, nodes],
   )
   // A passing message over the graph (a rule the author just ran into, or a warning), cleared after a few seconds.
   const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warning' } | null>(null)

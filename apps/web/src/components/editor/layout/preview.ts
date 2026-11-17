@@ -14,10 +14,10 @@ function nearestSide(b: Rect, p: Pt): Side {
 
 /**
  * The path of a connector being drawn, from a connection point to the pointer (in canvas coordinates), worked out the way a finished connector is:
- * around the other steps, in horizontal and vertical runs with rounded corners. Over a step it ends on that step's nearest side; elsewhere it ends at the
+ * around the other steps, in horizontal and vertical runs with rounded corners. Over a step it ends on the connection point being hovered (`overSide`), or else that step's nearest side; elsewhere it ends at the
  * pointer, arriving on the side that faces where it came from. Null when the step it starts from is gone.
  */
-export function previewPath(nodes: FlowNode[], fromId: string, fromSide: Side, pointer: Pt, overId: string | null): string | null {
+export function previewPath(nodes: FlowNode[], fromId: string, fromSide: Side, pointer: Pt, overId: string | null, overSide?: Side | null): string | null {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const src = byId.get(fromId)
   if (!src) return null
@@ -29,7 +29,7 @@ export function previewPath(nodes: FlowNode[], fromId: string, fromSide: Side, p
   let to: Pt
   if (over && over.data.kind === 'step') {
     b = absBox(over, byId)
-    toSide = nearestSide(b, pointer)
+    toSide = overSide ?? nearestSide(b, pointer)
     to = sidePoint(b, toSide)
   } else {
     b = { x: pointer.x - 1, y: pointer.y - 1, w: 2, h: 2 }

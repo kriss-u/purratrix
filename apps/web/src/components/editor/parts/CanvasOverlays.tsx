@@ -209,11 +209,11 @@ export function ShortcutFlash({ text }: { text: string }) {
 export type DrawStyle = { stroke: string; strokeWidth: number; strokeDasharray?: string }
 
 /** A connector being drawn, in the connector's own look. `path` is in canvas coordinates, so it sits under the viewport's pan and zoom like a finished one. */
-export function PreviewLine({ path, style }: { path: string; style: DrawStyle }) {
+export function PreviewLine({ path, style, inViewport }: { path: string; style: DrawStyle; /** True when already drawn inside React Flow's viewport (its own connection line), so no pan and zoom is added. */ inViewport?: boolean }) {
   const { getViewport } = useReactFlow()
   const { x, y, zoom } = getViewport()
   return (
-    <g transform={`translate(${x} ${y}) scale(${zoom})`}>
+    <g transform={inViewport ? undefined : `translate(${x} ${y}) scale(${zoom})`}>
       <path d={path} fill="none" strokeLinecap="round" strokeLinejoin="round" {...style} />
     </g>
   )
