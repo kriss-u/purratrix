@@ -106,3 +106,20 @@ export async function publishDraft(roadmapId: string, _confirmHeldBack = false) 
   const next = await getOrCreateDraft(roadmapId)
   return { ok: true, needsConfirm: false, issues, heldBack: graph.needsReview, draft: { rev: next.rev, versionId: next.id } }
 }
+
+/**
+ * Takes a published roadmap off the public site. The page and its home page card go at once. Nothing is deleted: the version that was live is kept
+ * (as archived), the draft is untouched, and students' own copies and progress stay, so publishing again brings it all back. If there is no draft (it
+ * was published and never edited since, which still leaves one), a new one is made from the version that was live, so editing carries on.
+ */
+export async function unpublishRoadmap(roadmapId: string) {
+  const [row] = await db.select({ publishedVersionId: roadmap.publishedVersionId }).from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
+  if (!row) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
+  if (!row.publishedVersionId) throw new GraphQLError('This roadmap is not published', { extensions: { code: 'BAD_USER_INPUT' } })
+  await db.transaction(async (tx) => {
+    await tx.update(roadmapVersion).set({ state: 'archived' }).where(and(eq(roadmapVersion.roadmapId, roadmapId), eq(roadmapVersion.state, 'published')))
+    await tx.update(roadmap).set({ publishedVersionId: null }).where(eq(roadmap.id, roadmapId))
+    await tx.delete(roadmapPublished).where(eq(roadmapPublished.roadmapId, roadmapId))
+  })
+  await getOrCreateDraft(roadmapId)
+}

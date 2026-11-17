@@ -5,11 +5,11 @@ import { bucket, bucketVersion } from '../db.js'
 import { bucketProblems, getOrCreateBucketDraft, listBuckets, publishedBuckets } from '../bucket/index.js'
 import { bucketsForDoc } from '../buckets.js'
 import { BucketRef, BucketDraftRef, PublishedBucketRef } from './refs.js'
-import { listPrograms, roadmapWithProgram } from '../programs.js'
+import { listPrograms, programCards, roadmapWithProgram } from '../programs.js'
 import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.js'
 import { listDeadlineTypes, listDegreeLevels } from '../terms.js'
 import { parseRoadmapDoc } from '@ecm/graph-core'
-import { ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.js'
+import { ProgramCardRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.js'
 
 builder.queryFields((t) => ({
   draft: t.field({
@@ -81,6 +81,10 @@ builder.queryFields((t) => ({
         .limit(1)
       return found ? { ...found.roadmap, graph: found.graph } : null
     },
+  }),
+  programCards: t.field({
+    type: [ProgramCardRef],
+    resolve: () => programCards(),
   }),
   programs: t.field({
     type: [ProgramRef],

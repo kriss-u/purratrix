@@ -6,8 +6,8 @@ import { builder } from '../builder.js'
 import { and } from 'drizzle-orm'
 import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket, renameBucket, restoreBucket, saveBucketDraft } from '../bucket/index.js'
 import { BucketRef, SaveBucketResultRef, PublishBucketResultRef } from './refs.js'
-import { archiveProgram, listPrograms, saveProgram } from '../programs.js'
-import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft } from '../drafts.js'
+import { archiveProgram, listPrograms, saveProgram, setProgramListing } from '../programs.js'
+import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.js'
 import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.js'
 import { Term } from '@ecm/graph-core'
 import { env } from '../env.js'
@@ -96,6 +96,20 @@ builder.mutationFields((t) => ({
       return (await listPrograms()).find((p) => p.id === savedId)!
     },
   }),
+  setProgramListing: t.field({
+    type: ProgramRef,
+    authScopes: { editor: true },
+    args: {
+      id: t.arg.id({ required: true }),
+      college: t.arg.string({ required: false }),
+      comingSoon: t.arg.boolean({ required: true }),
+      levels: t.arg.stringList({ required: true }),
+    },
+    resolve: async (_root, { id, college, comingSoon, levels }) => {
+      await setProgramListing({ id: String(id), college, comingSoon, levels })
+      return (await listPrograms()).find((p) => p.id === String(id))!
+    },
+  }),
   archiveProgram: t.boolean({
     authScopes: { editor: true },
     args: { id: t.arg.id({ required: true }) },
@@ -175,6 +189,14 @@ builder.mutationFields((t) => ({
       confirmHeldBack: t.arg.boolean({ required: false }),
     },
     resolve: (_root, args) => publishDraft(String(args.roadmapId), args.confirmHeldBack ?? false),
+  }),
+  unpublishRoadmap: t.boolean({
+    authScopes: { editor: true },
+    args: { roadmapId: t.arg.id({ required: true }) },
+    resolve: async (_root, { roadmapId }) => {
+      await unpublishRoadmap(String(roadmapId))
+      return true
+    },
   }),
   signIn: t.field({
     type: ViewerRef,
