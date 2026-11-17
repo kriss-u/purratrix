@@ -77,6 +77,8 @@ export async function cloneProgram(sourceId: string, name: string) {
   const [source] = await db.select().from(program).where(eq(program.id, sourceId)).limit(1)
   if (!source) throw new GraphQLError('Program not found', { extensions: { code: 'NOT_FOUND' } })
   const programId = await saveProgram({ name })
+  // The copy is in the same college. It is not announced as coming soon: the copy starts as a draft.
+  await db.update(program).set({ college: source.college }).where(eq(program.id, programId))
   const roadmaps = await db.select().from(roadmap).where(eq(roadmap.programId, sourceId)).orderBy(asc(roadmap.createdAt))
   const copies: { sourceId: string; level: string; term: TermT; termDates: Record<string, string>; title: string; doc: RoadmapDocT }[] = []
   for (const r of roadmaps) {

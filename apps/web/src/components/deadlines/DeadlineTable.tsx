@@ -55,8 +55,8 @@ export function DeadlineTable({ types: allTypes, level, yearOk, yearNumber, rule
         { label: 'Used in', value: usage, onChange: setUsage, options: [{ value: 'used', label: 'Has roadmaps' }, { value: 'unused', label: 'Not used yet' }] },
       ]}
     />
-    <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflow="hidden">
-      <Table.Root size="lg">
+    <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflowX="auto">
+      <Table.Root size="lg" minW="max-content">
         <Table.Header>
           <Table.Row>
             <SortHeader pl="6" label="Deadline" sortKey="name" sort={sort} onSort={toggle} />

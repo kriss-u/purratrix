@@ -20,10 +20,10 @@ type Documents = {
     "\n  query LoginSession {\n    viewer {\n      email\n      role\n    }\n  }\n": typeof types.LoginSessionDocument,
     "\n  query AdminRoadmaps {\n    viewer {\n      email\n      role\n    }\n    degreeLevels {\n      key\n      name\n      abbreviation\n      state\n    }\n    programs {\n      id\n      name\n      abbreviation\n      state\n    }\n    adminRoadmaps {\n      id\n      slug\n      title\n      programId\n      program\n      degreeLevel\n      degree\n      term\n      isPublished\n      needsReview\n    }\n  }\n": typeof types.AdminRoadmapsDocument,
     "\n  query AdminProgramDetail {\n    viewer {\n      email\n      role\n    }\n    degreeLevels {\n      key\n      name\n      abbreviation\n      state\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      state\n      inUse\n    }\n    adminRoadmaps {\n      id\n      slug\n      title\n      programId\n      program\n      degreeLevel\n      degree\n      term\n      isPublished\n      needsReview\n    }\n  }\n": typeof types.AdminProgramDetailDocument,
-    "\n  query AdminPrograms {\n    viewer {\n      email\n      role\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      state\n      inUse\n    }\n  }\n": typeof types.AdminProgramsDocument,
+    "\n  query AdminPrograms {\n    viewer {\n      email\n      role\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      college\n      comingSoon\n      state\n      inUse\n      publishedLevels\n      comingSoonLevels\n    }\n    degreeLevels {\n      key\n      name\n      state\n    }\n  }\n": typeof types.AdminProgramsDocument,
     "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n      role\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n      keyboardShortcut\n    }\n  }\n": typeof types.EditorDraftDocument,
     "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n      role\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n      keyboardShortcut\n    }\n  }\n": typeof types.PreviewDraftDocument,
-    "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n": typeof types.HomeRoadmapsDocument,
+    "\n  query HomePrograms {\n    programCards {\n      id\n      name\n      abbreviation\n      college\n      status\n      levels {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n": typeof types.HomeProgramsDocument,
     "\n  query Profile {\n    viewer {\n      email\n      name\n      role\n      answers\n    }\n  }\n": typeof types.ProfileDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
     "\n  query SignInSession {\n    viewer {\n      role\n    }\n  }\n": typeof types.SignInSessionDocument,
@@ -42,8 +42,10 @@ type Documents = {
     "\n  mutation SetStepStatus($roadmapId: ID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n": typeof types.SetStepStatusDocument,
     "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": typeof types.SaveProfileAnswersDocument,
     "\n  mutation SaveProgram($id: ID, $name: String!, $abbreviation: String) {\n    saveProgram(id: $id, name: $name, abbreviation: $abbreviation) {\n      id\n    }\n  }\n": typeof types.SaveProgramDocument,
+    "\n  mutation SetProgramListing($id: ID!, $college: String, $comingSoon: Boolean!, $levels: [String!]!) {\n    setProgramListing(id: $id, college: $college, comingSoon: $comingSoon, levels: $levels) {\n      id\n    }\n  }\n": typeof types.SetProgramListingDocument,
     "\n  mutation CloneProgram($id: ID!, $name: String!) {\n    cloneProgram(id: $id, name: $name) {\n      id\n    }\n  }\n": typeof types.CloneProgramDocument,
     "\n  mutation ArchiveProgram($id: ID!) {\n    archiveProgram(id: $id)\n  }\n": typeof types.ArchiveProgramDocument,
+    "\n  mutation UnpublishRoadmap($roadmapId: ID!) {\n    unpublishRoadmap(roadmapId: $roadmapId)\n  }\n": typeof types.UnpublishRoadmapDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": typeof types.SignOutDocument,
     "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      role\n    }\n  }\n": typeof types.SiteHeaderViewerDocument,
     "\n  mutation StudentSignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": typeof types.StudentSignInDocument,
@@ -70,10 +72,10 @@ const documents: Documents = {
     "\n  query LoginSession {\n    viewer {\n      email\n      role\n    }\n  }\n": types.LoginSessionDocument,
     "\n  query AdminRoadmaps {\n    viewer {\n      email\n      role\n    }\n    degreeLevels {\n      key\n      name\n      abbreviation\n      state\n    }\n    programs {\n      id\n      name\n      abbreviation\n      state\n    }\n    adminRoadmaps {\n      id\n      slug\n      title\n      programId\n      program\n      degreeLevel\n      degree\n      term\n      isPublished\n      needsReview\n    }\n  }\n": types.AdminRoadmapsDocument,
     "\n  query AdminProgramDetail {\n    viewer {\n      email\n      role\n    }\n    degreeLevels {\n      key\n      name\n      abbreviation\n      state\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      state\n      inUse\n    }\n    adminRoadmaps {\n      id\n      slug\n      title\n      programId\n      program\n      degreeLevel\n      degree\n      term\n      isPublished\n      needsReview\n    }\n  }\n": types.AdminProgramDetailDocument,
-    "\n  query AdminPrograms {\n    viewer {\n      email\n      role\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      state\n      inUse\n    }\n  }\n": types.AdminProgramsDocument,
+    "\n  query AdminPrograms {\n    viewer {\n      email\n      role\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      college\n      comingSoon\n      state\n      inUse\n      publishedLevels\n      comingSoonLevels\n    }\n    degreeLevels {\n      key\n      name\n      state\n    }\n  }\n": types.AdminProgramsDocument,
     "\n  query EditorDraft($id: ID!) {\n    viewer {\n      email\n      role\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      rev\n      doc\n      title\n      program\n      degree\n      degreeLevel\n      term\n      termDates\n      deadlinesLocked\n      isPublished\n    }\n    adminRoadmaps {\n      id\n      slug\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n      keyboardShortcut\n    }\n  }\n": types.EditorDraftDocument,
     "\n  query PreviewDraft($id: ID!) {\n    viewer {\n      email\n      role\n    }\n    draft(roadmapId: $id) {\n      roadmapId\n      versionId\n      doc\n      title\n      program\n      degree\n      termDates\n      isPublished\n    }\n    publishedBuckets {\n      id\n      title\n      doc\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n      keyboardShortcut\n    }\n  }\n": types.PreviewDraftDocument,
-    "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n": types.HomeRoadmapsDocument,
+    "\n  query HomePrograms {\n    programCards {\n      id\n      name\n      abbreviation\n      college\n      status\n      levels {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n": types.HomeProgramsDocument,
     "\n  query Profile {\n    viewer {\n      email\n      name\n      role\n      answers\n    }\n  }\n": types.ProfileDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      program\n      degree\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      role\n      answers\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
     "\n  query SignInSession {\n    viewer {\n      role\n    }\n  }\n": types.SignInSessionDocument,
@@ -92,8 +94,10 @@ const documents: Documents = {
     "\n  mutation SetStepStatus($roadmapId: ID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n": types.SetStepStatusDocument,
     "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": types.SaveProfileAnswersDocument,
     "\n  mutation SaveProgram($id: ID, $name: String!, $abbreviation: String) {\n    saveProgram(id: $id, name: $name, abbreviation: $abbreviation) {\n      id\n    }\n  }\n": types.SaveProgramDocument,
+    "\n  mutation SetProgramListing($id: ID!, $college: String, $comingSoon: Boolean!, $levels: [String!]!) {\n    setProgramListing(id: $id, college: $college, comingSoon: $comingSoon, levels: $levels) {\n      id\n    }\n  }\n": types.SetProgramListingDocument,
     "\n  mutation CloneProgram($id: ID!, $name: String!) {\n    cloneProgram(id: $id, name: $name) {\n      id\n    }\n  }\n": types.CloneProgramDocument,
     "\n  mutation ArchiveProgram($id: ID!) {\n    archiveProgram(id: $id)\n  }\n": types.ArchiveProgramDocument,
+    "\n  mutation UnpublishRoadmap($roadmapId: ID!) {\n    unpublishRoadmap(roadmapId: $roadmapId)\n  }\n": types.UnpublishRoadmapDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": types.SignOutDocument,
     "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      role\n    }\n  }\n": types.SiteHeaderViewerDocument,
     "\n  mutation StudentSignIn($email: String!, $password: String!) {\n    signIn(email: $email, password: $password) {\n      email\n      role\n    }\n  }\n": types.StudentSignInDocument,
@@ -155,7 +159,7 @@ export function graphql(source: "\n  query AdminProgramDetail {\n    viewer {\n 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query AdminPrograms {\n    viewer {\n      email\n      role\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      state\n      inUse\n    }\n  }\n"): (typeof documents)["\n  query AdminPrograms {\n    viewer {\n      email\n      role\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      state\n      inUse\n    }\n  }\n"];
+export function graphql(source: "\n  query AdminPrograms {\n    viewer {\n      email\n      role\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      college\n      comingSoon\n      state\n      inUse\n      publishedLevels\n      comingSoonLevels\n    }\n    degreeLevels {\n      key\n      name\n      state\n    }\n  }\n"): (typeof documents)["\n  query AdminPrograms {\n    viewer {\n      email\n      role\n    }\n    programs {\n      id\n      slug\n      name\n      abbreviation\n      college\n      comingSoon\n      state\n      inUse\n      publishedLevels\n      comingSoonLevels\n    }\n    degreeLevels {\n      key\n      name\n      state\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -167,7 +171,7 @@ export function graphql(source: "\n  query PreviewDraft($id: ID!) {\n    viewer 
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n"): (typeof documents)["\n  query HomeRoadmaps {\n    roadmaps {\n      id\n      slug\n      title\n      program\n      degree\n    }\n  }\n"];
+export function graphql(source: "\n  query HomePrograms {\n    programCards {\n      id\n      name\n      abbreviation\n      college\n      status\n      levels {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n"): (typeof documents)["\n  query HomePrograms {\n    programCards {\n      id\n      name\n      abbreviation\n      college\n      status\n      levels {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -243,11 +247,19 @@ export function graphql(source: "\n  mutation SaveProgram($id: ID, $name: String
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  mutation SetProgramListing($id: ID!, $college: String, $comingSoon: Boolean!, $levels: [String!]!) {\n    setProgramListing(id: $id, college: $college, comingSoon: $comingSoon, levels: $levels) {\n      id\n    }\n  }\n"): (typeof documents)["\n  mutation SetProgramListing($id: ID!, $college: String, $comingSoon: Boolean!, $levels: [String!]!) {\n    setProgramListing(id: $id, college: $college, comingSoon: $comingSoon, levels: $levels) {\n      id\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  mutation CloneProgram($id: ID!, $name: String!) {\n    cloneProgram(id: $id, name: $name) {\n      id\n    }\n  }\n"): (typeof documents)["\n  mutation CloneProgram($id: ID!, $name: String!) {\n    cloneProgram(id: $id, name: $name) {\n      id\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation ArchiveProgram($id: ID!) {\n    archiveProgram(id: $id)\n  }\n"): (typeof documents)["\n  mutation ArchiveProgram($id: ID!) {\n    archiveProgram(id: $id)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UnpublishRoadmap($roadmapId: ID!) {\n    unpublishRoadmap(roadmapId: $roadmapId)\n  }\n"): (typeof documents)["\n  mutation UnpublishRoadmap($roadmapId: ID!) {\n    unpublishRoadmap(roadmapId: $roadmapId)\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

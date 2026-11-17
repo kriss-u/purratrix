@@ -16,8 +16,17 @@ const ProgramsQuery = graphql(`
       slug
       name
       abbreviation
+      college
+      comingSoon
       state
       inUse
+      publishedLevels
+      comingSoonLevels
+    }
+    degreeLevels {
+      key
+      name
+      state
     }
   }
 `)
@@ -39,7 +48,7 @@ export default async function ProgramsPage() {
           Every roadmap belongs to a program from this list, so a program&apos;s name is typed once and spelled the same everywhere. A program can have several roadmaps, one for each degree level.
         </Text>
       </Flex>
-      <ProgramsAdmin programs={data.programs} />
+      <ProgramsAdmin programs={data.programs} degreeLevels={data.degreeLevels.filter((l) => l.state === 'active')} />
     </AdminShell>
   )
 }

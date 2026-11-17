@@ -81,12 +81,14 @@ type Mutation {
   saveProgram(abbreviation: String, id: ID, name: String!): Program!
   setDeadlinesLocked(locked: Boolean!, roadmapId: ID!): TermState!
   setHideInapplicable(hide: Boolean!, roadmapId: ID!): PersonalRoadmap!
+  setProgramListing(college: String, comingSoon: Boolean!, id: ID!, levels: [String!]!): Program!
   setRoadmapTerm(degreeLevel: String!, roadmapId: ID!, season: String!, year: Int!): TermState!
   setStepStatus(nodeId: String!, roadmapId: ID!, status: String): PersonalRoadmap!
   setTermDate(date: String, roadmapId: ID!, type: String!): TermState!
   signIn(email: String!, password: String!): Viewer!
   signOut: Boolean!
   signUp(email: String!, name: String!, password: String!): Viewer!
+  unpublishRoadmap(roadmapId: ID!): Boolean!
 }
 
 type NextDraft {
@@ -102,11 +104,37 @@ type PersonalRoadmap {
 
 type Program {
   abbreviation: String
+  college: String
+  comingSoon: Boolean!
+  comingSoonLevels: [String!]!
   id: ID!
   inUse: Int!
   name: String!
+  publishedLevels: [String!]!
   slug: String!
   state: String!
+}
+
+type ProgramCard {
+  abbreviation: String
+  college: String
+  id: ID!
+  levels: [ProgramCardLevel!]!
+  name: String!
+  slug: String!
+  status: String!
+}
+
+type ProgramCardLevel {
+  key: String!
+  name: String!
+  roadmaps: [ProgramCardRoadmap!]!
+  status: String!
+}
+
+type ProgramCardRoadmap {
+  slug: String!
+  title: String!
 }
 
 type PublishBucketResult {
@@ -148,6 +176,7 @@ type Query {
   degreeLevels: [DegreeLevel!]!
   draft(roadmapId: ID!): Draft!
   health: Boolean!
+  programCards: [ProgramCard!]!
   programs: [Program!]!
   publishedBuckets: [PublishedBucket!]!
   registry: [RegistryEntry!]!

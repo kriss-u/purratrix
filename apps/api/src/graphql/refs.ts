@@ -1,6 +1,7 @@
 import { builder } from '../builder.js'
 import { and, eq } from 'drizzle-orm'
 import { getPersonal, getProgress } from '../personal.js'
+import type { ProgramCard } from '../programs.js'
 import { db, program, roadmap, roadmapPublished } from '../db.js'
 
 export const ViewerRef = builder.objectRef<{ email: string; name?: string; role: string; answers: Record<string, string> }>('Viewer')
@@ -77,15 +78,48 @@ DeadlineTypeRef.implement({
   }),
 })
 
-export const ProgramRef = builder.objectRef<{ id: string; slug: string; name: string; abbreviation: string | null; state: string; inUse: number }>('Program')
+export const ProgramRef = builder.objectRef<{ id: string; slug: string; name: string; abbreviation: string | null; college: string | null; comingSoon: boolean; state: string; inUse: number; publishedLevels: string[]; comingSoonLevels: string[] }>('Program')
 ProgramRef.implement({
   fields: (t) => ({
     id: t.exposeID('id'),
     slug: t.exposeString('slug'),
     name: t.exposeString('name'),
     abbreviation: t.exposeString('abbreviation', { nullable: true }),
+    college: t.exposeString('college', { nullable: true }),
+    comingSoon: t.exposeBoolean('comingSoon'),
     state: t.exposeString('state'),
     inUse: t.exposeInt('inUse'),
+    /** Degree level keys that have a published roadmap for this program. */
+    publishedLevels: t.exposeStringList('publishedLevels'),
+    /** Degree level keys the editor announced as coming soon. */
+    comingSoonLevels: t.exposeStringList('comingSoonLevels'),
+  }),
+})
+
+export const ProgramCardLevelRef = builder.objectRef<ProgramCard['levels'][number]>('ProgramCardLevel')
+ProgramCardLevelRef.implement({
+  fields: (t) => ({
+    key: t.exposeString('key'),
+    name: t.exposeString('name'),
+    /** "available" or "coming_soon". */
+    status: t.exposeString('status'),
+    roadmaps: t.field({ type: [ProgramCardRoadmapRef], resolve: (l) => l.roadmaps }),
+  }),
+})
+export const ProgramCardRoadmapRef = builder.objectRef<{ slug: string; title: string }>('ProgramCardRoadmap')
+ProgramCardRoadmapRef.implement({ fields: (t) => ({ slug: t.exposeString('slug'), title: t.exposeString('title') }) })
+
+export const ProgramCardRef = builder.objectRef<ProgramCard>('ProgramCard')
+ProgramCardRef.implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    slug: t.exposeString('slug'),
+    name: t.exposeString('name'),
+    abbreviation: t.exposeString('abbreviation', { nullable: true }),
+    college: t.exposeString('college', { nullable: true }),
+    /** "available" when a roadmap is published, "coming_soon" when the program is only announced. */
+    status: t.exposeString('status'),
+    levels: t.field({ type: [ProgramCardLevelRef], resolve: (c) => c.levels }),
   }),
 })
 

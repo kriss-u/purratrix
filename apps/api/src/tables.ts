@@ -31,9 +31,32 @@ export const program = pgTable('program', {
   name: text('name').notNull().unique('program_name_key'),
   /** A short form of the name, such as CSE for Computer Science and Engineering. Empty until an editor sets one; unique when set. */
   abbreviation: text('abbreviation').unique('program_abbreviation_key'),
+  /** The college that offers it (Engineering, Science, ...), for grouping on the home page. Empty until an editor sets one. */
+  college: text('college'),
+  /**
+   * Whether the home page announces this program as coming soon while it has no published roadmap. Off keeps a program being set up out of sight.
+   * A published roadmap makes the program "available" whatever this says.
+   */
+  comingSoon: boolean('coming_soon').notNull().default(false),
   state: text('state').notNull().default('active'),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })
+
+/**
+ * A degree level an editor has announced as coming soon for a program (CSE Master's, say). The level is coming soon only until a roadmap of that level is
+ * published for the program; after that the row is ignored, so nobody has to remember to switch it off.
+ */
+export const programComingSoonLevel = pgTable(
+  'program_coming_soon_level',
+  {
+    programId: uuid('program_id')
+      .notNull()
+      .references(() => program.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** A degree level key from the registry, such as masters. */
+    degreeLevel: text('degree_level').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.programId, t.degreeLevel] })],
+)
 
 export const roadmap = pgTable('roadmap', {
   id: uuid('id').primaryKey().defaultRandom(),

@@ -1,14 +1,23 @@
 'use client'
 
-import { Box, Button, Flex, Stack, Table, Text } from '@chakra-ui/react'
+import { Box, Button, Dialog, Flex, Portal, Stack, Table, Text } from '@chakra-ui/react'
+import { useMutation } from '@apollo/client/react'
 import { termLabel, type TermT } from '@ecm/graph-core'
 import NextLink from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
+import { graphql } from '@/gql'
 import { CloneRoadmapDialog } from './CloneRoadmapDialog'
 import { HealthBadge } from './HealthBadge'
-import { EditIcon, ExternalIcon } from './editor/icons'
+import { EditIcon, ExternalIcon, RevertIcon } from './editor/icons'
 import { SortHeader, useTableSort } from './TableSort'
 import { matchesSearch, TableFilters } from './TableFilters'
+
+const UnpublishMutation = graphql(`
+  mutation UnpublishRoadmap($roadmapId: ID!) {
+    unpublishRoadmap(roadmapId: $roadmapId)
+  }
+`)
 
 export type RoadmapRow = {
   id: string
@@ -43,6 +52,11 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
   showProgram: boolean
   emptyText: string
 }) {
+  const router = useRouter()
+  const [unpublish, unpublishing] = useMutation(UnpublishMutation)
+  // The roadmap whose "Unpublish" is waiting for a yes, and what went wrong if it failed.
+  const [confirm, setConfirm] = useState<RoadmapRow | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [programId, setProgramId] = useState('')
   const [level, setLevel] = useState('')
@@ -88,8 +102,8 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
           { label: 'Health', value: health, onChange: setHealth, options: [{ value: 'healthy', label: 'Healthy' }, { value: 'review', label: 'Needs review' }] },
         ]}
       />
-      <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflow="hidden">
-        <Table.Root size="lg">
+      <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflowX="auto">
+        <Table.Root size="lg" minW="max-content">
           <Table.Header>
             <Table.Row>
               <SortHeader pl="6" label={showProgram ? 'Roadmap' : 'Degree'} sortKey="name" sort={sort} onSort={toggle} />
@@ -126,6 +140,11 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
                         <NextLink href={`/programs/${r.slug}`} target="_blank" rel="noopener"><ExternalIcon />View live</NextLink>
                       </Button>
                     )}
+                    {r.isPublished && (
+                      <Button size="sm" variant="ghost" title="Take this roadmap off the public site" onClick={() => { setFailure(null); setConfirm(r) }}>
+                        <RevertIcon />Unpublish
+                      </Button>
+                    )}
                   </Flex>
                 </Table.Cell>
               </Table.Row>
@@ -133,6 +152,45 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
           </Table.Body>
         </Table.Root>
       </Box>
+
+      <Dialog.Root open={confirm !== null} onOpenChange={(e) => !e.open && setConfirm(null)}>
+        <Portal>
+          <Dialog.Backdrop />
+          <Dialog.Positioner>
+            <Dialog.Content>
+              <Dialog.Header>
+                <Dialog.Title>Unpublish {confirm ? `${confirm.program}, ${confirm.degree}` : 'this roadmap'}?</Dialog.Title>
+              </Dialog.Header>
+              <Dialog.Body>
+                <Stack gap="2" fontSize="sm">
+                  <Text>The roadmap leaves the public site and the home page right away, and anyone with its link sees a page that does not exist.</Text>
+                  <Text>Nothing is deleted. Your draft stays as it is, students keep their answers and progress, and publishing again brings it all back.</Text>
+                  {failure && <Text role="alert" color="fg.error">{failure}</Text>}
+                </Stack>
+              </Dialog.Body>
+              <Dialog.Footer>
+                <Button variant="outline" onClick={() => setConfirm(null)}>Cancel</Button>
+                <Button
+                  loading={unpublishing.loading}
+                  onClick={async () => {
+                    if (!confirm) return
+                    setFailure(null)
+                    try {
+                      await unpublish({ variables: { roadmapId: confirm.id } })
+                      setConfirm(null)
+                      router.refresh()
+                    } catch (e) {
+                      setFailure(e instanceof Error ? e.message : 'Something went wrong. Try again.')
+                    }
+                  }}
+                >
+                  Unpublish
+                </Button>
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Portal>
+      </Dialog.Root>
     </Stack>
   )
 }

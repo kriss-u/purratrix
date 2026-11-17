@@ -110,8 +110,8 @@ export function BucketsAdmin({ buckets }: { buckets: BucketRow[] }) {
         ]}
       />
 
-      <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflow="hidden">
-        <Table.Root size="lg">
+      <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflowX="auto">
+        <Table.Root size="lg" minW="max-content">
           <Table.Header>
             <Table.Row>
               <SortHeader pl="6" label="Bucket" sortKey="title" sort={sort} onSort={toggle} />
