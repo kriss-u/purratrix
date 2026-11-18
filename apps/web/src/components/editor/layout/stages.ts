@@ -36,8 +36,8 @@ export function placeStages(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
 /**
  * Moves every stage that turns itself (see autoOrient) along the connector it is glued to, and to a side for its label, until neither its bar nor its
  * label touches a step or a group (a clear gap is kept), its label is off every line, and it is away from the bends of its connector. It never leaves its connector: only where along it, and which side the label is on, can change. The closest
- * place to where it was is used, with the usual label side preferred. A stage that already has room is left exactly as it is, and one that cannot
- * be placed clear anywhere along its connector keeps its place. Returns the same array when nothing needs to change.
+ * place to where it was is used, with the usual label side preferred. A stage that already has room is left exactly as it is. One with no room at its
+ * own length gets a longer bar (so its centred label reaches past what is around it); only one that still cannot be placed clear keeps its place. Returns the same array when nothing needs to change.
  */
 export function clearStages(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
@@ -167,6 +167,16 @@ export function clearStages(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
             if (done) return done
           }
         }
+      }
+    }
+    // 3. Still no room: a longer bar, a little at a time. Its label stays centred on the bar's end, so a bar that reaches past the steps and lines around
+    // it carries the label clear of them, on whichever side and run is free (the middles of the runs first, then anywhere along the connector).
+    const longer = Array.from({ length: 12 }, (_, i) => d.h + (i + 1) * 20)
+    for (const h of longer) {
+      for (const t of [...middles, ...ts]) {
+        if (t < 0.02 || t > 0.98) continue
+        const done = attempt(t, BEND_CLEAR / 2, h, 8)
+        if (done) return done
       }
     }
     return n

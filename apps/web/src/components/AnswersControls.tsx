@@ -1,6 +1,6 @@
 'use client'
 
-import { Badge, Button, Checkbox, Flex, Popover, Portal, Text } from '@chakra-ui/react'
+import { Badge, Button, Flex, Popover, Portal, Switch, Text } from '@chakra-ui/react'
 import { useState } from 'react'
 import { FACETS, type Answers } from '@ecm/graph-core'
 import { FacetQuestions } from '@/components/FacetQuestions'
@@ -13,9 +13,10 @@ function chipText(facet: string, answer: string): string {
 
 /**
  * The reader's answers, small enough to sit beside the roadmap title (hi-fi RM-03): a tag for each answer, a button that opens the questions in a
- * popover (the first time it is "Personalize this roadmap", which also makes the student's own copy), and the checkbox that leaves out the steps that do not apply. Nothing here takes a row of its own.
+ * popover (the first time it is "Personalize this roadmap", which also makes the student's own copy), and the switches that leave steps out: the ones that do not apply,
+ * and (for a student) the ones already done. Nothing here takes a row of its own.
  */
-export function AnswersControls({ used, answers, busy, failed, hidden, onlyMine, showSignIn, signInHref, following, onFollow, onOnlyMine, onAnswer }: {
+export function AnswersControls({ used, answers, busy, failed, hidden, onlyMine, showSignIn, signInHref, following, onFollow, onOnlyMine, onAnswer, hideDone }: {
   used: string[]
   answers: Answers
   busy?: boolean
@@ -29,12 +30,16 @@ export function AnswersControls({ used, answers, busy, failed, hidden, onlyMine,
   onFollow: () => void
   onOnlyMine: (v: boolean) => void
   onAnswer: (facet: string, value: string) => void
+  /** For a student with marks: hide the steps they have done (and the tasks hanging off them). `count` is how many are done. */
+  hideDone?: { checked: boolean; count: number; onChange: (v: boolean) => void }
 }) {
   const [open, setOpen] = useState(false)
-  if (!used.length) return null
+  if (!used.length && !hideDone) return null
   const answered = used.filter((f) => answers[f] !== undefined)
   return (
-    <Flex align="center" gap="2" wrap="wrap">
+    <Flex align="center" gap="2" columnGap="4" wrap="wrap">
+      {used.length > 0 && (
+      <Flex align="center" gap="2" wrap="wrap">
       {answered.length > 0 && <Text fontSize="xs" color="fg.muted">Showing for</Text>}
       {/* Plain tags: filled, fully rounded and without a border, so they read as labels and not as buttons. */}
       {answered.map((f) => (
@@ -70,12 +75,21 @@ export function AnswersControls({ used, answers, busy, failed, hidden, onlyMine,
           </Popover.Positioner>
         </Portal>
       </Popover.Root>
+      </Flex>
+      )}
       {hidden > 0 && (
-        <Checkbox.Root checked={onlyMine} onCheckedChange={(e) => onOnlyMine(!!e.checked)}>
-          <Checkbox.HiddenInput />
-          <Checkbox.Control />
-          <Checkbox.Label fontSize="sm">Hide steps that do not apply ({hidden})</Checkbox.Label>
-        </Checkbox.Root>
+        <Switch.Root size="sm" checked={onlyMine} onCheckedChange={(e) => onOnlyMine(e.checked)}>
+          <Switch.HiddenInput />
+          <Switch.Control />
+          <Switch.Label fontSize="sm">Hide steps that do not apply ({hidden})</Switch.Label>
+        </Switch.Root>
+      )}
+      {hideDone && (hideDone.count > 0 || hideDone.checked) && (
+        <Switch.Root size="sm" checked={hideDone.checked} onCheckedChange={(e) => hideDone.onChange(e.checked)}>
+          <Switch.HiddenInput />
+          <Switch.Control />
+          <Switch.Label fontSize="sm">Hide completed steps ({hideDone.count})</Switch.Label>
+        </Switch.Root>
       )}
     </Flex>
   )

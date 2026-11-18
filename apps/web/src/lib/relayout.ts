@@ -66,7 +66,8 @@ export function relayoutGraph(graph: CompiledGraph, registry: Registry, density:
     if (!f || f.data.kind !== 'stage') return s
     const d = f.data as StageData
     const a = stageAnchor(f.position, d.orientation)
-    return { ...s, x: Math.round(a.x), y: Math.round(a.y), h: d.h, orientation: d.orientation, labelSide: d.labelSide }
+    // The stage stays glued: the line it sits on and how far along it come back with its new place, so it moves with the route.
+    return { ...s, x: Math.round(a.x), y: Math.round(a.y), h: d.h, orientation: d.orientation, labelSide: d.labelSide, connectorId: d.connectorId, at: d.at }
   })
   const outEdges = graph.edges.map((e) => {
     const f = settled.edges.find((x) => x.id === e.id)

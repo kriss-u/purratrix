@@ -2,9 +2,9 @@
 
 import { useMutation } from '@apollo/client/react'
 import { Flex } from '@chakra-ui/react'
-import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, leaveOutSteps, progressCounts, stepsNotForMe, type StepStatus, type Answers, type CompiledGraph, type Registry } from '@ecm/graph-core'
+import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, leaveOutSteps, progressCounts, routeOrder, stepsDone, stepsNotForMe, type StepStatus, type Answers, type CompiledGraph, type Registry } from '@ecm/graph-core'
 import { usePathname } from 'next/navigation'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnswersControls } from '@/components/AnswersControls'
 import { AppliesToMe } from '@/components/AppliesToMe'
 import { ProgressCard } from '@/components/ProgressCard'
@@ -76,10 +76,44 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const used = useMemo(() => facetsUsed(graph.nodes.map((n) => n.condition)), [graph])
   const answeredHere = used.filter((f) => answers[f] !== undefined)
   const notForMe = useMemo(() => stepsNotForMe(graph, answers), [graph, answers])
+  // "Hide completed steps" is the reader's own view, so it is kept in this browser for each roadmap, not on their profile.
+  const hideKey = `ecm:hide-done:${roadmapId ?? title}`
+  const [hideDone, setHideDone] = useState(false)
+  useEffect(() => {
+    try {
+      setHideDone(window.localStorage.getItem(hideKey) === '1')
+    } catch {
+      // No storage (a private window, blocked site data): the switch just starts off.
+    }
+  }, [hideKey])
+  const chooseHideDone = useCallback(
+    (hide: boolean) => {
+      setHideDone(hide)
+      try {
+        window.localStorage.setItem(hideKey, hide ? '1' : '0')
+      } catch {
+        // Not remembered, but it still works for this visit.
+      }
+    },
+    [hideKey],
+  )
+  const done = useMemo(() => (hideDone && isStudent ? stepsDone(graph, marks) : new Set<string>()), [hideDone, isStudent, graph, marks])
   const hiding = onlyMine && notForMe.size > 0
+  const out = useMemo(() => new Set([...(hiding ? notForMe : []), ...done]), [hiding, notForMe, done])
   // Hiding is not a gap in the map: the steps are taken out, the route is joined up, and everything is laid out and routed again, the way the editor's
   // auto format does. Readers never edit the map; this happens by itself.
-  const shown = useMemo(() => (hiding ? relayoutGraph(leaveOutSteps(graph, notForMe), registry, 'balanced') : graph), [hiding, graph, notForMe, registry])
+  // If that would leave nothing (every step done), the whole map stays rather than an empty one.
+  const shown = useMemo(() => {
+    if (!out.size) return graph
+    const left = leaveOutSteps(graph, out)
+    return left.nodes.length ? relayoutGraph(left, registry, 'balanced') : graph
+  }, [out, graph, registry])
+  // The steps in progress that are on the map, in the order they come along the route, for the progress panel's "go to" button.
+  const inProgress = useMemo(() => {
+    const order = routeOrder(graph)
+    const onMap = new Set(shown.nodes.map((n) => n.id))
+    return [...marks].filter(([id, st]) => st === 'in_progress' && onMap.has(id)).map(([id]) => id).sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity))
+  }, [graph, shown, marks])
   const view = useMemo(() => (notForMe.size && !hiding) || marks.size ? { dim: notForMe.size && !hiding ? notForMe : undefined, status: marks } : undefined, [notForMe, hiding, marks])
   const counts = useMemo(() => progressCounts(graph, registry, marks, notForMe), [graph, registry, marks, notForMe])
 
@@ -166,6 +200,7 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
       onFollow={follow}
       onOnlyMine={chooseHide}
       onAnswer={answer}
+      hideDone={isStudent && following ? { checked: hideDone, count: counts.done, onChange: chooseHideDone } : undefined}
     />
   )
 
@@ -176,7 +211,7 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
         {heading}
         {controls}
       </Flex>
-      <RoadmapGraphPanel graph={shown} registry={registry} view={view} statusMenu={statusMenu} mapPanel={isStudent && following ? <ProgressCard counts={counts} /> : undefined} stepExtra={stepExtra} title={title} />
+      <RoadmapGraphPanel graph={shown} registry={registry} view={view} statusMenu={statusMenu} mapPanel={isStudent && following ? (map) => <ProgressCard counts={counts} inProgress={inProgress} map={map} /> : undefined} stepExtra={stepExtra} title={title} />
     </>
   )
 }

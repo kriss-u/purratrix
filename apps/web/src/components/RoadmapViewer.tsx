@@ -41,11 +41,14 @@ function gridStyle(v: View): React.CSSProperties {
   return { backgroundImage: 'radial-gradient(#ebebee 1px, transparent 1px)', backgroundSize: `${gap}px ${gap}px`, backgroundPosition: `${v.x}px ${v.y}px` }
 }
 
+/** What a panel on the map can do with it: move the map to a step (it is outlined as the current step), and know which step that is. */
+export type MapControls = { focus: (id: string) => void; current: string | null }
+
 /**
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
  * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Moving around (steps, zoom, fit) is at the bottom right; `topControls` holds the one-off actions (spacing, export, full screen) at the top right. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry, view: personal, stepExtra, statusMenu, height = 'min(75vh, 900px)', refit = 0, topControls, mapPanel, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, import('@ecm/graph-core').StepStatus> }; stepExtra?: (node: CompiledNode) => React.ReactNode; statusMenu?: { enabled: (node: CompiledNode) => boolean; marks: ReadonlyMap<string, StepStatus>; onMark: (id: string, status: StepStatus | null) => void }; height?: string; refit?: number; topControls?: React.ReactNode; /** A panel shown on the map's top left, above the key dates (the student's progress). */ mapPanel?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
+export function RoadmapViewer({ graph, registry, view: personal, stepExtra, statusMenu, height = 'min(75vh, 900px)', refit = 0, topControls, mapPanel, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, import('@ecm/graph-core').StepStatus> }; stepExtra?: (node: CompiledNode) => React.ReactNode; statusMenu?: { enabled: (node: CompiledNode) => boolean; marks: ReadonlyMap<string, StepStatus>; onMark: (id: string, status: StepStatus | null) => void }; height?: string; refit?: number; topControls?: React.ReactNode; /** A panel shown on the map's top left, above the key dates (the student's progress). Given a function, it can move the map to a step. */ mapPanel?: React.ReactNode | ((map: MapControls) => React.ReactNode); portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
@@ -375,7 +378,7 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
         {(dates.length > 0 || mapPanel) && (
           // The left column: the student's progress, then the key dates. It never grows past the map, and the dates scroll when they run out of room.
           <Flex position="absolute" visibility={placed ? 'visible' : 'hidden'} top="3" left="3" w="44" maxH="calc(100% - 1.5rem)" direction="column" gap="2" pointerEvents="none" css={{ '& > *': { pointerEvents: 'auto' } }}>
-          {mapPanel}
+          {typeof mapPanel === 'function' ? mapPanel({ focus: focusNode, current }) : mapPanel}
           {dates.length > 0 && (
           <Box
             flexShrink={1}
