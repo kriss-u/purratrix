@@ -230,6 +230,20 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
   // The bar (the step's type, and the marks for a student) is part of the map, so it is drawn at the map's scale. Zoomed far out it would be too small to use, so it is left off there (the step's drawer still has the marks).
   const hoverNode = hover ? byId.get(hover.id) : undefined
   const hoverSpec = hoverNode ? registry.nodes[hoverNode.typeKey] : undefined
+  // The groups the pointer is in: the hovered group itself, or every group around the hovered step (a group inside a group counts both). Each is
+  // outlined, and the nearest one shows its type bar ("Task group") as well as the hovered step's, so the reader sees what holds the step too.
+  const hoverGroups = useMemo(() => {
+    const out: CompiledNode[] = []
+    for (let n = hoverNode; n; n = n.parentId ? byId.get(n.parentId) : undefined) {
+      const shape = registry.nodes[n.typeKey]?.shape
+      if (shape === 'group' || shape === 'container') out.push(n)
+    }
+    return out
+  }, [hoverNode, byId, registry])
+  const groupGlow = useMemo(
+    () => Object.fromEntries(hoverGroups.map((g) => [`& [data-node-id="${g.id.replace(/["\\]/g, '')}"] > rect:first-of-type`, { filter: 'drop-shadow(0 0 3px rgba(82, 82, 91, 0.28)) drop-shadow(0 0 8px rgba(82, 82, 91, 0.16))' }])),
+    [hoverGroups],
+  )
   const zoomedIn = view.k >= MIN_MENU_ZOOM
   const keepMenu = () => clearTimeout(hoverTimer.current)
   const closeMenuSoon = () => {
@@ -321,9 +335,36 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
           {placed ? (
             <Box
               style={{ position: 'relative', width: graph.width, height: graph.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: '0 0', transition: gliding ? 'transform 0.45s ease' : undefined }}
-              css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(217,70,239,0.75)) drop-shadow(0 0 14px rgba(217,70,239,0.4))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#C026D3', strokeWidth: 4 } } : {}) }}
+              css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.15s ease-out, stroke 0.2s, opacity 0.15s' },
+                // Hovering a step lifts it off the map with a soft neutral shadow (its own colours stay as they are), so the reader sees what a click opens.
+                // A faded step (not for this reader) comes up a little while the pointer is on it. Groups never lift (they open nothing): a faint grey halo
+                // shows just outside their border (on the box alone, not its title), while the pointer is on them or on any step inside them (see groupGlow).
+                // The current step keeps its own glow while hovered.
+                [`& .rm-node:not(.rm-holder)${current ? `:not([data-node-id="${current.replace(/["\\]/g, '')}"])` : ''}:hover`]: { filter: 'drop-shadow(0 1px 2px rgba(15, 23, 42, 0.22)) drop-shadow(0 6px 14px rgba(15, 23, 42, 0.14))' },
+                '& .rm-node.rm-dim:not(.rm-holder):hover': { opacity: 0.75 },
+                '& .rm-holder': { cursor: 'inherit' },
+                '& .rm-holder > rect:first-of-type': { transition: 'filter 0.15s ease-out' },
+                ...groupGlow, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(217,70,239,0.75)) drop-shadow(0 0 14px rgba(217,70,239,0.4))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#C026D3', strokeWidth: 4 } } : {}) }}
             >
               <div dangerouslySetInnerHTML={{ __html: svg }} />
+              {zoomedIn &&
+                // Only one group names itself: the hovered group, by its own bar (so none is added here), or else the group that holds the hovered step.
+                // The groups around it just darken their borders.
+                hoverGroups
+                  .filter((g) => hoverGroups[0]?.id !== hoverNode?.id && registry.nodes[g.typeKey])
+                  .slice(0, 1)
+                  .map((g) => (
+                    <StepStatusRow
+                      key={g.id}
+                      spec={registry.nodes[g.typeKey]!}
+                      canMark={false}
+                      center={g.x - (graph.originX ?? 0) + g.w / 2}
+                      top={g.y - (graph.originY ?? 0) - STATUS_ROW_HEIGHT - STATUS_ROW_GAP}
+                      onEnter={keepMenu}
+                      onLeave={closeMenuSoon}
+                      onChoose={() => {}}
+                    />
+                  ))}
               {hoverNode && hoverSpec && zoomedIn && (
                 <StepStatusRow
                   spec={hoverSpec}

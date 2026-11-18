@@ -1,6 +1,7 @@
 'use client'
 
 import { Box, Flex, Text } from '@chakra-ui/react'
+import { useEffect, useRef, useState } from 'react'
 import { STATUS_COLORS, type NodeSpec, type StepStatus } from '@ecm/graph-core'
 import { StatusIcon } from '@/components/StatusIcon'
 
@@ -13,17 +14,30 @@ const CHOICES: { status: StepStatus; label: string }[] = [
 /** How tall the row is (in map units), so it can sit just above a step. Its width follows its three buttons, and it is centred on the step. */
 export const STATUS_ROW_HEIGHT = 26
 
-/** The space between the row and the step's top border: the row never covers the step, so a click on the step always opens it. */
-export const STATUS_ROW_GAP = 8
+/** The small space between the bar and the step's top border: the bar sits just above the border and never covers the step, so a click on the step always opens it. */
+export const STATUS_ROW_GAP = 3
 
 /**
  * The bar just above the hovered step, centred on it and drawn inside the map at the map's scale. It starts with what kind of step it is (a small square
- * in the type's own fill and border, then its name; hovering the name shows what it means), since not every reader looks at the legend. A student who can
+ * in the type's own fill and border, then its name; resting the pointer on the name shows what it means), since not every reader looks at the legend. A student who can
  * mark the step also gets the three marks after it: in progress (blue), done (green) and skip (grey). The chosen one is tinted and outlined in its colour;
  * pressing it again clears it. The bar is dark so it stands out on the white map. It stays open while the pointer is on the step or on the bar; an
  * invisible strip under it covers the gap, so moving from the step up to the bar keeps it open.
  */
 export function StepStatusRow({ center, top, spec, canMark, status, onChoose, onEnter, onLeave }: { center: number; top: number; spec: NodeSpec; canMark: boolean; status?: StepStatus; onChoose: (status: StepStatus | null) => void; onEnter: () => void; onLeave: () => void }) {
+  // What the type means, in a small card over the bar while the pointer rests on its name (after a short pause, so passing over it shows nothing).
+  // It is drawn in the map, beside the bar, so it works in full screen too, where a tooltip in the page body would not show.
+  const [explain, setExplain] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const showSoon = () => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setExplain(true), 150)
+  }
+  const hide = () => {
+    clearTimeout(timer.current)
+    setExplain(false)
+  }
   return (
     <Flex
       role="group"
@@ -49,7 +63,7 @@ export function StepStatusRow({ center, top, spec, canMark, status, onChoose, on
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <Flex align="center" gap="1.5" px="2" h="20px" title={spec.meaning} cursor="help">
+      <Flex position="relative" align="center" gap="1.5" px="2" h="20px" cursor="help" onPointerEnter={showSoon} onPointerLeave={hide} aria-describedby={explain && spec.meaning ? `meaning-${spec.key}` : undefined}>
         <Box
           w="10px"
           h="10px"
@@ -63,6 +77,33 @@ export function StepStatusRow({ center, top, spec, canMark, status, onChoose, on
           aria-hidden
         />
         <Text fontSize="11px" fontWeight="semibold" lineHeight="1">{spec.name}</Text>
+        {explain && spec.meaning && spec.meaning !== spec.name && (
+          <Box
+            id={`meaning-${spec.key}`}
+            role="tooltip"
+            position="absolute"
+            bottom="calc(100% + 8px)"
+            left="0"
+            w="max-content"
+            maxW="220px"
+            px="2.5"
+            py="1.5"
+            bg="gray.900"
+            color="white"
+            borderWidth="1px"
+            borderColor="gray.700"
+            borderRadius="md"
+            boxShadow="md"
+            fontSize="11px"
+            lineHeight="1.4"
+            whiteSpace="normal"
+            pointerEvents="none"
+            animationName="fade-in"
+            animationDuration="fast"
+          >
+            {spec.meaning}
+          </Box>
+        )}
       </Flex>
       {canMark && <Box w="1px" h="14px" bg="whiteAlpha.400" mx="0.5" aria-hidden />}
       {canMark && CHOICES.map(({ status: s, label }) => {

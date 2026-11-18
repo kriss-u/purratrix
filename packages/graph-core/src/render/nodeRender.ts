@@ -64,7 +64,7 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
   // A skipped step has a dashed border, like an optional one.
   const dash = s.shape === 'dashed_box' || status === 'skipped' ? ' stroke-dasharray="6 4"' : ''
   const border = s.borderWidth > 0 && s.border !== 'none' ? ` stroke="${s.border}" stroke-width="${s.borderWidth}"` : ''
-  const parts: string[] = [`<g data-node-id="${esc(node.id)}" class="rm-node${options?.dim ? ' rm-dim' : ''}"${options?.dim ? ` opacity="${DIM_OPACITY}"` : ''} tabindex="0" role="button" aria-label="${esc(node.title)}">`]
+  const parts: string[] = [`<g data-node-id="${esc(node.id)}" class="rm-node${isContainer || s.shape === 'group' ? ' rm-holder' : ''}${options?.dim ? ' rm-dim' : ''}"${options?.dim ? ` opacity="${DIM_OPACITY}"` : ''} tabindex="0" role="button" aria-label="${esc(node.title)}">`]
   parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${fill}"${border}${dash}/>`)
 
   const iconSpace = hasDrawnIcon(s) ? ICON_SPACE : 0

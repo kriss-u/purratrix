@@ -3,6 +3,7 @@ import { db, registryEntry, roadmap } from './db.js'
 import { DEADLINE_TYPES } from './deadline-types.js'
 import { DEGREE_LEVELS } from './degree-levels.js'
 
+// A task group is a soft card (a light thin border and rounder corners than a step), so the steps in it, with their stronger borders, stand out on it.
 // `name` and `meaning` are what readers see in the legend, so they say what the reader does, not how the step is drawn. Editors can change them in Admin › Node types.
 const NODE_TYPES = [
   { key: 'key_step', name: 'Main step', shape: 'rounded_box', fill: '#FDE047', border: '#000000', borderWidth: 2, radius: 8, text: '#000000', weight: 600, icon: null, group: 'main_route', order: 0, meaning: 'A step on the main route. Follow them in order, from start to finish.' },
@@ -13,7 +14,7 @@ const NODE_TYPES = [
   { key: 'alternative', name: 'Alternative (pick one)', shape: 'rounded_box', fill: '#F3E8FF', border: '#7E22CE', borderWidth: 2, radius: 8, text: '#3B0764', weight: 500, icon: 'arrow-left-right', group: 'tasks', order: 4, meaning: 'One of several options. Choose the one that fits you; you do not need the others.' },
   { key: 'callout', name: 'Note', shape: 'rounded_box', fill: '#E0F2FE', border: '#0369A1', borderWidth: 1, radius: 8, text: '#0C4A6E', weight: 400, icon: 'info', group: 'notes', order: 0, meaning: 'Extra information or a tip about the step it points to.' },
   { key: 'milestone', name: 'Goal', shape: 'rounded_box', fill: '#000000', border: '#000000', borderWidth: 1, radius: 16, text: '#FFFFFF', weight: 600, icon: 'flag', group: 'notes', order: 1, meaning: 'Where the route ends: what you have achieved when you get here.' },
-  { key: 'group_box', name: 'Task group', shape: 'group', fill: '#FFFFFF', border: '#A1A1AA', borderWidth: 1.5, radius: 10, text: '#000000', weight: 400, icon: null, group: 'grouping', order: 0, meaning: 'A box holding the tasks that belong to one step.' },
+  { key: 'group_box', name: 'Task group', shape: 'group', fill: '#FFFFFF', border: '#D4D4D8', borderWidth: 1, radius: 14, text: '#000000', weight: 400, icon: null, group: 'grouping', order: 0, meaning: 'A box holding the tasks that belong to one step.' },
 ]
 
 /**
