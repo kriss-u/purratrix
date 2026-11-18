@@ -111,13 +111,14 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
     }
   }
 
-  if (status) parts.push(statusBadgeSvg(status, x, y, w))
-
   if (!isContainer && s.shape !== 'group') {
     const footer = footerMarkup({ conditionText: node.conditionText, deadlineLabel: node.deadline?.label }, x, y, w, h, radius)
     // The footer is drawn over the step's fill, so the border goes on top again to keep its edge clean.
     if (footer) parts.push(footer, `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="none"${border}${dash}/>`)
   }
+
+  // The status icon comes last, so it sits on top of everything in the step, the redrawn border of a step with a condition or deadline included.
+  if (status) parts.push(statusBadgeSvg(status, x, y, w))
   parts.push('</g>')
   return parts.join('')
 }
