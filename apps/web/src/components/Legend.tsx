@@ -98,6 +98,43 @@ function Heading({ children }: { children: React.ReactNode }) {
   return <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mb="1">{children}</Text>
 }
 
+/** The start and end lines, each with what it means. Shared by the legend and the editor's list of lines. */
+export function StartEndRows() {
+  return (
+    <>
+      <Row name="Start" meaning="Where the route begins">
+        <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
+          <line x1="9" y1="12" x2="45" y2="12" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
+          <g dangerouslySetInnerHTML={{ __html: leadMarker('start', { x: 8, y: 12 }, '#2563EB', 'left') }} />
+        </svg>
+      </Row>
+      <Row name="End" meaning="Where the route finishes">
+        <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
+          <line x1="3" y1="12" x2="39" y2="12" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
+          <g dangerouslySetInnerHTML={{ __html: leadMarker('end', { x: 40, y: 12 }, '#2563EB', 'right') }} />
+        </svg>
+      </Row>
+    </>
+  )
+}
+
+/**
+ * The kinds of line drawn between steps (route, dotted), each a short sample in its own colour, thickness and dash with what it means. The start and end
+ * line and the stage divider have rows of their own, so they are not repeated here. Shared by the legend and the editor's list of lines.
+ */
+export function ConnectorRows({ registry }: { registry: Registry }) {
+  const connectors = Object.values(registry.connectors).filter((c) => c.key !== 'lead' && c.key !== 'stage_divider')
+  return (
+    <>
+      {connectors.map((c) => (
+        <Row key={c.key} name={c.name} meaning={c.meaning}>
+          <LineSample color={c.color} width={c.width} dash={c.dash} />
+        </Row>
+      ))}
+    </>
+  )
+}
+
 /** Older registries still list condition and deadline as node types. They are fields on a step, not types, so they are left out of the step groups and shown under "On a step" instead. */
 const MARK_TYPES = new Set(['condition', 'deadline'])
 
@@ -122,8 +159,6 @@ export function groupedStepTypes(registry: Registry): { key: string; name: strin
  */
 export function Legend({ registry, bare = false }: { registry: Registry; bare?: boolean }) {
   const steps = groupedStepTypes(registry)
-  // The start and end line has its own row, so it is not repeated among the connectors; the stage divider too.
-  const connectors = Object.values(registry.connectors).filter((c) => c.key !== 'lead' && c.key !== 'stage_divider')
   const divider = registry.connectors['stage_divider']
   return (
     <Box bg={bare ? undefined : 'white'} borderRadius={bare ? undefined : 'lg'} p={bare ? '0' : '4'} aria-label="Legend" role="group">
@@ -158,18 +193,7 @@ export function Legend({ registry, bare = false }: { registry: Registry; bare?: 
           </Row>
           <Box mt="3">
             <Heading>ON THE MAP</Heading>
-            <Row name="Start" meaning="Where the route begins">
-              <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
-                <line x1="9" y1="12" x2="45" y2="12" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
-                <g dangerouslySetInnerHTML={{ __html: leadMarker('start', { x: 8, y: 12 }, '#2563EB', 'left') }} />
-              </svg>
-            </Row>
-            <Row name="End" meaning="Where the route finishes">
-              <svg width="48" height="24" viewBox="0 0 48 24" aria-hidden style={{ display: 'block' }}>
-                <line x1="3" y1="12" x2="39" y2="12" stroke="#2563EB" strokeWidth="3" strokeDasharray="6 5" strokeLinecap="round" />
-                <g dangerouslySetInnerHTML={{ __html: leadMarker('end', { x: 40, y: 12 }, '#2563EB', 'right') }} />
-              </svg>
-            </Row>
+            <StartEndRows />
             <Row name="Stage divider" meaning={divider?.meaning || 'A new stage starts here'}>
               <Box w="4px" h="20px" bg={divider?.color ?? 'black'} />
             </Row>
@@ -177,11 +201,7 @@ export function Legend({ registry, bare = false }: { registry: Registry; bare?: 
         </Box>
         <Box>
           <Heading>CONNECTORS</Heading>
-          {connectors.map((c) => (
-            <Row key={c.key} name={c.name} meaning={c.meaning}>
-              <LineSample color={c.color} width={c.width} dash={c.dash} />
-            </Row>
-          ))}
+          <ConnectorRows registry={registry} />
         </Box>
       </Grid>
     </Box>
