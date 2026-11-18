@@ -150,6 +150,13 @@ export function ArmedGhost({ armed, ghost, zoom, registry, size }: { armed: stri
   )
 }
 
+/** How long a shortcut label ("Hand tool") stays on the canvas, fade in and out included. */
+export const FLASH_MS = 2000
+/** How long a notice stays on the canvas before it goes away by itself. */
+export const NOTICE_MS = 9000
+/** The fade-out at the end of either; it must match canvas-msg-out in editor.css. */
+const MSG_FADE_OUT_MS = 250
+
 /**
  * A message floating in the middle of the graph, for a rule the author has just run into (`info`) or something that needs fixing (`warning`). It is larger than the
  * shortcut labels and tinted, so it stands out from the white graph and from the other floating cards. It goes away by itself, or with the button.
@@ -158,6 +165,7 @@ export function CanvasNotice({ text, tone = 'info', onClose }: { text: string; t
   const warn = tone === 'warning'
   return (
     <Flex
+      className="canvas-msg"
       position="absolute"
       top="50%"
       left="50%"
@@ -170,6 +178,7 @@ export function CanvasNotice({ text, tone = 'info', onClose }: { text: string; t
       pr="2"
       py="3.5"
       {...(warn ? { ...INFO_CARD, bg: 'orange.50', color: 'orange.900', borderColor: 'orange.400', borderLeftColor: 'orange.500' } : INFO_CARD)}
+      style={{ '--msg-out-at': `${NOTICE_MS - MSG_FADE_OUT_MS}ms` } as React.CSSProperties}
       role={warn ? 'alert' : 'status'}
     >
       <Box mt="0.5"><InfoIcon warn={warn} /></Box>
@@ -183,6 +192,8 @@ export function CanvasNotice({ text, tone = 'info', onClose }: { text: string; t
 export function ShortcutFlash({ text }: { text: string }) {
   return (
     <Box
+      className="canvas-msg"
+      style={{ '--msg-out-at': `${FLASH_MS - MSG_FADE_OUT_MS}ms` } as React.CSSProperties}
       position="absolute"
       top="50%"
       left="50%"

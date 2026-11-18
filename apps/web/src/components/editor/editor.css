@@ -37,13 +37,20 @@
 /* A selected connector shows draggable end points, so either end can be moved to another node. */
 .react-flow__edge .react-flow__edgeupdater { fill: transparent; stroke: transparent; }
 .react-flow__edge.selected .react-flow__edgeupdater { fill: #fff; stroke: #2563eb; stroke-width: 1px; vector-effect: non-scaling-stroke; cursor: crosshair; }
-/* While Space is held the whole canvas is a hand, whatever is under the cursor, and it closes while the mouse is down. */
-[data-space="true"] .react-flow, [data-space="true"] .react-flow * { cursor: grab !important; }
-[data-space="true"]:active .react-flow, [data-space="true"]:active .react-flow * { cursor: grabbing !important; }
-/* While Space is held nothing under the cursor can be picked up or selected, so a drag always pans, whatever is there. */
+/* While Space is held, or the hand tool is on, the whole canvas is a hand, whatever is under the cursor, and it closes while the mouse is down. */
+[data-space="true"] .react-flow, [data-space="true"] .react-flow *,
+[data-tool="hand"] .react-flow, [data-tool="hand"] .react-flow * { cursor: grab !important; }
+[data-space="true"]:active .react-flow, [data-space="true"]:active .react-flow *,
+[data-tool="hand"]:active .react-flow, [data-tool="hand"]:active .react-flow * { cursor: grabbing !important; }
+/* Then nothing under the cursor can be picked up, selected, resized, edited or connected (not even by its own grips), so a drag only ever pans. */
 [data-space="true"] .react-flow__node, [data-space="true"] .react-flow__node *,
 [data-space="true"] .react-flow__edge, [data-space="true"] .react-flow__edge *,
-[data-space="true"] .react-flow__nodesselection, [data-space="true"] .react-flow__nodesselection-rect { pointer-events: none !important; }
+[data-space="true"] .react-flow__edgelabel-renderer *,
+[data-space="true"] .react-flow__nodesselection, [data-space="true"] .react-flow__nodesselection-rect,
+[data-tool="hand"] .react-flow__node, [data-tool="hand"] .react-flow__node *,
+[data-tool="hand"] .react-flow__edge, [data-tool="hand"] .react-flow__edge *,
+[data-tool="hand"] .react-flow__edgelabel-renderer *,
+[data-tool="hand"] .react-flow__nodesselection, [data-tool="hand"] .react-flow__nodesselection-rect { pointer-events: none !important; }
 /* The connector a dragged stage would glue to. */
 .react-flow__edge.glue-target .react-flow__edge-path { stroke: #2563eb !important; stroke-width: 5px !important; filter: drop-shadow(0 0 4px rgba(37, 99, 235, 0.7)); }
 /* The group a dragged step would join: the whole group lights up. */
@@ -87,3 +94,16 @@
 /* While the group modifier is held, steps inside a group let clicks and drags through to the group behind them. */
 [data-alt="true"] .react-flow__node.in-group, [data-alt="true"] .react-flow__node.in-group * { pointer-events: none !important; }
 .react-flow__node.drop-preview { opacity: 0.7; pointer-events: none !important; }
+
+/* Floating canvas messages (shortcut labels and notices) arrive with a short pop: they fade in while springing up from 90% to just past full size and settling, so a new
+   message reads as new even when it replaces one already showing. They fade out at the time set in --msg-out-at, just before they are removed. */
+.canvas-msg { animation: canvas-msg-in 220ms ease-out both, canvas-msg-out 250ms ease-in var(--msg-out-at, 99999s) forwards; }
+@keyframes canvas-msg-in {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.9); }
+  60% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes canvas-msg-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes canvas-msg-out { from { opacity: 1; } to { opacity: 0; } }
+/* With reduced motion they only fade, without moving. */
+@media (prefers-reduced-motion: reduce) { .canvas-msg { animation-name: canvas-msg-fade-in, canvas-msg-out; } }

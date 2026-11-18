@@ -37,6 +37,25 @@ export function useEditorKeys() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  // Space is the pan key, so it must not also press whatever button kept focus after a click (a toolbar tool, a menu trigger that reopens its menu, Publish).
+  // Its default is cancelled on the way down and up, before any handler sees it: a button clicks on Space's keyup, and Chakra's menus skip a cancelled key.
+  // Nothing is stopped, so React Flow still pans. Space still works in text fields, inside an open menu or dialog, and Enter still presses a focused button.
+  useEffect(() => {
+    const swallow = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return
+      const el = e.target instanceof Element ? e.target : null
+      if (!el?.closest('button, [role="button"], a[href], [role="tab"]')) return
+      if (el.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', swallow, true)
+    window.addEventListener('keyup', swallow, true)
+    return () => {
+      window.removeEventListener('keydown', swallow, true)
+      window.removeEventListener('keyup', swallow, true)
+    }
+  }, [])
+
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (matches(e, 'pan', isMacNow()) && !isTypingTarget(e.target)) setSpaceDown(true)

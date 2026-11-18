@@ -5,7 +5,7 @@ import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry,
 import { useMeasureVersion } from '@/lib/measure'
 import { isMacNow, matches } from '@/lib/shortcuts'
 import { Markdown } from './Markdown'
-import { StepStatusRow, STATUS_ROW_GAP, STATUS_ROW_HEIGHT, STATUS_ROW_WIDTH } from './StepStatusRow'
+import { StepStatusRow, STATUS_ROW_GAP, STATUS_ROW_HEIGHT } from './StepStatusRow'
 
 /** Below this zoom the hover row would be too small to use, so it is not shown. */
 const MIN_MENU_ZOOM = 0.5
@@ -45,7 +45,7 @@ function gridStyle(v: View): React.CSSProperties {
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
  * Drag to pan, Ctrl/Cmd + scroll or pinch to zoom, and use the buttons for zoom in, out and fit. Moving around (steps, zoom, fit) is at the bottom right; `topControls` holds the one-off actions (spacing, export, full screen) at the top right. Plain scrolling still scrolls the page.
  */
-export function RoadmapViewer({ graph, registry, view: personal, stepExtra, statusMenu, height = 'min(75vh, 900px)', refit = 0, topControls, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, import('@ecm/graph-core').StepStatus> }; stepExtra?: (node: CompiledNode) => React.ReactNode; statusMenu?: { enabled: (node: CompiledNode) => boolean; marks: ReadonlyMap<string, StepStatus>; onMark: (id: string, status: StepStatus | null) => void }; height?: string; refit?: number; topControls?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
+export function RoadmapViewer({ graph, registry, view: personal, stepExtra, statusMenu, height = 'min(75vh, 900px)', refit = 0, topControls, mapPanel, portalContainer, onReady }: { graph: CompiledGraph; registry: Registry; view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, import('@ecm/graph-core').StepStatus> }; stepExtra?: (node: CompiledNode) => React.ReactNode; statusMenu?: { enabled: (node: CompiledNode) => boolean; marks: ReadonlyMap<string, StepStatus>; onMark: (id: string, status: StepStatus | null) => void }; height?: string; refit?: number; topControls?: React.ReactNode; /** A panel shown on the map's top left, above the key dates (the student's progress). */ mapPanel?: React.ReactNode; portalContainer?: React.RefObject<HTMLElement | null>; onReady?: () => void }) {
   const [selected, setSelected] = useState<CompiledNode | null>(null)
   const measured = useMeasureVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `measured` redraws the map once the real font is measuring text
@@ -53,7 +53,7 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
   const frame = useRef<HTMLDivElement>(null)
   const shell = useRef<HTMLDivElement>(null)
-  // The step the pointer is on. Its "Mark this step" row is drawn inside the map, so it moves and scales with the steps.
+  // The step the pointer is on. Every reader sees what kind of step it is; a student who can mark it also gets its "Mark this step" row, drawn inside the map so it moves and scales with the steps.
   const [hover, setHover] = useState<{ id: string } | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
@@ -211,8 +211,22 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
     return () => document.removeEventListener('keydown', onKey)
   }, [prevId, nextId, startId, at, selected, focusNode])
 
-  // The row is part of the map, so it is drawn at the map's scale. Zoomed far out it would be too small to use, so it is left off there (the step's drawer still has the marks).
+  // Space never scrolls the roadmap page: the map is moved by dragging, and Space on a focused step opens it (above). It still types a space in a field,
+  // presses a focused button or link, and works inside an open menu or dialog.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, select, [contenteditable="true"], button, a[href], [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="slider"]')) return
+      e.preventDefault()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
+  // The bar (the step's type, and the marks for a student) is part of the map, so it is drawn at the map's scale. Zoomed far out it would be too small to use, so it is left off there (the step's drawer still has the marks).
   const hoverNode = hover ? byId.get(hover.id) : undefined
+  const hoverSpec = hoverNode ? registry.nodes[hoverNode.typeKey] : undefined
   const zoomedIn = view.k >= MIN_MENU_ZOOM
   const keepMenu = () => clearTimeout(hoverTimer.current)
   const closeMenuSoon = () => {
@@ -220,10 +234,10 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
     hoverTimer.current = setTimeout(() => setHover(null), 180)
   }
   const onPointerOver = (e: React.PointerEvent) => {
-    if (!statusMenu || pointers.current.size > 0 || e.pointerType === 'touch') return
+    if (pointers.current.size > 0 || e.pointerType === 'touch') return
     const el = (e.target as Element).closest('[data-node-id]')
     const node = el ? byId.get(el.getAttribute('data-node-id') ?? '') : undefined
-    if (!el || !node || !statusMenu.enabled(node)) return
+    if (!el || !node || !registry.nodes[node.typeKey]) return
     keepMenu()
     setHover({ id: node.id })
   }
@@ -295,7 +309,10 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
             if (gesture.current.moved <= 4) pick(e.target)
           }}
           onKeyDown={(e) => {
-            if (matches(e, 'step.open', isMacNow())) pick(e.target)
+            if (!matches(e, 'step.open', isMacNow())) return
+            // Space (or Enter) opens the step; it must not also scroll the page.
+            e.preventDefault()
+            pick(e.target)
           }}
         >
           {placed ? (
@@ -304,21 +321,24 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
               css={{ '& svg': { display: 'block', overflow: 'visible' }, '& svg text': { textRendering: 'geometricPrecision', fontFamily: 'var(--font-plex), \'IBM Plex Sans\', system-ui, sans-serif' }, '& .rm-node': { cursor: 'pointer', outline: 'none' }, '& .rm-node:focus-visible rect': { stroke: '#2563EB', strokeWidth: 3 }, '& .rm-node rect, & .rm-node': { transition: 'filter 0.2s, stroke 0.2s' }, ...(current ? { [`& [data-node-id="${current.replace(/["\\]/g, '')}"]`]: { filter: 'drop-shadow(0 0 5px rgba(217,70,239,0.75)) drop-shadow(0 0 14px rgba(217,70,239,0.4))' }, [`& [data-node-id="${current.replace(/["\\]/g, '')}"] rect`]: { stroke: '#C026D3', strokeWidth: 4 } } : {}) }}
             >
               <div dangerouslySetInnerHTML={{ __html: svg }} />
-              {hoverNode && statusMenu && zoomedIn && (
+              {hoverNode && hoverSpec && zoomedIn && (
                 <StepStatusRow
-                  left={hoverNode.x - (graph.originX ?? 0) + hoverNode.w / 2 - STATUS_ROW_WIDTH / 2}
+                  spec={hoverSpec}
+                  canMark={!!statusMenu?.enabled(hoverNode)}
+                  center={hoverNode.x - (graph.originX ?? 0) + hoverNode.w / 2}
                   top={hoverNode.y - (graph.originY ?? 0) - STATUS_ROW_HEIGHT - STATUS_ROW_GAP}
-                  status={statusMenu.marks.get(hoverNode.id)}
+                  status={statusMenu?.marks.get(hoverNode.id)}
                   onEnter={keepMenu}
                   onLeave={closeMenuSoon}
                   onChoose={(status) => {
-                    statusMenu.onMark(hoverNode.id, status)
+                    statusMenu?.onMark(hoverNode.id, status)
                     setHover(null)
                   }}
                 />
               )}
             </Box>
-          ) : (
+          ) : null}
+          {!placed && (
             // Same place and size as the fitted map: never larger than actual size, centred in the frame.
             <Flex w="full" h="full" align="center" justify="center" role="status" aria-label="Loading the map">
               <RoadmapSkeleton width={graph.width} height={graph.height} />
@@ -352,14 +372,14 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
             {dates.length > 0 && <Skeleton position="absolute" top="3" left="3" h="40" w="44" borderRadius="lg" />}
           </>
         )}
-        {dates.length > 0 && (
+        {(dates.length > 0 || mapPanel) && (
+          // The left column: the student's progress, then the key dates. It never grows past the map, and the dates scroll when they run out of room.
+          <Flex position="absolute" visibility={placed ? 'visible' : 'hidden'} top="3" left="3" w="44" maxH="calc(100% - 1.5rem)" direction="column" gap="2" pointerEvents="none" css={{ '& > *': { pointerEvents: 'auto' } }}>
+          {mapPanel}
+          {dates.length > 0 && (
           <Box
-            position="absolute"
-            visibility={placed ? 'visible' : 'hidden'}
-            top="3"
-            left="3"
-            w="44"
-            maxH="calc(100% - 1.5rem)"
+            flexShrink={1}
+            minH="0"
             overflowY="auto"
             bg="bg.panel/75"
             backdropFilter="blur(8px)"
@@ -396,6 +416,8 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
               </Stack>
             )}
           </Box>
+          )}
+          </Flex>
         )}
       </Box>
       <Drawer.Root open={!!selected} onOpenChange={(e) => !e.open && setSelected(null)} placement="end" size="md">

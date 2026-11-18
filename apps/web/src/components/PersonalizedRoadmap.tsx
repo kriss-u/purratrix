@@ -176,7 +176,7 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
         {heading}
         {controls}
       </Flex>
-      <RoadmapGraphPanel graph={shown} registry={registry} view={view} statusMenu={statusMenu} aside={isStudent && following ? <ProgressCard counts={counts} /> : undefined} stepExtra={stepExtra} title={title} />
+      <RoadmapGraphPanel graph={shown} registry={registry} view={view} statusMenu={statusMenu} mapPanel={isStudent && following ? <ProgressCard counts={counts} /> : undefined} stepExtra={stepExtra} title={title} />
     </>
   )
 }

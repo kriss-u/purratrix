@@ -37,7 +37,7 @@ export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges, 
       if (c.source === c.target) return
       const keyPair = isKey(c.source) && isKey(c.target)
       if (choice === 'dotted' && keyPair) {
-        notify('A dotted line cannot join key steps or milestones. Choose route on the toolbar, or change the connector to a different type, if you want to join them.')
+        notify('A dotted line cannot join main steps or goals. Choose route on the toolbar, or change the connector to a different type, if you want to join them.')
         return
       }
       const connectorKey = choice === 'route' ? 'route' : choice === 'dotted' ? 'dotted' : keyPair ? 'route' : 'dotted'

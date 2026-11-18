@@ -33,7 +33,7 @@ import { isTypingTarget } from './editorUtils'
 import { isMacNow, matches, shortcutConflicts, usableChords } from '@/lib/shortcuts'
 import { Inspector } from './Inspector'
 import { NodeActionsProvider, StageNode, StepNode } from './nodes'
-import { ArmedGhost, CanvasNotice, ClickConnectLine, DropHintBubble, GlueMarker, LeaderHint, PickBanner, PreviewLine, ShortcutFlash, type DrawStyle } from './parts/CanvasOverlays'
+import { ArmedGhost, CanvasNotice, FLASH_MS, NOTICE_MS, ClickConnectLine, DropHintBubble, GlueMarker, LeaderHint, PickBanner, PreviewLine, ShortcutFlash, type DrawStyle } from './parts/CanvasOverlays'
 import { CanvasToolbar } from './parts/CanvasToolbar'
 import { DiscardDraftDialog, PublishHeldBackDialog } from './parts/EditorDialogs'
 import { EditorBanner, EditorHeader } from './parts/EditorHeader'
@@ -108,12 +108,12 @@ function EditorInner(props: EditorProps) {
     [drawStyle, nodes],
   )
   // A passing message over the graph (a rule the author just ran into, or a warning), cleared after a few seconds.
-  const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warning' } | null>(null)
+  const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'warning'; n: number } | null>(null)
   const info = notice?.text ?? null
-  const setInfo = useCallback((text: string | null) => setNotice(text ? { text, tone: 'info' } : null), [])
+  const setInfo = useCallback((text: string | null) => setNotice(text ? { text, tone: 'info', n: Date.now() } : null), [])
   useEffect(() => {
     if (!info) return
-    const t = setTimeout(() => setInfo(null), 9000)
+    const t = setTimeout(() => setInfo(null), NOTICE_MS)
     return () => clearTimeout(t)
   }, [info])
   const connectorEdits = useConnectorEdits({ registry, nodes, edges, setNodes, setEdges, choice: keys.connector, notify: setInfo })
@@ -227,7 +227,7 @@ function EditorInner(props: EditorProps) {
   const [flash, setFlash] = useState<{ text: string; n: number } | null>(null)
   useEffect(() => {
     if (!flash) return
-    const t = setTimeout(() => setFlash(null), 1400)
+    const t = setTimeout(() => setFlash(null), FLASH_MS)
     return () => clearTimeout(t)
   }, [flash])
   const { undo: canUndoNow, redo: canRedoNow } = history.histSize
@@ -263,6 +263,18 @@ function EditorInner(props: EditorProps) {
   }, [store])
   const drag = useDragFeedback({ snap: d.snap, onNodesChange: d.onNodesChange, setNodes, setEdges, settle: layout.settle, makeRoom: layout.makeRoom, patchStage: nodeEdits.patchStage, setParent: nodeEdits.setParent })
   const add = useAddItems({ registry, setNodes, setEdges, hintNew: drag.hintNew, attachNew: drag.attachNew, orientNew: drag.orientNew })
+  // Switching to the hand tool drops anything waiting for a click (a palette item to place, a connector half made), since the hand tool only moves the view.
+  const { setArmed } = add
+  useEffect(() => {
+    if (keys.tool !== 'hand') return
+    setArmed(null)
+    setClickFrom(null)
+  }, [keys.tool, setArmed])
+  // Picking an item to add (from the palette or with the T leader key) means the author wants to edit again, so it brings the select tool back.
+  const { setTool } = keys
+  useEffect(() => {
+    if (add.armed) setTool('select')
+  }, [add.armed, setTool])
 
   // Keyboard shortcuts stored with the node types and lines: the leader key (T for a node, L for a line) and then the stored key. A stored key that is badly shaped, repeated,
   // or clashes with a built-in shortcut is left out, and the author is told once.
@@ -270,7 +282,7 @@ function EditorInner(props: EditorProps) {
   useEffect(() => {
     if (!shortcutConflicts(registry).length && !chords.ignored.length) return
     console.warn('Keyboard shortcuts that clash or are badly formed were left out:', chords.ignored)
-    setNotice({ text: `Some stored keyboard shortcuts clash with others and are not used: ${chords.ignored.join(', ')}.`, tone: 'warning' })
+    setNotice({ text: `Some stored keyboard shortcuts clash with others and are not used: ${chords.ignored.join(', ')}.`, tone: 'warning', n: Date.now() })
   }, [registry, chords])
   const placeable = useCallback((key: string) => !!registry.nodes[key] && !OVERLAY_TYPES.includes(key) && !LEGACY_MARKER_TYPES.includes(key) && key !== BLOCK_TYPE_KEY, [registry])
   /** Which stored key picks each node type and each line, for showing beside them. */
@@ -440,7 +452,7 @@ function EditorInner(props: EditorProps) {
                     onNodeClick={lines.onNodeClick}
                     onNodeMouseEnter={(_, n) => setHoverNode(n as FlowNode)}
                     onNodeMouseLeave={() => setHoverNode(null)}
-                    onPaneClick={() => lines.setSelectedLine(null)}
+                    onPaneClick={() => keys.tool !== 'hand' && lines.setSelectedLine(null)}
                     connectionMode={ConnectionMode.Loose}
                     // A connector can be made with two clicks (a connection point, then another) as well as by dragging between them.
                     connectOnClick
@@ -450,9 +462,14 @@ function EditorInner(props: EditorProps) {
                     selectionOnDrag={keys.tool === 'select'}
                     selectionMode={SelectionMode.Partial}
                     panOnDrag={keys.tool === 'hand' ? true : [1, 2]}
+                    // The hand tool only moves the view: nothing is selected, dragged, connected or deleted while it is on (editor.css also stops the steps' own grips).
+                    elementsSelectable={keys.tool !== 'hand'}
+                    nodesDraggable={keys.tool !== 'hand'}
+                    nodesConnectable={keys.tool !== 'hand'}
+                    edgesReconnectable={keys.tool !== 'hand'}
                     panActivationKeyCode="Space"
                     multiSelectionKeyCode={['Shift', 'Meta', 'Control']}
-                    deleteKeyCode={['Backspace', 'Delete']}
+                    deleteKeyCode={keys.tool === 'hand' ? null : ['Backspace', 'Delete']}
                     minZoom={0.2}
                     onInit={() => fitAll()}
                   >
@@ -470,8 +487,8 @@ function EditorInner(props: EditorProps) {
                       }
                     />
                   )}
-                  {flash && !info && !leader && <ShortcutFlash text={flash.text} />}
-                  {notice && <CanvasNotice text={notice.text} tone={notice.tone} onClose={() => setNotice(null)} />}
+                  {flash && !info && !leader && <ShortcutFlash key={flash.n} text={flash.text} />}
+                  {notice && <CanvasNotice key={notice.n} text={notice.text} tone={notice.tone} onClose={() => setNotice(null)} />}
                   {lines.pick && <PickBanner pick={lines.pick} onCancel={() => lines.setPick(null)} />}
                   {keys.connector === 'ends' && endsNext && <PickBanner pick={endsNext} onCancel={() => setConnector('auto')} />}
                   {drag.guides.lines.length > 0 && <GuideLines guides={drag.guides.lines} boxes={drag.guides.boxes} vx={vx} vy={vy} zoom={zoom} />}

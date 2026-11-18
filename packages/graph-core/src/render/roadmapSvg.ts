@@ -35,13 +35,6 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry, view?
     out.push(`<path d="${edgePath(edge, a, b)}" fill="none" stroke="${style.color}" stroke-width="${style.width}"${dash}${faded}/>`)
   }
 
-  const dividerSpec = registry.connectors['stage_divider']
-  for (const stage of graph.stages) {
-    const g = stageGeometry(stage)
-    out.push(`<rect x="${g.bar.x}" y="${g.bar.y}" width="${g.bar.w}" height="${g.bar.h}" fill="${dividerSpec?.color ?? '#000'}"/>`)
-    out.push(`<text x="${g.label.x}" y="${g.label.y}" text-anchor="${g.label.anchor}" ${textStyle(14, SMALL_WEIGHT)} fill="#000">${esc(stage.label)}</text>`)
-  }
-
   // Start and end lines: a straight dashed line out of one side of a step.
   const lead = registry.connectors['lead'] ?? LEAD_CONNECTOR
   const leadDash = lead.dash ? ` stroke-dasharray="${lead.dash}" stroke-linecap="round"` : ''
@@ -53,6 +46,14 @@ export function renderRoadmapSvg(graph: CompiledGraph, registry: Registry, view?
       out.push(`<path d="M${a.x} ${a.y}L${b.x} ${b.y}" fill="none" stroke="${lead.color}" stroke-width="${lead.width}"${leadDash}/>`)
       out.push(leadMarker(kind, b, lead.color, line.side))
     }
+  }
+
+  // Stages go over every line (connectors and the start and end lines), so a stage bar is never hidden under a line, as in the editor.
+  const dividerSpec = registry.connectors['stage_divider']
+  for (const stage of graph.stages) {
+    const g = stageGeometry(stage)
+    out.push(`<rect x="${g.bar.x}" y="${g.bar.y}" width="${g.bar.w}" height="${g.bar.h}" fill="${dividerSpec?.color ?? '#000'}"/>`)
+    out.push(`<text x="${g.label.x}" y="${g.label.y}" text-anchor="${g.label.anchor}" ${textStyle(14, SMALL_WEIGHT)} fill="#000">${esc(stage.label)}</text>`)
   }
 
   others.forEach((n) => out.push(renderNode(n, registry.nodes[n.typeKey], { dim: dim.has(n.id), status: view?.status?.get(n.id) })))
