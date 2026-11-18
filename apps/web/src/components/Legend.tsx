@@ -1,7 +1,6 @@
 import { Box, Grid, Text } from '@chakra-ui/react'
 import { PaletteSwatch } from '@/components/editor/PaletteSwatch'
-import { StatusSwatch } from '@/components/StatusIcon'
-import { footerHeight, footerMarkup, leadMarker, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { footerHeight, footerMarkup, leadMarker, NODE_GROUPS, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
 
 const SWATCH_W = 68
 const SWATCH_H = 22
@@ -78,7 +77,7 @@ function Row({ name, meaning, quiet, children }: { name: string; meaning?: strin
   )
 }
 
-/** A condition or deadline footer drawn at its real size, the way it appears inside a step. */
+/** A condition or deadline band drawn at its real size, the way it appears at the bottom of a step. */
 function Mark({ markup }: { markup: { markup: string; w: number; h: number } }) {
   return (
     <svg width={markup.w + 4} height={markup.h + 4} viewBox={`-2 -2 ${markup.w + 4} ${markup.h + 4}`} aria-hidden style={{ display: 'block' }} dangerouslySetInnerHTML={{ __html: markup.markup }} />
@@ -99,21 +98,30 @@ function Heading({ children }: { children: React.ReactNode }) {
   return <Text fontSize="xs" fontWeight="semibold" color="fg.muted" mb="1">{children}</Text>
 }
 
+/** Older registries still list condition and deadline as node types. They are fields on a step, not types, so they are left out of the step groups and shown under "On a step" instead. */
+const MARK_TYPES = new Set(['condition', 'deadline'])
+
+/**
+ * The step types sorted into their legend groups (main route, tasks under a step, notes and goals, grouping), each group in its own order.
+ * A type with no group, such as one added before groups existed, is listed under "Other steps" instead of silently going missing.
+ */
+export function groupedStepTypes(registry: Registry): { key: string; name: string; types: NodeSpec[] }[] {
+  const steps = Object.values(registry.nodes).filter((n) => !MARK_TYPES.has(n.key))
+  const byOrder = (a: NodeSpec, b: NodeSpec) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name)
+  const known = new Set<string>(NODE_GROUPS.map((g) => g.key))
+  const groups = NODE_GROUPS.map((g) => ({ key: g.key as string, name: g.name as string, types: steps.filter((n) => n.group === g.key).sort(byOrder) }))
+  const other = steps.filter((n) => !n.group || !known.has(n.group)).sort(byOrder)
+  if (other.length) groups.push({ key: 'other', name: 'Other steps', types: other })
+  return groups.filter((g) => g.types.length > 0)
+}
+
 /**
  * The roadmap legend, laid out like the editor's "Add to map" list, as one narrow column that sits beside the map (or below it on a small screen): small drawings, each with its name. It covers everything a
- * reader can meet on the map: the kinds of step, the marks on a step (condition and deadline), the start and end lines, the stage divider and
- * the connectors. It is derived from the site-wide registry, so every roadmap shows the same one and a new type appears without a change here.
+ * reader can meet on the map: the kinds of step, the condition and deadline bands on a step (drawn by the step itself, not node types), the start and end lines, the stage divider and
+ * the connectors. Step types are grouped and each shows what it means, since a bare list of names left readers guessing. It is derived from the site-wide registry, so every roadmap shows the same one and a new type appears without a change here.
  */
 export function Legend({ registry, bare = false }: { registry: Registry; bare?: boolean }) {
-  // Condition and deadline are marks on a step, not steps of their own, so they have their own column below.
-  const MARKS = new Set(['condition', 'deadline'])
-  const ORDER = ['key_step', 'mandatory', 'optional', 'anytime', 'recommended', 'alternative', 'callout', 'milestone', 'group_box', 'subroadmap_group']
-  const known = ORDER.map((k) => registry.nodes[k]).filter((n): n is NodeSpec => !!n)
-  // Fallback: any other node type an editor adds to the registry still gets a row, instead of silently missing.
-  const extra = Object.values(registry.nodes).filter((n) => !ORDER.includes(n.key) && !MARKS.has(n.key))
-  const steps = [...known, ...extra]
-  const condition = registry.nodes['condition']
-  const deadline = registry.nodes['deadline']
+  const steps = groupedStepTypes(registry)
   // The start and end line has its own row, so it is not repeated among the connectors; the stage divider too.
   const connectors = Object.values(registry.connectors).filter((c) => c.key !== 'lead' && c.key !== 'stage_divider')
   const divider = registry.connectors['stage_divider']
@@ -130,26 +138,24 @@ export function Legend({ registry, bare = false }: { registry: Registry; bare?: 
         </Text>
       )}
       <Grid templateColumns="1fr" gap="4">
-        <Box>
-          <Heading>STEPS</Heading>
-          {steps.map((spec) => (
-            <Row key={spec.key} name={spec.name} meaning={spec.meaning} quiet>
-              <PaletteSwatch spec={spec} />
-            </Row>
-          ))}
-        </Box>
+        {steps.map(({ key, name, types }) => (
+          <Box key={key}>
+            <Heading>{name.toUpperCase()}</Heading>
+            {types.map((spec) => (
+              <Row key={spec.key} name={spec.name} meaning={spec.meaning}>
+                <PaletteSwatch spec={spec} />
+              </Row>
+            ))}
+          </Box>
+        ))}
         <Box>
           <Heading>ON A STEP</Heading>
-          {condition && (
-            <Row name="Condition" meaning={condition.meaning || 'Who the step is for'}>
-              <Mark markup={footerSample({ conditionText: 'If…' }, 120)} />
-            </Row>
-          )}
-          {deadline && (
-            <Row name="Deadline" meaning={deadline.meaning || 'The date by which it is due'}>
-              <Mark markup={footerSample({ deadlineLabel: 'Dec 1' }, 110)} />
-            </Row>
-          )}
+          <Row name="Condition" meaning="Who the step is for. If it does not describe you, you can skip the step.">
+            <Mark markup={footerSample({ conditionText: 'If…' }, 120)} />
+          </Row>
+          <Row name="Deadline" meaning="The date by which the step is due.">
+            <Mark markup={footerSample({ deadlineLabel: 'Dec 1' }, 110)} />
+          </Row>
           <Box mt="3">
             <Heading>ON THE MAP</Heading>
             <Row name="Start" meaning="Where the route begins">
@@ -176,12 +182,6 @@ export function Legend({ registry, bare = false }: { registry: Registry; bare?: 
               <LineSample color={c.color} width={c.width} dash={c.dash} />
             </Row>
           ))}
-        </Box>
-        <Box>
-          <Heading>YOUR PROGRESS</Heading>
-          <Row name="Done" quiet><StatusSwatch status="done" /></Row>
-          <Row name="In progress" quiet><StatusSwatch status="in_progress" /></Row>
-          <Row name="Skipped (struck through)" quiet><StatusSwatch status="skipped" /></Row>
         </Box>
       </Grid>
     </Box>

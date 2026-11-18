@@ -78,6 +78,7 @@ type Mutation {
   saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
   saveDegreeLevel(abbreviation: String, key: String!, name: String!): DegreeLevel!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
+  saveNodeType(border: String!, borderWidth: Float!, fill: String!, group: String!, key: String!, meaning: String!, name: String!, order: Int): RegistryEntry!
   saveProgram(abbreviation: String, id: ID, name: String!): Program!
   setDeadlinesLocked(locked: Boolean!, roadmapId: ID!): TermState!
   setHideInapplicable(hide: Boolean!, roadmapId: ID!): PersonalRoadmap!

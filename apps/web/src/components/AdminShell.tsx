@@ -4,7 +4,7 @@ import { Logo } from './Logo'
 import { SignOutButton } from './SignOutButton'
 
 const NAV = ['Roadmaps', 'Programs', 'Deadlines', 'Buckets', 'Node types', 'Reports', 'Sources', 'Settings']
-const LINKS: Record<string, string> = { Roadmaps: '/admin', Programs: '/admin/programs', Deadlines: '/admin/deadlines', Buckets: '/admin/buckets' }
+const LINKS: Record<string, string> = { Roadmaps: '/admin', Programs: '/admin/programs', Deadlines: '/admin/deadlines', Buckets: '/admin/buckets', 'Node types': '/admin/node-types' }
 
 /**
  * The admin page frame: a sidebar on the left with the Admin badge, section navigation and the signed in editor, and the page's content beside it.

@@ -12,7 +12,8 @@ import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlin
 import { Term } from '@ecm/graph-core'
 import { env } from '../env.js'
 import { ensurePersonal, setStepStatus } from '../personal.js'
-import { PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
+import { saveNodeType } from '../nodeTypes.js'
+import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
 
 /** Sets the signed session cookie. */
 function startSession(ctx: Context, value: string) {
@@ -44,6 +45,21 @@ builder.mutationFields((t) => ({
       if (!term.success) throw new GraphQLError('Choose a season and a year', { extensions: { code: 'BAD_USER_INPUT' } })
       return createRoadmap({ title: rest.title, programId: String(rest.programId), degreeLevel: rest.degreeLevel, term: term.data })
     },
+  }),
+  saveNodeType: t.field({
+    type: RegistryEntryRef,
+    authScopes: { editor: true },
+    args: {
+      key: t.arg.string({ required: true }),
+      name: t.arg.string({ required: true }),
+      meaning: t.arg.string({ required: true }),
+      group: t.arg.string({ required: true }),
+      order: t.arg.int(),
+      fill: t.arg.string({ required: true }),
+      border: t.arg.string({ required: true }),
+      borderWidth: t.arg.float({ required: true }),
+    },
+    resolve: (_root, args) => saveNodeType(args),
   }),
   saveDeadlineType: t.field({
     type: DeadlineTypeRef,

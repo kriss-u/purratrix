@@ -2,7 +2,7 @@ import { statusIconSvg, type StatusOrNone } from '@ecm/graph-core'
 
 /**
  * A status icon (done, in progress, skipped, or not started) in the status's own colour, for the buttons that set it. It is never drawn on a step on the
- * map: a marked step is shown by its icon sitting on the step's top border, which `StatusSwatch` shows in the legend and the progress card.
+ * map: a marked step is shown by its icon sitting on the step's top border, which `StatusSwatch` shows in the progress card.
  */
 export function StatusIcon({ status, size = 18 }: { status: StatusOrNone; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden style={{ display: 'block', flexShrink: 0 }} dangerouslySetInnerHTML={{ __html: statusIconSvg(status, 10, 10, '#fff', 9) }} />

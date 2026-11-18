@@ -10,6 +10,8 @@ export function buildRegistry(entries: Entry[]): Registry {
   for (const entry of entries) {
     // Start and End used to be node types. They are start and end lines on steps now, so old registry rows are ignored.
     if (entry.kind === 'node' && LEGACY_MARKER_TYPES.includes(entry.key)) continue
+    // Archived node types (condition and deadline, which are fields on a step, not types) are left out of the legend, editor and admin.
+    if (entry.kind === 'node' && entry.state !== 'active') continue
     if (entry.kind === 'node') registry.nodes[entry.key] = { ...(entry.spec as NodeSpec), keyboardShortcut: entry.keyboardShortcut }
     if (entry.kind === 'connector') registry.connectors[entry.key] = { ...(entry.spec as ConnectorSpec), keyboardShortcut: entry.keyboardShortcut }
     if (entry.kind === 'degree_level' && entry.state === 'active') {

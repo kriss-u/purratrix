@@ -1,4 +1,5 @@
-export type { NodeSpec, ConnectorSpec, Registry } from './types'
+export type { NodeSpec, ConnectorSpec, Registry, NodeGroupKey } from './types'
+export { NODE_GROUPS } from './types'
 export { PLAIN_WEIGHT, SMALL_WEIGHT, plainWeight, setTextMeasurer, measureText, wrapText } from './text'
 export { iconSvg } from './icons'
 export { roundedPath, sidePoint, edgeSides, defaultPolyline, connectorPolyline, routedPolyline, pointAlong, projectOnPolyline, edgePath, leadMarker, LEAD_CONNECTOR } from './edges'
