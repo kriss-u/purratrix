@@ -5,7 +5,7 @@ import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry,
 import { useMeasureVersion } from '@/lib/measure'
 import { isMacNow, matches } from '@/lib/shortcuts'
 import { Markdown } from './Markdown'
-import { StepStatusRow, STATUS_ROW_HEIGHT, STATUS_ROW_OVERLAP, STATUS_ROW_WIDTH } from './StepStatusRow'
+import { StepStatusRow, STATUS_ROW_GAP, STATUS_ROW_HEIGHT, STATUS_ROW_WIDTH } from './StepStatusRow'
 
 /** Below this zoom the hover row would be too small to use, so it is not shown. */
 const MIN_MENU_ZOOM = 0.5
@@ -307,7 +307,7 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
               {hoverNode && statusMenu && zoomedIn && (
                 <StepStatusRow
                   left={hoverNode.x - (graph.originX ?? 0) + hoverNode.w / 2 - STATUS_ROW_WIDTH / 2}
-                  top={hoverNode.y - (graph.originY ?? 0) - STATUS_ROW_HEIGHT + STATUS_ROW_OVERLAP}
+                  top={hoverNode.y - (graph.originY ?? 0) - STATUS_ROW_HEIGHT - STATUS_ROW_GAP}
                   status={statusMenu.marks.get(hoverNode.id)}
                   onEnter={keepMenu}
                   onLeave={closeMenuSoon}

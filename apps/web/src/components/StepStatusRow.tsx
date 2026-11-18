@@ -10,16 +10,17 @@ const CHOICES: { status: StepStatus; label: string }[] = [
   { status: 'skipped', label: 'Skip' },
 ]
 
-/** How wide and tall the row is (in map units), so it can sit across a step's top border. */
+/** How wide and tall the row is (in map units), so it can sit just above a step. */
 export const STATUS_ROW_WIDTH = 300
 export const STATUS_ROW_HEIGHT = 34
 
-/** How far the row dips over the step's top border; the rest of it is above the step. */
-export const STATUS_ROW_OVERLAP = 8
+/** The space between the row and the step's top border: the row never covers the step, so a click on the step always opens it. */
+export const STATUS_ROW_GAP = 8
 
 /**
- * The three marks in a row, laid across the top border of the hovered step, drawn inside the map at the map's scale: in progress (blue), done (green) and skip (grey), each an icon with its word.
- * The chosen one is tinted and outlined in its colour; pressing it again clears it. It stays open while the pointer is on the step or on the row.
+ * The three marks in a row, just above the hovered step, drawn inside the map at the map's scale: in progress (blue), done (green) and skip (grey), each an icon with its word.
+ * It is dark so it stands out on the white map. The chosen one is tinted and outlined in its colour; pressing it again clears it.
+ * It stays open while the pointer is on the step or on the row; an invisible strip under it covers the gap, so moving from the step up to the row keeps it open.
  */
 export function StepStatusRow({ left, top, status, onChoose, onEnter, onLeave }: { left: number; top: number; status?: StepStatus; onChoose: (status: StepStatus | null) => void; onEnter: () => void; onLeave: () => void }) {
   return (
@@ -32,12 +33,14 @@ export function StepStatusRow({ left, top, status, onChoose, onEnter, onLeave }:
       align="center"
       justify="center"
       gap="1"
-      bg="white"
+      bg="gray.900"
+      color="white"
       borderWidth="1px"
-      borderColor="gray.300"
+      borderColor="gray.700"
       borderRadius="full"
-      boxShadow="md"
+      boxShadow="lg"
       px="1"
+      _after={{ content: '""', position: 'absolute', left: 0, right: 0, top: '100%', height: `${STATUS_ROW_GAP}px` }}
       onPointerEnter={onEnter}
       onPointerLeave={onLeave}
       // The row is inside the map, so its presses must not start a pan or close the row before the click lands.
@@ -60,8 +63,8 @@ export function StepStatusRow({ left, top, status, onChoose, onEnter, onLeave }:
             cursor="pointer"
             whiteSpace="nowrap"
             borderWidth="1.5px"
-            style={{ borderColor: on ? STATUS_COLORS[s] : 'transparent', background: on ? `${STATUS_COLORS[s]}1A` : undefined }}
-            _hover={{ bg: 'gray.100' }}
+            style={{ borderColor: on ? STATUS_COLORS[s] : 'transparent', background: on ? `${STATUS_COLORS[s]}55` : undefined }}
+            _hover={{ bg: 'whiteAlpha.200' }}
             onClick={(e) => {
               e.stopPropagation()
               onChoose(on ? null : s)
