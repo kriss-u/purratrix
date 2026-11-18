@@ -89,5 +89,5 @@ export function Inspector({ node, offRoute, edge, nodes, edges, registry, issues
     )
   }
 
-  return <PublishCheckPanel issues={issues} route={route} onPick={onPick} onLine={onLine} />
+  return <PublishCheckPanel issues={issues} route={route} nodes={nodes} registry={registry} onPick={onPick} onLine={onLine} />
 }

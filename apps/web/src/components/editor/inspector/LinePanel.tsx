@@ -17,7 +17,7 @@ export function LinePanel({ picked, nodes, registry, onLine, onClear }: { picked
       <Heading as="h2" fontSize="lg" fontWeight="semibold">{label} line</Heading>
       <Text fontSize="sm" color="fg.muted">Where the route {kind === 'startLine' ? 'begins' : 'finishes'}. Drag the circle at its end to change its length.</Text>
       {n && n.data.kind === 'step' && (
-        <SidePicker label={kind === 'startLine' ? 'Attached to' : 'Leaves from'} step={{ ...n.data, id: n.id }} registry={registry} side={line.side} connector={registry.connectors['lead']} arrow={kind === 'startLine'} onChange={(v) => onLine(id, kind, { ...line, side: v })} />
+        <SidePicker label={kind === 'startLine' ? 'Attached to' : 'Leaves from'} step={{ ...n.data, id: n.id }} registry={registry} side={line.side} connector={registry.connectors['lead']} lead={kind === 'startLine' ? 'start' : 'end'} onChange={(v) => onLine(id, kind, { ...line, side: v })} />
       )}
       <LengthStepper value={line.length} min={20} max={400} onChange={(length) => onLine(id, kind, { ...line, length })} />
       <Separator />

@@ -14,11 +14,13 @@ const NODE_TYPES = [
   { key: 'callout', name: 'Note', shape: 'rounded_box', fill: '#E0F2FE', border: '#0369A1', borderWidth: 1, radius: 8, text: '#0C4A6E', weight: 400, icon: 'info', group: 'notes', order: 0, meaning: 'Extra information or a tip about the step it points to.' },
   { key: 'milestone', name: 'Goal', shape: 'rounded_box', fill: '#000000', border: '#000000', borderWidth: 1, radius: 16, text: '#FFFFFF', weight: 600, icon: 'flag', group: 'notes', order: 1, meaning: 'Where the route ends: what you have achieved when you get here.' },
   { key: 'group_box', name: 'Task group', shape: 'group', fill: '#FFFFFF', border: '#A1A1AA', borderWidth: 1.5, radius: 10, text: '#000000', weight: 400, icon: null, group: 'grouping', order: 0, meaning: 'A box holding the tasks that belong to one step.' },
-  { key: 'subroadmap_group', name: 'Shared block', shape: 'container', fill: 'transparent', border: '#0F766E', borderWidth: 2, radius: 12, text: '#0F766E', weight: 500, icon: null, group: 'grouping', order: 1, meaning: 'Steps shared by several roadmaps. They read the same wherever they appear.' },
 ]
 
-/** Node types that are no longer types: see the end of `seedRegistry`. */
-const RETIRED_NODE_TYPES = ['condition', 'deadline']
+/**
+ * Node types that are no longer used: see the end of `seedRegistry`. Condition and deadline are fields on a step, and the shared block box is never
+ * placed (steps imported from a shared block keep their own types), so none of them belongs in the legend, the editor or the admin.
+ */
+const RETIRED_NODE_TYPES = ['condition', 'deadline', 'subroadmap_group']
 
 const CONNECTORS = [
   { key: 'route', name: 'Route', color: '#2563EB', width: 4, dash: null, meaning: 'The main path' },
@@ -52,8 +54,7 @@ async function seedRegistry(): Promise<void> {
     else if (row.kind === 'node') await insert.onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec: row.spec }, setWhere: sql`${registryEntry.spec}->>'editedAt' is null` })
     else await insert.onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec: row.spec } })
   }
-  // Condition and deadline used to be node types, but no step is ever of those types: they are fields on a step, drawn as the band at its bottom.
-  // Their old rows are archived rather than deleted, so nothing that still names them breaks.
+  // Retired types (see RETIRED_NODE_TYPES) are archived rather than deleted, so nothing that still names them breaks.
   await db.update(registryEntry).set({ state: 'archived' }).where(and(eq(registryEntry.kind, 'node'), inArray(registryEntry.key, RETIRED_NODE_TYPES)))
 }
 

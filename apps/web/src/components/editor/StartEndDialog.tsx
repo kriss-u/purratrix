@@ -47,7 +47,7 @@ function LineEditor({ title, hint, steps, value, onChange }: { title: string; hi
       {value && (
         <Stack gap="3">
           {node && node.source === 'inline' && (
-            <SidePicker label="Side" step={node} registry={registry} side={value.line.side} connector={registry.connectors['lead']} arrow={title === 'Start'} onChange={(side) => set(value.nodeId, { ...value.line, side })} />
+            <SidePicker label="Side" step={node} registry={registry} side={value.line.side} connector={registry.connectors['lead']} lead={title === 'Start' ? 'start' : 'end'} onChange={(side) => set(value.nodeId, { ...value.line, side })} />
           )}
           <Field.Root>
             <Field.Label fontSize="sm">Length</Field.Label>
