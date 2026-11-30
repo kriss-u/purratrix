@@ -43,14 +43,16 @@ Sign in at `/admin/login`, open **Roadmaps**, then **Edit** or **New roadmap**. 
 
 The canvas draws nodes with the same SVG renderer as the public page (`packages/graph-core`). Styles come from the registry, so a node only stores its type key.
 
-## Deploy on the lab machine (HTTP)
+## Deploy (Cloudflare tunnel)
+
+The hosted site is https://career-map.krishnaupadhyay.com.np. It is served through the named Cloudflare tunnel that `../concession-stand-project` runs. That tunnel's cloudflared container and this stack's nginx share the external Docker network `cloudflare-tunnel`, where nginx has the alias `career-map`. In the Cloudflare dashboard, the tunnel's public hostname `career-map.krishnaupadhyay.com.np` points to `http://career-map:8420`.
 
 ```
-cp .env.example .env
+docker network create cloudflare-tunnel   # once per machine
+cp .env.example .env                      # set strong values and a long SESSION_SECRET
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml run --rm migrate pnpm --filter @ecm/api db:seed
 ```
 
-nginx listens on `PUBLIC_PORT` (default 80) and routes `/graphql` to the API and everything else to the web app. The editor account comes from `EDITOR_EMAIL` and `EDITOR_PASSWORD_HASH` in `.env`. Set strong values and a long `SESSION_SECRET`. Nightly database dumps go to `./backups`. Leave `COOKIE_SECURE=false` while serving plain HTTP.
+The prod stack has its own Compose project, `edu-career-map-prod`, so its database volume (`edu-career-map-prod_pgdata`) is separate from the one `pnpm dev` uses. On a fresh volume, seed it once with `docker compose -f docker-compose.prod.yml run --rm migrate pnpm --filter @ecm/api db:seed`. The seed resets the registry and replaces the sample roadmap, so don't run it on every deploy.
 
-The seed command resets the registry to defaults and replaces the sample roadmap. Run it once on first deploy, not on every deploy.
+nginx routes `/graphql` to the API and everything else to the web app. It is also published on `127.0.0.1:${PUBLIC_PORT:-8420}` for local checks. Session cookies are `Secure` by default (`PROD_COOKIE_SECURE=true`), so sign-in only works over https. Set `PROD_COOKIE_SECURE=false` to use the site over plain HTTP. Nightly database dumps go to `./backups`.

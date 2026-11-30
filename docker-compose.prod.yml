@@ -1,9 +1,14 @@
+# Own project name so the hosted stack never shares containers or the pgdata volume with `pnpm dev`.
+name: edu-career-map-prod
+
 x-api-env: &api-env
-  DATABASE_URL: postgresql://ecm:${POSTGRES_PASSWORD}@db:5432/ecm
+  # load-env.ts builds DATABASE_URL from these, URL-encoding the password.
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  DB_HOST: db
   SESSION_SECRET: ${SESSION_SECRET}
   EDITOR_EMAIL: ${EDITOR_EMAIL}
   EDITOR_PASSWORD_HASH: ${EDITOR_PASSWORD_HASH}
-  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  COOKIE_SECURE: ${PROD_COOKIE_SECURE:-true}  # served over https by the Cloudflare tunnel
 
 services:
   db:
@@ -46,8 +51,13 @@ services:
   nginx:
     image: nginx:1.29-alpine
     restart: unless-stopped
-    ports: ["${PUBLIC_PORT:-80}:80"]
+    ports: ["127.0.0.1:${PUBLIC_PORT:-8420}:8420"]  # local only; the public path is the tunnel
     volumes: ["./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks:
+      default: {}
+      # Shared with ../concession-stand-project's cloudflared, which routes
+      # career-map.krishnaupadhyay.com.np to http://career-map:8420.
+      cloudflare-tunnel: { aliases: [career-map] }
     depends_on: [web, api]
 
   backup:
@@ -64,5 +74,18 @@ services:
       - 'while true; do pg_dump | gzip > /backups/ecm-$$(date +%F).sql.gz; find /backups -name "*.sql.gz" -mtime +14 -delete; sleep 86400; done'
     depends_on: { db: { condition: service_healthy } }
 
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    networks: [cloudflare-tunnel]
+    depends_on: [nginx]
+
 volumes:
   pgdata:
+
+networks:
+  cloudflare-tunnel:
+    external: true  # create once: docker network create cloudflare-tunnel
