@@ -22,6 +22,8 @@ This page says what Purratrix protects, how, and where the limits are. Report vu
 - Rows are keyed by UUIDv7 (Postgres 18's `uuidv7()`), so new keys append to the end of each index. Older rows keep their v4 keys.
 - A v7 key contains its creation time, so no key leaves the API as it is. Every id a client sees is the key encrypted with AES-256, which for a 16-byte UUID is a single block cipher call: a keyed, reversible permutation. Each row always maps to the same 23-character public id, which reveals neither creation time nor order, and can't be guessed or counted.
 - The GraphQL `PublicID` scalar encrypts on output and decrypts on input. Links to buckets inside roadmap documents are translated the same way. A test fails the build if any field or argument uses the plain `ID` scalar.
+- The only database ids stored inside JSON are bucket links in editable roadmap and bucket documents, which only editors receive (translated as above). Published graphs carry no links at all: the compiler copies connectors field by field, so readers never get a bucket id, raw or encrypted.
+- As a backstop, the `JSON` scalar checks every response for a value that is exactly a UUID. Outside production that fails the request, so a test or developer sees it at once. In production the value is replaced with null and the field path is logged at error level, so the page still loads. A forged public id usually fails to decode, and when it does decode it gives a random UUID that matches no row.
 - Keys come from `ID_ENCRYPTION_KEYS` and carry a version character, so a new key can be added in front while ids made with the old one still decode. Public ids are obfuscation, not authorization: every request is still checked against permissions.
 
 ## Request hardening

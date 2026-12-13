@@ -1,7 +1,8 @@
 import SchemaBuilder from '@pothos/core'
 import ScopeAuthPlugin from '@pothos/plugin-scope-auth'
 import { GraphQLError, Kind } from 'graphql'
-import { decodeId, encodeId } from './ids.ts'
+import { env } from './env.ts'
+import { decodeId, encodeId, reportRawIds, withholdRawIds } from './ids.ts'
 import type { Context } from './context.ts'
 import type { Permission } from './auth/rbac.ts'
 
@@ -52,8 +53,16 @@ builder.scalarType('PublicID', {
   parseLiteral: (ast) => toDatabaseId(ast.kind === Kind.STRING ? ast.value : null),
 })
 
+/**
+ * A raw UUID in a JSON response means a database id got past PublicID, for example inside a compiled graph. Outside production that fails the
+ * request so a test or a developer sees it at once. In production the value is withheld and logged instead, so readers still get the page.
+ */
 builder.scalarType('JSON', {
-  serialize: (value) => value,
+  serialize: (value) =>
+    withholdRawIds(value, (paths) => {
+      if (env.NODE_ENV !== 'production') throw new Error(`A raw database id would have been sent in JSON at ${paths.join(', ')}`)
+      reportRawIds(paths)
+    }),
   parseValue: (value) => value,
 })
 

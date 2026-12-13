@@ -12,6 +12,7 @@ import { authRoutes } from './auth/routes.ts'
 import { buildContext } from './context.ts'
 import { db } from './db.ts'
 import { env } from './env.ts'
+import { onRawIdsWithheld } from './ids.ts'
 import { redis } from './redis.ts'
 import { schema } from './schema.ts'
 
@@ -30,6 +31,8 @@ const app = Fastify({
   genReqId: () => randomUUID(),
   requestIdHeader: false,
 })
+// Only the paths are logged: the withheld value is a database id.
+onRawIdsWithheld((paths) => app.log.error({ paths }, 'raw database id withheld from a response'))
 
 await app.register(cookie)
 await app.register(helmet, {

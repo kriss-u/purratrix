@@ -164,7 +164,20 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
   // Everything shows, on the route or not.
   const visible = nodes
   const visibleIds = new Set(visible.map((n) => n.id))
-  const edges = doc.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
+  // Copied field by field, like the steps: a doc edge also carries editor-only fields (a link to its bucket, overrides) that readers must not
+  // receive, and TypeScript would let the whole object through as a CompiledEdge.
+  const edges: CompiledEdge[] = doc.edges
+    .filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
+    .map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      connectorKey: e.connectorKey,
+      ...(e.sourceHandle !== undefined && { sourceHandle: e.sourceHandle }),
+      ...(e.targetHandle !== undefined && { targetHandle: e.targetHandle }),
+      ...(e.via !== undefined && { via: e.via }),
+      ...(e.viaAuto !== undefined && { viaAuto: e.viaAuto }),
+    }))
 
   const visibleRoute = fullRoute.filter((id) => visibleIds.has(id))
   const route = visibleRoute

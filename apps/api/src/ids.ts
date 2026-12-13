@@ -55,7 +55,8 @@ export function idCodec(keys: Key[]) {
     if (bytes.length !== 16) return null
     const decipher = createDecipheriv('aes-256-ecb', key, null).setAutoPadding(false)
     const hex = Buffer.concat([decipher.update(bytes), decipher.final()]).toString('hex')
-    // A forged or mistyped id decrypts to noise. Real ids are v4 (older rows) or v7 with the RFC 9562 variant; noise rarely is.
+    // A forged or mistyped id decrypts to noise. Real ids are v4 (older rows) or v7 with the RFC 9562 variant, which turns away about 31 in 32
+    // of them. The rest decode to a random UUID that matches no row: this check only catches typos early, it is not what keeps ids unguessable.
     if (!'47'.includes(hex[12]!) || !'89ab'.includes(hex[16]!)) return null
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
   }
@@ -80,3 +81,46 @@ export function mapDocBucketIds(doc: unknown, map: (id: string) => string): unkn
       : items
   return { ...d, ...(d.nodes !== undefined && { nodes: withRef(d.nodes) }), ...(d.edges !== undefined && { edges: withRef(d.edges) }) }
 }
+
+/**
+ * Returns `value` with every string that is exactly a UUID replaced by null, and calls `found` with where they were.
+ * JSON leaves the API without passing through PublicID, so this is the backstop for a database id slipping into a document or graph.
+ * Only whole values count: authored text such as a link URL may contain a UUID and is left alone. When nothing is found, `value` itself is returned.
+ */
+export function withholdRawIds(value: unknown, found: (paths: string[]) => void): unknown {
+  const paths: string[] = []
+  const walk = (v: unknown, path: string): unknown => {
+    if (typeof v === 'string') {
+      if (!UUID.test(v)) return v
+      paths.push(path || '(root)')
+      return null
+    }
+    if (Array.isArray(v)) {
+      let out: unknown[] | undefined
+      v.forEach((item, i) => {
+        const next = walk(item, `${path}[${i}]`)
+        if (next !== item) (out ??= v.slice())[i] = next
+      })
+      return out ?? v
+    }
+    if (v && typeof v === 'object') {
+      let out: Record<string, unknown> | undefined
+      for (const [k, item] of Object.entries(v)) {
+        const next = walk(item, path ? `${path}.${k}` : k)
+        if (next !== item) (out ??= { ...(v as Record<string, unknown>) })[k] = next
+      }
+      return out ?? v
+    }
+    return v
+  }
+  const result = walk(value, '')
+  if (paths.length) found(paths)
+  return result
+}
+
+let reportWithheld = (paths: string[]) => console.error(JSON.stringify({ msg: 'raw database id withheld from a response', paths }))
+/** Lets the server send withheld-id reports to its own logger. */
+export function onRawIdsWithheld(report: (paths: string[]) => void) {
+  reportWithheld = report
+}
+export const reportRawIds = (paths: string[]) => reportWithheld(paths)
