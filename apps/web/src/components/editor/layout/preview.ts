@@ -1,5 +1,5 @@
 import { getSmoothStepPath, Position } from '@xyflow/react'
-import { axisOfSide, orthogonalize, roundedPath, routedPolyline, sidePoint, type Side } from '@ecm/graph-core'
+import { axisOfSide, orthogonalize, roundedPath, routedPolyline, sidePoint, type Side } from '@purratrix/graph-core'
 import type { FlowNode } from '../convert'
 import { keepClearOf } from './connectors'
 import { absBox } from './geometry'

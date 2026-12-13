@@ -1,4 +1,4 @@
-import type { Registry, TermT } from '@ecm/graph-core'
+import type { Registry, TermT } from '@purratrix/graph-core'
 import type { FlowEdge, FlowNode } from './convert'
 
 /** A bucket as the roadmap editor needs it: its newest published document, with its own links read, to offer its items and to read linked steps. */

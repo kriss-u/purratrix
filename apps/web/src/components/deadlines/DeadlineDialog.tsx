@@ -1,5 +1,5 @@
 import { Box, Button, Checkbox, Dialog, Field, Flex, Input, NativeSelect, Portal, Stack, Text } from '@chakra-ui/react'
-import { ruleDate, SEASONS, type DeadlineRuleT, type SeasonT } from '@ecm/graph-core'
+import { ruleDate, SEASONS, type DeadlineRuleT, type SeasonT } from '@purratrix/graph-core'
 import { keyFrom, MONTHS, niceDate, SEASON_NAMES, YEAR_OFFSETS } from './format'
 import type { Draft, LevelRow } from './types'
 

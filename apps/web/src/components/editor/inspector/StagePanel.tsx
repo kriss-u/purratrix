@@ -1,5 +1,5 @@
 import { Separator, Stack, Text } from '@chakra-ui/react'
-import type { Registry } from '@ecm/graph-core'
+import type { Registry } from '@purratrix/graph-core'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StageData } from '../convert'
 import { DeleteButton, GlueFields, LabelSidePicker, OrientationPicker, type GlueLead, type GlueStep } from '../StageControls'
 import { LengthStepper } from './LengthStepper'

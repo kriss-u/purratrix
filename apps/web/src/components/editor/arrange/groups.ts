@@ -1,4 +1,4 @@
-import { arrangeItems, type Density, type Registry } from '@ecm/graph-core'
+import { arrangeItems, type Density, type Registry } from '@purratrix/graph-core'
 import { depthOf, fitGroups, groupNeeds, reach } from '../layout'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
 

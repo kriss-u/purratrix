@@ -1,4 +1,4 @@
-import { DegreeLevelSpec, type DegreeLevelSpecT } from '@ecm/graph-core'
+import { DegreeLevelSpec, type DegreeLevelSpecT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, registryEntry, roadmap } from '../db.js'

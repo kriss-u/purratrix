@@ -1,4 +1,4 @@
-import { DeadlineTypeSpec, SeasonRules, type DeadlineTypeSpecT, type SeasonRulesT } from '@ecm/graph-core'
+import { DeadlineTypeSpec, SeasonRules, type DeadlineTypeSpecT, type SeasonRulesT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, registryEntry, roadmap } from '../db.js'

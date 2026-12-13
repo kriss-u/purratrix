@@ -1,6 +1,6 @@
 import { Box, Grid, Text } from '@chakra-ui/react'
 import { PaletteSwatch } from '@/components/editor/PaletteSwatch'
-import { footerHeight, footerMarkup, leadMarker, NODE_GROUPS, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { footerHeight, footerMarkup, leadMarker, NODE_GROUPS, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@purratrix/graph-core'
 
 const SWATCH_W = 68
 const SWATCH_H = 22

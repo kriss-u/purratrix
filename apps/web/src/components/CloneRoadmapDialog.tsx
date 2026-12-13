@@ -1,7 +1,7 @@
 'use client'
 
 import { Button, Dialog, Field, Flex, Input, NativeSelect, Portal, Stack, Text } from '@chakra-ui/react'
-import { SEASONS, type SeasonT } from '@ecm/graph-core'
+import { SEASONS, type SeasonT } from '@purratrix/graph-core'
 import { useMutation } from '@apollo/client/react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'

@@ -2,7 +2,7 @@
 
 import { Box, Button, Dialog, Flex, Portal, Stack, Table, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { termLabel, type TermT } from '@ecm/graph-core'
+import { termLabel, type TermT } from '@purratrix/graph-core'
 import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'

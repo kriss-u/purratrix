@@ -1,4 +1,4 @@
-import { conditionPill, shortDate, type Decorations } from '@ecm/graph-core'
+import { conditionPill, shortDate, type Decorations } from '@purratrix/graph-core'
 import { type StepData } from '../convert'
 
 /**

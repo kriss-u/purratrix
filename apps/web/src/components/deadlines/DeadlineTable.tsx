@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ArchiveIcon, CopyToIcon, EditIcon } from '../editor/icons'
 import { matchesSearch, TableFilters } from '../TableFilters'
 import { SortHeader, useTableSort } from '../TableSort'
-import { ruleDate, SEASONS } from '@ecm/graph-core'
+import { ruleDate, SEASONS } from '@purratrix/graph-core'
 import { describeRule, niceDate, SEASON_NAMES } from './format'
 import type { DeadlineTypeRow, LevelRow, SeasonRules } from './types'
 

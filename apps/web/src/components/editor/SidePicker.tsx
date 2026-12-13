@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Stack, Text } from '@chakra-ui/react'
-import { leadMarker, renderNode, type CompiledNode, type ConditionClauseT, type ConnectorSpec, type Registry } from '@ecm/graph-core'
+import { leadMarker, renderNode, type CompiledNode, type ConditionClauseT, type ConnectorSpec, type Registry } from '@purratrix/graph-core'
 import { useState } from 'react'
 import { isMacNow, matches } from '@/lib/shortcuts'
 

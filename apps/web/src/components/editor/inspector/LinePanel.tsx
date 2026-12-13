@@ -1,5 +1,5 @@
 import { Heading, Separator, Stack, Text } from '@chakra-ui/react'
-import type { Registry } from '@ecm/graph-core'
+import type { Registry } from '@purratrix/graph-core'
 import type { FlowNode } from '../convert'
 import type { LineKind } from '../editorTypes'
 import { SidePicker } from '../SidePicker'

@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { leadRoom, suggestLines, type RoadmapDocT } from '@ecm/graph-core'
+import { leadRoom, suggestLines, type RoadmapDocT } from '@purratrix/graph-core'
 import { useCallback, useEffect, useState } from 'react'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
 import type { LineKind, Side } from '../editorTypes'

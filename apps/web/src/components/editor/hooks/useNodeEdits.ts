@@ -1,4 +1,4 @@
-import { fitNodeWidth, minNodeHeight, type Registry } from '@ecm/graph-core'
+import { fitNodeWidth, minNodeHeight, type Registry } from '@purratrix/graph-core'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
 import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, edgeStyle, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'

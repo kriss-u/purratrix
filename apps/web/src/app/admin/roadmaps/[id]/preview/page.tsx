@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Flex, Text } from '@chakra-ui/react'
-import { compileRoadmap, parseRoadmapDoc, type BucketInput } from '@ecm/graph-core'
+import { compileRoadmap, parseRoadmapDoc, type BucketInput } from '@purratrix/graph-core'
 import NextLink from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { PreviewLive } from '@/components/PreviewLive'

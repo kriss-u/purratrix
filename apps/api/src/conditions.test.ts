@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { audienceLabel, cleanAnswers, facetsUsed, leaveOutSteps, matchesCondition, routeOrder, stepsDone, stepsNotForMe, type CompiledGraph } from '@ecm/graph-core'
+import { audienceLabel, cleanAnswers, facetsUsed, leaveOutSteps, matchesCondition, routeOrder, stepsDone, stepsNotForMe, type CompiledGraph } from '@purratrix/graph-core'
 
 const international = [{ facet: 'residency', op: 'is' as const, values: ['international'] }]
 const notInternational = [{ facet: 'residency', op: 'isNot' as const, values: ['international'] }]

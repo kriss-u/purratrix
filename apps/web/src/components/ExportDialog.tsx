@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Button, Checkbox, Dialog, Field, Flex, NativeSelect, Portal, RadioGroup, Stack, Text } from '@chakra-ui/react'
-import type { CompiledGraph, Registry } from '@ecm/graph-core'
+import type { CompiledGraph, Registry } from '@purratrix/graph-core'
 import { useEffect, useMemo, useState } from 'react'
 import { FORMATS, buildExport, canCopy, copyExport, downloadBlob, exportName, exportSize, type ExportFormat, type ExportOptions } from '@/lib/exportMap'
 

@@ -1,5 +1,5 @@
 {
-  "name": "@ecm/api",
+  "name": "@purratrix/api",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,8 +7,6 @@
     "dev": "tsx watch --include ../../.env src/server.ts",
     "start": "tsx src/server.ts",
     "db:seed": "tsx src/seed.ts",
-    "db:migrate-markers": "tsx src/migrate-markers.ts",
-    "db:migrate-group-titles": "tsx src/migrate-group-titles.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/*.test.ts",
     "schema:print": "tsx src/print-schema.ts",
@@ -27,7 +25,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@ecm/graph-core": "workspace:*",
+    "@purratrix/graph-core": "workspace:*",
     "@fastify/cookie": "^11.1.5",
     "@pothos/core": "^4.16.0",
     "@pothos/plugin-scope-auth": "^4.2.2",

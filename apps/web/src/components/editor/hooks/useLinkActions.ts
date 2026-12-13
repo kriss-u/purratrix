@@ -1,5 +1,5 @@
 import { useReactFlow } from '@xyflow/react'
-import { detach, importItem, itemFromSelection, resetAll, resetField, resolveRefs, type BucketInput, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { detach, importItem, itemFromSelection, resetAll, resetField, resolveRefs, type BucketInput, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { docToFlow, type FlowEdge, type FlowNode } from '../convert'
 import { newId } from '../editorUtils'

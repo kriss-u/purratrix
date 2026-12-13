@@ -1,4 +1,4 @@
-import { minNodeHeight, tightNodeWidth, type Density, type Registry } from '@ecm/graph-core'
+import { minNodeHeight, tightNodeWidth, type Density, type Registry } from '@purratrix/graph-core'
 import { decoOf } from '../layout'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
 import { distributeGroupItems, shrinkGroups } from './groups'

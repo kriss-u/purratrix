@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { fitTitle, setTextMeasurer } from '@ecm/graph-core'
+import { fitTitle, setTextMeasurer } from '@purratrix/graph-core'
 
 // The browser's real font is a little wider than the estimate the stored box sizes were fitted with.
 afterEach(() => setTextMeasurer(null))

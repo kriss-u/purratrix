@@ -1,58 +1,84 @@
-# Edu Career Map
+# Purratrix
 
-Roadmap authoring and public viewing. See `RFC_Implementation_V1_MVP.md` for the design.
+Turn any process into a map people can follow. Editors draw a roadmap of steps, groups, deadlines and links; readers browse it, see which steps apply to them and track their progress.
+
+It started as an admissions roadmap for a university and is being generalised for any organisation that needs to encode a process: universities, companies, certification bodies, community groups.
+
+> **Status: pre-1.0, not production ready.** Authentication is a single editor account from the environment plus local reader accounts. SSO, RBAC and the hardened deployment are in progress (see [Project status](#project-status)). Don't expose an install to the internet with sensitive data yet.
 
 ## Layout
 
-- `apps/api` Fastify, GraphQL Yoga, Pothos, Drizzle
-- `apps/web` Next.js, Chakra UI v3, Apollo Client
-- `packages/graph-core` Zod schemas, compiler, SVG renderer
-- `deploy/nginx` reverse proxy config
-- `docker-compose.yml` local database
-- `docker-compose.prod.yml` full stack: nginx, web, api, db, backup
+- `apps/api`: Fastify, GraphQL Yoga, Pothos, Drizzle (Postgres)
+- `apps/web`: Next.js, Chakra UI v3, Apollo Client
+- `packages/graph-core`: Zod schemas, compiler, SVG renderer
+- `deploy/`: nginx config and optional Compose overlays
+- `docker-compose.yml`: local database for development
+- `docker-compose.prod.yml`: full stack (nginx, web, api, db, backups)
 
 ## Local development
 
+Requires Node 22+, pnpm and Docker.
+
 ```
+cp .env.example .env
 pnpm install
-pnpm run dev
+pnpm --filter @purratrix/api hash-password   # paste the printed EDITOR_PASSWORD_HASH line into .env
+pnpm dev
 ```
 
-`pnpm run dev` starts Postgres in Docker (and waits until it is healthy), applies migrations, then runs four watchers together:
+`pnpm dev` starts Postgres in Docker (and waits until it is healthy), applies migrations, then runs four watchers together:
 
-- `api` the GraphQL API on http://localhost:4000/graphql
-- `schema` re-prints `apps/api/schema.graphql` when the API schema changes
-- `codegen` regenerates `apps/web/src/gql` when the schema or any GraphQL document changes
-- `web` the Next.js app on http://localhost:3000
+- `api`: the GraphQL API on http://localhost:4000/graphql
+- `schema`: re-prints `apps/api/schema.graphql` when the API schema changes
+- `codegen`: regenerates `apps/web/src/gql` when the schema or any GraphQL document changes
+- `web`: the Next.js app on http://localhost:3000
 
-Docker Desktop must be running. Press Ctrl+C to stop all four. `pnpm dev:down` stops the database. Data stays in the Docker volume.
-
-On the first run, load the node types, connectors, degree levels and deadline types (create roadmaps and buckets in the admin):
+On the first run, load the node types, connectors and deadline types:
 
 ```
-pnpm --filter @ecm/api db:seed
+pnpm --filter @purratrix/api db:seed
 ```
 
-Sign in at `/admin/login` with `EDITOR_EMAIL` and the password behind `EDITOR_PASSWORD_HASH` in `.env`. Create the hash with `pnpm --filter @ecm/api hash-password` and paste the printed line into `.env`. Only a salted PBKDF2 hash is stored, never the password.
-
-Single pieces are available as `pnpm dev:db`, `pnpm dev:api`, `pnpm dev:web`, `pnpm dev:schema` and `pnpm dev:codegen`. `pnpm codegen` runs one generation pass. Generated files in `apps/web/src/gql` are committed.
+Sign in at `/admin/login` with `EDITOR_EMAIL` and the password you hashed. `pnpm dev:down` stops the database; data stays in the Docker volume.
 
 ## Editing roadmaps
 
-Sign in at `/admin/login`, open **Roadmaps**, then **Edit** or **New roadmap**. The editor autosaves a draft about a second after each change. **Publish** runs the publish check and compiles the draft for readers. Steps that are not connected to the route are flagged and need a confirmation to publish.
+Open **Roadmaps** in the admin, then **Edit** or **New roadmap**. The editor autosaves a draft about a second after each change. **Publish** runs the publish check and compiles the draft for readers. Steps that are not connected to the route are flagged and need a confirmation to publish.
 
 The canvas draws nodes with the same SVG renderer as the public page (`packages/graph-core`). Styles come from the registry, so a node only stores its type key.
 
-## Deploy (Cloudflare tunnel)
-
-The hosted site is https://career-map.krishnaupadhyay.com.np. It is served through the named Cloudflare tunnel that `../concession-stand-project` runs. That tunnel's cloudflared container and this stack's nginx share the external Docker network `cloudflare-tunnel`, where nginx has the alias `career-map`. In the Cloudflare dashboard, the tunnel's public hostname `career-map.krishnaupadhyay.com.np` points to `http://career-map:8420`.
+## Deploying with Docker Compose
 
 ```
-docker network create cloudflare-tunnel   # once per machine
-cp .env.example .env                      # set strong values and a long SESSION_SECRET
+cp .env.example .env    # set strong, unique values
 docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml run --rm migrate pnpm --filter @purratrix/api db:seed   # once, on a fresh database
 ```
 
-The prod stack has its own Compose project, `edu-career-map-prod`, so its database volume (`edu-career-map-prod_pgdata`) is separate from the one `pnpm dev` uses. On a fresh volume, seed it once with `docker compose -f docker-compose.prod.yml run --rm migrate pnpm --filter @ecm/api db:seed`. The seed resets the registry and replaces the sample roadmap, so don't run it on every deploy.
+nginx listens on `${PUBLIC_BIND}:${PUBLIC_PORT}` (default `127.0.0.1:8420`); put a TLS-terminating proxy in front of it. Session cookies are `Secure` by default, so sign-in only works over HTTPS unless `PROD_COOKIE_SECURE=false`. Nightly database dumps go to `./backups` and are kept for 14 days.
 
-nginx routes `/graphql` to the API and everything else to the web app. It is also published on `127.0.0.1:${PUBLIC_PORT:-8420}` for local checks. Session cookies are `Secure` by default (`PROD_COOKIE_SECURE=true`), so sign-in only works over https. Set `PROD_COOKIE_SECURE=false` to use the site over plain HTTP. Nightly database dumps go to `./backups`.
+To publish through a Cloudflare named tunnel instead of an open port, add the overlay:
+
+```
+docker compose -f docker-compose.prod.yml -f deploy/compose/cloudflare-tunnel.yml up -d
+```
+
+## Project status
+
+Work in progress on the way to 1.0:
+
+- [x] Rename and cleanup
+- [ ] Identity through Keycloak (OIDC; SAML, LDAP and social login brokered by Keycloak), server-side sessions, role-based access control
+- [ ] Hardening: rate limits, CSRF protection, security headers, GraphQL depth and cost limits, post-quantum hybrid TLS at the edge
+- [ ] Generic domain model with labels each organisation can rename, and editor-defined attributes and cohorts in place of built-in conditions
+- [ ] Background jobs (email, publishing, revalidation) and a deployment guide; Kubernetes, AWS and GCP later
+
+## Contributing
+
+See [AGENTS.md](AGENTS.md) for the conventions and checks every change should follow.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Originally authored by Krishna Upadhyay.

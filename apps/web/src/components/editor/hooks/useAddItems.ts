@@ -1,5 +1,5 @@
 import { useReactFlow } from '@xyflow/react'
-import { fitNodeWidth, minNodeHeight, type Registry } from '@ecm/graph-core'
+import { fitNodeWidth, minNodeHeight, type Registry } from '@purratrix/graph-core'
 import type { Dispatch, DragEvent, SetStateAction } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, stageCorner, type FlowEdge, type FlowNode } from '../convert'

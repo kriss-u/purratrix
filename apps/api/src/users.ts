@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { cleanAnswers, type Answers } from '@ecm/graph-core'
+import { cleanAnswers, type Answers } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
 import { db, appUser } from './db.js'

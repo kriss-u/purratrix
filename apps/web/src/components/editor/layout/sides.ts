@@ -1,4 +1,4 @@
-import { defaultPolyline, pathHits, ROUTE_MARGIN, routedPolyline, sidePoint, type Side } from '@ecm/graph-core'
+import { defaultPolyline, pathHits, ROUTE_MARGIN, routedPolyline, sidePoint, type Side } from '@purratrix/graph-core'
 import { type FlowEdge, type FlowNode } from '../convert'
 import { type Pt, type Rect } from './types'
 import { absBox, polylineOf } from './geometry'

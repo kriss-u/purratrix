@@ -4,7 +4,7 @@ import { Box, Button, Dialog, Field, Flex, NativeSelect, Portal, Stack, Text } f
 import { CONTAINER_TYPES } from './convert'
 import { SidePicker } from './SidePicker'
 import { useRegistry } from './RegistryContext'
-import { LEAD_MIN, leadRoom, type LeadLineT, type LeadSuggestion, type RoadmapDocT } from '@ecm/graph-core'
+import { LEAD_MIN, leadRoom, type LeadLineT, type LeadSuggestion, type RoadmapDocT } from '@purratrix/graph-core'
 import { useEffect, useMemo, useState } from 'react'
 
 export type StartEnd = { start: LeadSuggestion | null; end: LeadSuggestion | null }

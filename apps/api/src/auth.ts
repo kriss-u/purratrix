@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { env } from './env.js'
 import { verifyPassword } from './password.js'
 
-export const SESSION_COOKIE = 'ecm_session'
+export const SESSION_COOKIE = 'purratrix_session'
 /** A student's session cookie holds this, then their id. The editor's holds `editor`. */
 export const STUDENT_PREFIX = 'student:'
 

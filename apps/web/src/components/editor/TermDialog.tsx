@@ -2,7 +2,7 @@
 
 import { Box, Button, Dialog, Field, Flex, Input, NativeSelect, Portal, Stack, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { defaultTermDates, SEASONS, termLabel, type Registry, type SeasonT, type TermT } from '@ecm/graph-core'
+import { defaultTermDates, SEASONS, termLabel, type Registry, type SeasonT, type TermT } from '@purratrix/graph-core'
 import { useEffect, useState } from 'react'
 import { graphql } from '@/gql'
 import type { TermState } from './RegistryContext'

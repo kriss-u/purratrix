@@ -1,14 +1,16 @@
+# Local development services only. The full stack lives in docker-compose.prod.yml.
 services:
   db:
     image: postgres:18
     environment:
-      POSTGRES_USER: ecm
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ecm}
-      POSTGRES_DB: ecm
-    ports: ["5432:5432"]
+      POSTGRES_USER: ${POSTGRES_USER:-purratrix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-purratrix}
+      POSTGRES_DB: ${POSTGRES_DB:-purratrix}
+    # Loopback only: a dev database should never be reachable from the network.
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ecm"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
       interval: 5s
       retries: 10
 

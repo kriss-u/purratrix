@@ -1,4 +1,4 @@
-import type { RoadmapDocT } from '@ecm/graph-core'
+import type { RoadmapDocT } from '@purratrix/graph-core'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flowToDoc, type FlowEdge, type FlowNode } from '../convert'

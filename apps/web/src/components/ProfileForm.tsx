@@ -2,7 +2,7 @@
 
 import { Stack, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { FACETS, type Answers } from '@ecm/graph-core'
+import { FACETS, type Answers } from '@purratrix/graph-core'
 import { useState } from 'react'
 import { FacetQuestions } from '@/components/FacetQuestions'
 import { graphql } from '@/gql'

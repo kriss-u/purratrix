@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   const isAdmin = pathname.startsWith('/admin') && !pathname.startsWith('/admin/login')
-  if (isAdmin && !request.cookies.get('ecm_session')) {
+  if (isAdmin && !request.cookies.get('purratrix_session')) {
     return NextResponse.redirect(new URL('/admin/login', request.url))
   }
   return NextResponse.next()

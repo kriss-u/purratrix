@@ -38,10 +38,10 @@ export default async function HomePage() {
       <SiteHeader />
       <Container maxW="1280px" px="0" pt="16" flex="1">
         <Heading as="h1" fontSize="5xl" fontWeight="bold" letterSpacing="-0.02em" maxW="640px" lineHeight="1.1">
-          From first interest to first job
+          From first step to finish line
         </Heading>
         <Text mt="5" fontSize="xl" color="gray.600" maxW="620px">
-          One ordered path through LSU, from application to career, with deadlines and official links in one place.
+          Every step of a process as one ordered map, with deadlines and official links in one place.
         </Text>
         <Heading as="h2" fontSize="2xl" mt="16" mb="5">
           Browse programs

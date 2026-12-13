@@ -1,6 +1,6 @@
 'use client'
 
-import { setTextMeasurer } from '@ecm/graph-core'
+import { setTextMeasurer } from '@purratrix/graph-core'
 import { useSyncExternalStore } from 'react'
 
 /** Bumped whenever measuring changes (installed, or the fonts finished loading), so drawings made from measured text can redraw. */

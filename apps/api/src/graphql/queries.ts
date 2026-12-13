@@ -8,7 +8,7 @@ import { BucketRef, BucketDraftRef, PublishedBucketRef } from './refs.js'
 import { listPrograms, programCards, roadmapWithProgram } from '../programs.js'
 import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.js'
 import { listDeadlineTypes, listDegreeLevels } from '../terms.js'
-import { parseRoadmapDoc } from '@ecm/graph-core'
+import { parseRoadmapDoc } from '@purratrix/graph-core'
 import { ProgramCardRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.js'
 
 builder.queryFields((t) => ({

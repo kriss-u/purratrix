@@ -1,7 +1,7 @@
 'use client'
 
 import { Button, Flex, IconButton, Input, Stack, Text } from '@chakra-ui/react'
-import { FACETS, type Answers } from '@ecm/graph-core'
+import { FACETS, type Answers } from '@purratrix/graph-core'
 import { useState } from 'react'
 import { PencilIcon } from '@/components/editor/icons'
 

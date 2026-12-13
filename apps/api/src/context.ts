@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { SESSION_COOKIE, STUDENT_PREFIX } from './auth.js'
 import { env } from './env.js'
 import { findStudent } from './users.js'
-import type { Answers } from '@ecm/graph-core'
+import type { Answers } from '@purratrix/graph-core'
 
 export type Viewer =
   | { role: 'editor'; email: string; answers: Answers }

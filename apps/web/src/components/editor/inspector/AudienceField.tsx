@@ -1,5 +1,5 @@
 import { Checkbox, Input, Stack, Text } from '@chakra-ui/react'
-import { FACETS, audienceLabel, withClause, type ClauseOp, type ConditionClauseT } from '@ecm/graph-core'
+import { FACETS, audienceLabel, withClause, type ClauseOp, type ConditionClauseT } from '@purratrix/graph-core'
 import { SelectField } from './SelectField'
 
 type Mode = 'all' | ClauseOp

@@ -2,7 +2,7 @@
 
 import { useMutation } from '@apollo/client/react'
 import { Box, Button, Dialog, Field, Flex, Heading, HStack, Input, NativeSelect, Portal, Stack, Table, Text, Textarea } from '@chakra-ui/react'
-import { NODE_GROUPS, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { NODE_GROUPS, type NodeSpec, type Registry } from '@purratrix/graph-core'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'

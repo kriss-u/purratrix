@@ -1,6 +1,6 @@
 import { addEdge, reconnectEdge, useReactFlow, type Connection } from '@xyflow/react'
 import type { ConnectorChoice } from './useEditorKeys'
-import type { Registry } from '@ecm/graph-core'
+import type { Registry } from '@purratrix/graph-core'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
 import { makeFlowEdge, type FlowEdge, type FlowNode, type StepData } from '../convert'

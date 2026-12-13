@@ -1,4 +1,4 @@
-import { type ConnectorSpec, type Registry } from '@ecm/graph-core'
+import { type ConnectorSpec, type Registry } from '@purratrix/graph-core'
 import { type FlowEdge } from './types'
 
 /**

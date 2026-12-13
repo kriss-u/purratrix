@@ -1,4 +1,4 @@
-import { compileRoadmap, type CompileIssue, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, type CompileIssue, type RoadmapDocT } from '@purratrix/graph-core'
 import { and, eq } from 'drizzle-orm'
 import { db, registryEntry, roadmap } from '../db.js'
 import { bucketsForDoc } from '../buckets.js'

@@ -1,4 +1,4 @@
-import { MAX_REF_DEPTH, hasLinks, parseRoadmapDoc, type BucketInput } from '@ecm/graph-core'
+import { MAX_REF_DEPTH, hasLinks, parseRoadmapDoc, type BucketInput } from '@purratrix/graph-core'
 import { and, eq, inArray } from 'drizzle-orm'
 import { bucket, bucketVersion, db } from './db.js'
 

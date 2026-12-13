@@ -6,7 +6,7 @@ const apiUrl = process.env.API_URL ?? 'http://localhost:4000/graphql'
 const config: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: path.join(process.cwd(), '../..'),
-  transpilePackages: ['@ecm/graph-core'],
+  transpilePackages: ['@purratrix/graph-core'],
   async rewrites() {
     return [{ source: '/graphql', destination: apiUrl }]
   },

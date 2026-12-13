@@ -1,5 +1,5 @@
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { conditionPill, renderNode, resolveDeadline, type CompiledNode } from '@ecm/graph-core'
+import { conditionPill, renderNode, resolveDeadline, type CompiledNode } from '@purratrix/graph-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMeasureVersion } from '@/lib/measure'
 import type { StepData } from '../convert'

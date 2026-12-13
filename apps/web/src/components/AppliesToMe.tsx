@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Link, Text } from '@chakra-ui/react'
-import { audienceLabel, clauseMatches, matchesCondition, type Answers, type CompiledNode } from '@ecm/graph-core'
+import { audienceLabel, clauseMatches, matchesCondition, type Answers, type CompiledNode } from '@purratrix/graph-core'
 import NextLink from 'next/link'
 import { FacetQuestions } from '@/components/FacetQuestions'
 

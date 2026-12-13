@@ -1,5 +1,5 @@
 import { Box, Button, Checkbox, Field, Flex, Input, Separator, Stack, Text } from '@chakra-ui/react'
-import type { Registry } from '@ecm/graph-core'
+import type { Registry } from '@purratrix/graph-core'
 import { MarkdownEditor } from '../MarkdownEditor'
 import { NodeTypeSelect } from '../NodeTypeSelect'
 import { DeleteButton } from '../StageControls'

@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Flex, Grid, Text } from '@chakra-ui/react'
-import { STATUS_COLORS, STATUS_NAMES, type ProgressCounts, type StatusOrNone } from '@ecm/graph-core'
+import { STATUS_COLORS, STATUS_NAMES, type ProgressCounts, type StatusOrNone } from '@purratrix/graph-core'
 import { useState } from 'react'
 import { ChevronDownIcon } from '@/components/editor/icons'
 import type { MapControls } from '@/components/RoadmapViewer'

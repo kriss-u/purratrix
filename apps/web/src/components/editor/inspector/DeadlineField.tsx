@@ -1,5 +1,5 @@
 import { Button, Field, NativeSelect, Stack } from '@chakra-ui/react'
-import { resolveDeadline, termLabel, type Registry } from '@ecm/graph-core'
+import { resolveDeadline, termLabel, type Registry } from '@purratrix/graph-core'
 import { useTerm } from '../RegistryContext'
 import { DateField } from './DateField'
 import { daysFromToday, endOfMonth, longDate } from './dates'

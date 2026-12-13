@@ -1,5 +1,5 @@
 import { useReactFlow } from '@xyflow/react'
-import { leadAnchor, leadRoom, minNodeHeight, tightNodeWidth, type Decorations, type Registry } from '@ecm/graph-core'
+import { leadAnchor, leadRoom, minNodeHeight, tightNodeWidth, type Decorations, type Registry } from '@purratrix/graph-core'
 import { CONTAINER_TYPES, type StepData } from '../convert'
 import type { LineKind } from '../editorTypes'
 import type { NodeActions } from './NodeActions'

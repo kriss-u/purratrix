@@ -1,6 +1,6 @@
 'use client'
 
-import type { Registry, TermT } from '@ecm/graph-core'
+import type { Registry, TermT } from '@purratrix/graph-core'
 import { createContext, useContext } from 'react'
 
 const RegistryContext = createContext<Registry>({ nodes: {}, connectors: {} })

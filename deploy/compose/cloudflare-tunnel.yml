@@ -1,0 +1,11 @@
+# Optional overlay: publish the stack through a Cloudflare named tunnel instead of an open port.
+#   docker compose -f docker-compose.prod.yml -f deploy/compose/cloudflare-tunnel.yml up -d
+# In the Cloudflare dashboard, point the tunnel's public hostname at http://nginx:8420.
+services:
+  tunnel:
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN to the tunnel's token}
+    depends_on: [nginx]

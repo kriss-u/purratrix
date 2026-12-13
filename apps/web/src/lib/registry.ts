@@ -1,4 +1,4 @@
-import { DeadlineTypeSpec, DegreeLevelSpec, LEAD_CONNECTOR, LEGACY_MARKER_TYPES, type ConnectorSpec, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { DeadlineTypeSpec, DegreeLevelSpec, LEAD_CONNECTOR, LEGACY_MARKER_TYPES, type ConnectorSpec, type NodeSpec, type Registry } from '@purratrix/graph-core'
 
 type Entry = { kind: string; key: string; state: string; spec: unknown; keyboardShortcut?: string | null }
 

@@ -1,5 +1,5 @@
 {
-  "name": "@ecm/web",
+  "name": "@purratrix/web",
   "version": "0.0.0",
   "private": true,
   "scripts": {
@@ -15,7 +15,7 @@
     "@apollo/client": "^4.3.5",
     "@apollo/client-integration-nextjs": "^0.14.5",
     "@chakra-ui/react": "^3.37.0",
-    "@ecm/graph-core": "workspace:*",
+    "@purratrix/graph-core": "workspace:*",
     "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",
     "@tiptap/markdown": "^3.32.2",

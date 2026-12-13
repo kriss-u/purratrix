@@ -20,7 +20,7 @@ export const DEADLINE_TYPES = [
       bachelors_freshman: { fall: { month: 2, day: 1, yearOffset: 0 }, spring: { month: 11, day: 1, yearOffset: -1 }, summer: { month: 4, day: 15, yearOffset: 0 } },
     },
   },
-  // LSU's dates after admission. Only fall is known, so the other seasons have no rule and the step shows no date for them. Check them against LSU's pages each year.
+  // Dates after admission. Only fall has a rule, so the other seasons show no date for these steps.
   { key: 'fafsa_priority', name: 'FAFSA priority deadline', rules: { bachelors_freshman: { fall: { month: 12, day: 15, yearOffset: -1 } } } },
   { key: 'enrollment_deposit', name: 'Enrollment deposit deadline', rules: { bachelors_freshman: { fall: { month: 5, day: 1, yearOffset: 0 } } } },
   { key: 'housing_priority', name: 'Housing priority deadline', rules: { bachelors_freshman: { fall: { month: 5, day: 1, yearOffset: 0 } } } },

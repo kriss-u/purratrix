@@ -9,7 +9,7 @@ import { BucketRef, SaveBucketResultRef, PublishBucketResultRef } from './refs.j
 import { archiveProgram, listPrograms, saveProgram, setProgramListing } from '../programs.js'
 import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.js'
 import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.js'
-import { Term } from '@ecm/graph-core'
+import { Term } from '@purratrix/graph-core'
 import { env } from '../env.js'
 import { ensurePersonal, setStepStatus } from '../personal.js'
 import { saveNodeType } from '../nodeTypes.js'

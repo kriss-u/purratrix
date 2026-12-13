@@ -1,5 +1,5 @@
 import { Box, Flex, Heading, Text } from '@chakra-ui/react'
-import type { CompiledGraph, Registry } from '@ecm/graph-core'
+import type { CompiledGraph, Registry } from '@purratrix/graph-core'
 import type { ReactNode } from 'react'
 import { PersonalizedRoadmap, type PersonalViewer } from '@/components/PersonalizedRoadmap'
 import { SiteFooter } from '@/components/SiteFooter'

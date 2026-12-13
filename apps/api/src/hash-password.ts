@@ -6,7 +6,7 @@ import { hashPassword } from './password.js'
 
 /**
  * Prompts for a password without echoing it, then prints the EDITOR_PASSWORD_HASH line for .env.
- * Usage: pnpm --filter @ecm/api hash-password   (or pipe the password in on stdin)
+ * Usage: pnpm --filter @purratrix/api hash-password   (or pipe the password in on stdin)
  */
 function ask(question: string): Promise<string> {
   let muted = false

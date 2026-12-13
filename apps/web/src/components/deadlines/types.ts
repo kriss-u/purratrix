@@ -1,4 +1,4 @@
-import type { DeadlineRuleT, SeasonT } from '@ecm/graph-core'
+import type { DeadlineRuleT, SeasonT } from '@purratrix/graph-core'
 
 export type SeasonRules = Partial<Record<SeasonT, DeadlineRuleT>>
 export type DeadlineTypeRow = { key: string; name: string; rules: Record<string, SeasonRules>; state: string; inUse: number }

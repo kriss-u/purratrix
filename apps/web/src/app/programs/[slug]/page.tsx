@@ -1,4 +1,4 @@
-import type { Answers, CompiledGraph } from '@ecm/graph-core'
+import type { Answers, CompiledGraph } from '@purratrix/graph-core'
 import { notFound } from 'next/navigation'
 import { RoadmapPageView } from '@/components/RoadmapPageView'
 import { graphql } from '@/gql'

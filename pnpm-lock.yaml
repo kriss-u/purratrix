@@ -115,7 +115,7 @@ importers:
 
   apps/api:
     dependencies:
-      '@ecm/graph-core':
+      '@purratrix/graph-core':
         specifier: workspace:*
         version: link:../../packages/graph-core
       '@fastify/cookie':
@@ -179,7 +179,7 @@ importers:
       '@chakra-ui/react':
         specifier: ^3.37.0
         version: 3.37.0(@emotion/react@11.14.0(@types/react@19.3.0)(react@19.3.1)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@ecm/graph-core':
+      '@purratrix/graph-core':
         specifier: workspace:*
         version: link:../../packages/graph-core
       '@emotion/cache':

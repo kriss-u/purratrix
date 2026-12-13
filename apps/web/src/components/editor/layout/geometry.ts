@@ -1,4 +1,4 @@
-import { leadAnchor, leadEnd, connectorPolyline } from '@ecm/graph-core'
+import { leadAnchor, leadEnd, connectorPolyline } from '@purratrix/graph-core'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
 import { type Pt, type Box } from './types'
 

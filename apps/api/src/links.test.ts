@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compileRoadmap, parseRoadmapDoc, resolveRefs, type BucketInput, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, parseRoadmapDoc, resolveRefs, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
 
 const step = (id: string, title: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
   source: 'inline' as const, id, typeKey: 'mandatory', x, y, w: 160, h: 32, content: { title, details: `${title} details`, links: [], condition: [], rule: null }, ...extra,
@@ -99,7 +99,7 @@ test('the compiler applies links', () => {
   assert.equal(graph.nodes.find((n) => n.id === 'i')?.title, 'Obtain I-20')
 })
 
-import { detach, hideMember, importItem, ownLayout, resetField, trackOverrides } from '@ecm/graph-core'
+import { detach, hideMember, importItem, ownLayout, resetField, trackOverrides } from '@purratrix/graph-core'
 const ids = () => { let i = 0; return () => `n${++i}` }
 
 test('importing an item makes linked copies of every member and connector', () => {
@@ -168,7 +168,7 @@ test('own layout can be claimed for a whole item', () => {
   assert.ok(d.edges[0]!.overrides!.includes('via'))
 })
 
-import { itemFromSelection } from '@ecm/graph-core'
+import { itemFromSelection } from '@purratrix/graph-core'
 test('an item can be made from a selection', () => {
   let i = 0
   const group = itemFromSelection(bucketDoc, ['g'], '', () => `i${++i}`)!

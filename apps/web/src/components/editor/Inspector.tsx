@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Button, Stack, Text } from '@chakra-ui/react'
-import type { CompileIssue, Registry } from '@ecm/graph-core'
+import type { CompileIssue, Registry } from '@purratrix/graph-core'
 import type { FlowEdge, FlowNode, StageData, StepData } from './convert'
 import type { LineKind } from './editorTypes'
 import { ConnectorPanel } from './inspector/ConnectorPanel'

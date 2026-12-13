@@ -1,6 +1,6 @@
 import { type Edge, type Node } from '@xyflow/react'
-import type { RoadmapDocT } from '@ecm/graph-core'
-import { type Density, type LeadLineT, type NodeContentT, type NodeRefT, type Registry } from '@ecm/graph-core'
+import type { RoadmapDocT } from '@purratrix/graph-core'
+import { type Density, type LeadLineT, type NodeContentT, type NodeRefT, type Registry } from '@purratrix/graph-core'
 
 export type StepData = {
   kind: 'step'

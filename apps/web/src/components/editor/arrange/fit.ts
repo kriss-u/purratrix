@@ -1,4 +1,4 @@
-import { minNodeHeight, type Registry } from '@ecm/graph-core'
+import { minNodeHeight, type Registry } from '@purratrix/graph-core'
 import { decoOf } from '../layout'
 import { CONTAINER_TYPES, defaultSize, type FlowNode, type StepData } from '../convert'
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMutation } from '@apollo/client/react'
-import type { CompileIssue, RoadmapDocT } from '@ecm/graph-core'
+import type { CompileIssue, RoadmapDocT } from '@purratrix/graph-core'
 import { useMemo } from 'react'
 import { graphql } from '@/gql'
 import { previewChannel } from '../PreviewLive'

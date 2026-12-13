@@ -1,4 +1,4 @@
-import { compileRoadmap, type BucketInput, type CompileIssue, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, type BucketInput, type CompileIssue, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
 import { useMemo } from 'react'
 
 /** Checks the document in the browser: what is wrong with it, which steps are held back, and which are off the route. A bucket has no route, so none are held back or off it. */

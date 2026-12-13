@@ -1,32 +1,35 @@
 # Own project name so the hosted stack never shares containers or the pgdata volume with `pnpm dev`.
-name: edu-career-map-prod
+# An install that predates the rename keeps its volume by setting COMPOSE_PROJECT_NAME to the old project name.
+name: ${COMPOSE_PROJECT_NAME:-purratrix}
 
 x-api-env: &api-env
   # load-env.ts builds DATABASE_URL from these, URL-encoding the password.
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
   DB_HOST: db
+  POSTGRES_USER: ${POSTGRES_USER:-purratrix}
+  POSTGRES_DB: ${POSTGRES_DB:-purratrix}
   SESSION_SECRET: ${SESSION_SECRET}
   EDITOR_EMAIL: ${EDITOR_EMAIL}
   EDITOR_PASSWORD_HASH: ${EDITOR_PASSWORD_HASH}
-  COOKIE_SECURE: ${PROD_COOKIE_SECURE:-true}  # served over https by the Cloudflare tunnel
+  COOKIE_SECURE: ${PROD_COOKIE_SECURE:-true}  # served over https by the reverse proxy in front
 
 services:
   db:
     image: postgres:18
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ecm
+      POSTGRES_USER: ${POSTGRES_USER:-purratrix}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ecm
+      POSTGRES_DB: ${POSTGRES_DB:-purratrix}
     volumes: [pgdata:/var/lib/postgresql]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ecm"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
       interval: 5s
       retries: 10
 
   migrate:
     build: { context: ., dockerfile: apps/api/Dockerfile }
-    command: ["pnpm", "--filter", "@ecm/api", "db:deploy"]
+    command: ["pnpm", "--filter", "@purratrix/api", "db:deploy"]
     environment: *api-env
     depends_on: { db: { condition: service_healthy } }
     restart: "no"
@@ -51,13 +54,8 @@ services:
   nginx:
     image: nginx:1.29-alpine
     restart: unless-stopped
-    ports: ["127.0.0.1:${PUBLIC_PORT:-8420}:8420"]  # local only; the public path is the tunnel
+    ports: ["${PUBLIC_BIND:-127.0.0.1}:${PUBLIC_PORT:-8420}:8420"]
     volumes: ["./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
-    networks:
-      default: {}
-      # Shared with ../concession-stand-project's cloudflared, which routes
-      # career-map.krishnaupadhyay.com.np to http://career-map:8420.
-      cloudflare-tunnel: { aliases: [career-map] }
     depends_on: [web, api]
 
   backup:
@@ -65,27 +63,14 @@ services:
     restart: unless-stopped
     environment:
       PGHOST: db
-      PGUSER: ecm
+      PGUSER: ${POSTGRES_USER:-purratrix}
       PGPASSWORD: ${POSTGRES_PASSWORD}
-      PGDATABASE: ecm
+      PGDATABASE: ${POSTGRES_DB:-purratrix}
     volumes: ["./backups:/backups"]
     entrypoint: ["/bin/sh", "-c"]
     command:
-      - 'while true; do pg_dump | gzip > /backups/ecm-$$(date +%F).sql.gz; find /backups -name "*.sql.gz" -mtime +14 -delete; sleep 86400; done'
+      - 'while true; do pg_dump | gzip > /backups/purratrix-$$(date +%F).sql.gz; find /backups -name "*.sql.gz" -mtime +14 -delete; sleep 86400; done'
     depends_on: { db: { condition: service_healthy } }
-
-  tunnel:
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
-    networks: [cloudflare-tunnel]
-    depends_on: [nginx]
 
 volumes:
   pgdata:
-
-networks:
-  cloudflare-tunnel:
-    external: true  # create once: docker network create cloudflare-tunnel

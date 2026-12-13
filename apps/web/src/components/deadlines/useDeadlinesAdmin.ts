@@ -1,5 +1,5 @@
 import { useMutation } from '@apollo/client/react'
-import type { DeadlineRuleT, SeasonT } from '@ecm/graph-core'
+import type { DeadlineRuleT, SeasonT } from '@purratrix/graph-core'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { ArchiveDeadlineTypeMutation, ArchiveDegreeLevelMutation, CopyDeadlineRulesMutation, SaveDeadlineTypeMutation, SaveDegreeLevelMutation } from './mutations'

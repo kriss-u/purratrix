@@ -2,7 +2,7 @@
 
 import { Badge, Button, Flex, Popover, Portal, Switch, Text } from '@chakra-ui/react'
 import { useState } from 'react'
-import { FACETS, type Answers } from '@ecm/graph-core'
+import { FACETS, type Answers } from '@purratrix/graph-core'
 import { FacetQuestions } from '@/components/FacetQuestions'
 
 /** The words for one answer on a chip: "International", or "High school GPA 3.4". */

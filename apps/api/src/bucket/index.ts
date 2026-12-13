@@ -1,4 +1,4 @@
-import { compileRoadmap, parseRoadmapDoc, resolveRefs, RoadmapDoc, type BucketInput, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, parseRoadmapDoc, resolveRefs, RoadmapDoc, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion } from '../db.js'

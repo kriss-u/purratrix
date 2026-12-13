@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Button, Field, Flex, Menu, Portal, Stack, Text } from '@chakra-ui/react'
-import { type NodeSpec } from '@ecm/graph-core'
+import { type NodeSpec } from '@purratrix/graph-core'
 import { useEffect, useState } from 'react'
 import { PaletteSwatch } from '../PaletteSwatch'
 

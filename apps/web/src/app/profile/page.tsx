@@ -1,5 +1,5 @@
 import { Box, Container, Flex, Heading, Text } from '@chakra-ui/react'
-import type { Answers } from '@ecm/graph-core'
+import type { Answers } from '@purratrix/graph-core'
 import { redirect } from 'next/navigation'
 import { ProfileForm } from '@/components/ProfileForm'
 import { SiteFooter } from '@/components/SiteFooter'

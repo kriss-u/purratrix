@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
-import { isStepStatus, type StepStatus } from '@ecm/graph-core'
+import { isStepStatus, type StepStatus } from '@purratrix/graph-core'
 import { db, roadmapPublished, stepProgress, userRoadmap } from './db.js'
 
 export type PersonalState = { roadmapId: string; hideInapplicable: boolean }

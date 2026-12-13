@@ -1,4 +1,4 @@
-import { NODE_GROUPS, type NodeSpec } from '@ecm/graph-core'
+import { NODE_GROUPS, type NodeSpec } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq } from 'drizzle-orm'
 import { db, registryEntry } from './db.js'

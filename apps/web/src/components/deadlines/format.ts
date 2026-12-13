@@ -1,4 +1,4 @@
-import type { DeadlineRuleT, SeasonT } from '@ecm/graph-core'
+import type { DeadlineRuleT, SeasonT } from '@purratrix/graph-core'
 
 export const SEASON_NAMES: Record<SeasonT, string> = { fall: 'Fall', spring: 'Spring', summer: 'Summer' }
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

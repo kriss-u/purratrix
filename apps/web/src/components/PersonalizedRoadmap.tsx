@@ -2,7 +2,7 @@
 
 import { useMutation } from '@apollo/client/react'
 import { Flex } from '@chakra-ui/react'
-import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, leaveOutSteps, progressCounts, routeOrder, stepsDone, stepsNotForMe, type StepStatus, type Answers, type CompiledGraph, type Registry } from '@ecm/graph-core'
+import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, leaveOutSteps, progressCounts, routeOrder, stepsDone, stepsNotForMe, type StepStatus, type Answers, type CompiledGraph, type Registry } from '@purratrix/graph-core'
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnswersControls } from '@/components/AnswersControls'
@@ -77,7 +77,7 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const answeredHere = used.filter((f) => answers[f] !== undefined)
   const notForMe = useMemo(() => stepsNotForMe(graph, answers), [graph, answers])
   // "Hide completed steps" is the reader's own view, so it is kept in this browser for each roadmap, not on their profile.
-  const hideKey = `ecm:hide-done:${roadmapId ?? title}`
+  const hideKey = `purratrix:hide-done:${roadmapId ?? title}`
   const [hideDone, setHideDone] = useState(false)
   useEffect(() => {
     try {

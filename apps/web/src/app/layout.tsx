@@ -9,7 +9,7 @@ const plex = IBM_Plex_Sans({
 })
 
 export const metadata: Metadata = {
-  title: 'Edu Career Map',
+  title: 'Purratrix',
   description: 'One ordered path from first interest to first job.',
 }
 

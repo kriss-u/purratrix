@@ -1,6 +1,6 @@
 'use client'
 
-import { Box, Button, Checkbox, Field, Heading, Input, Stack, Text } from '@chakra-ui/react'
+import { Box, Button, Field, Heading, Input, Stack, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
 import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -36,7 +36,6 @@ export function safeNext(next: string | undefined): string {
 export function StudentAuthForm({ mode, next }: { mode: 'signin' | 'signup'; next?: string }) {
   const router = useRouter()
   const [name, setName] = useState('')
-  const [agreed, setAgreed] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [signIn, signInState] = useMutation(SignInMutation)
@@ -85,20 +84,13 @@ export function StudentAuthForm({ mode, next }: { mode: 'signin' | 'signup'; nex
           <Input type="password" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} placeholder={mode === 'signin' ? 'Enter your password' : 'Create a password'} minLength={mode === 'signup' ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} borderColor="gray.400" required />
           {mode === 'signup' && <Field.HelperText>Use at least 8 characters, and a password you do not use anywhere else.</Field.HelperText>}
         </Field.Root>
-        {mode === 'signup' && (
-          <Checkbox.Root checked={agreed} onCheckedChange={(e) => setAgreed(!!e.checked)} required>
-            <Checkbox.HiddenInput />
-            <Checkbox.Control />
-            <Checkbox.Label fontSize="sm" fontWeight="normal">I understand this is a student project, not run by LSU.</Checkbox.Label>
-          </Checkbox.Root>
-        )}
         {state.error && (
           <Box role="alert" borderWidth="1px" borderColor="red.600" bg="red.50" borderRadius="md" p="3" display="flex" gap="2" alignItems="center" fontSize="sm" color="red.800">
             <Box as="span" aria-hidden fontWeight="bold">!</Box>
             {mode === 'signin' ? 'Wrong email or password. Try again.' : state.error.message}
           </Box>
         )}
-        <Button type="submit" loading={state.loading} disabled={mode === 'signup' && !agreed} size="lg">{mode === 'signin' ? 'Sign in' : 'Create account'}</Button>
+        <Button type="submit" loading={state.loading} size="lg">{mode === 'signin' ? 'Sign in' : 'Create account'}</Button>
         <Text fontSize="sm" color="gray.600" textAlign="center">
           {mode === 'signin' ? 'New here? ' : 'Already have an account? '}
           <NextLink href={other} style={{ textDecoration: 'underline', fontWeight: 500 }}>{mode === 'signin' ? 'Create an account' : 'Sign in'}</NextLink>

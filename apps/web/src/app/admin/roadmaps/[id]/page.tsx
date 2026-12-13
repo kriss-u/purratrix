@@ -1,4 +1,4 @@
-import type { TermT } from '@ecm/graph-core'
+import type { TermT } from '@purratrix/graph-core'
 import { notFound, redirect } from 'next/navigation'
 import { EditorLoader } from '@/components/editor/EditorLoader'
 import { graphql } from '@/gql'
