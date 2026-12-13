@@ -1,7 +1,7 @@
 import { DegreeLevelSpec, type DegreeLevelSpecT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq, sql } from 'drizzle-orm'
-import { db, registryEntry, roadmap } from '../db.js'
+import { db, registryEntry, roadmap } from '../db.ts'
 
 /**
  * Finds a degree level that can currently be chosen, or fails. Used when a roadmap is created or moved to another level.

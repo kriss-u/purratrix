@@ -1,5 +1,5 @@
 import { Redis } from 'ioredis'
-import { env } from './env.js'
+import { env } from './env.ts'
 
 /**
  * The shared connection to Valkey (or Redis). Sessions, rate limits and short-lived sign-in state live here.

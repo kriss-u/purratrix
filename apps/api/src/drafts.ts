@@ -1,3 +1,3 @@
-export { emptyDoc, activeNodeTypes, checkDoc } from './drafts/shared.js'
-export { getOrCreateDraft, saveDraft, discardDraft, publishDraft, unpublishRoadmap } from './drafts/draft.js'
-export { createRoadmap, cloneRoadmap, cloneProgram } from './drafts/roadmaps.js'
+export { emptyDoc, activeNodeTypes, checkDoc } from './drafts/shared.ts'
+export { getOrCreateDraft, saveDraft, discardDraft, publishDraft, unpublishRoadmap } from './drafts/draft.ts'
+export { createRoadmap, cloneRoadmap, cloneProgram } from './drafts/roadmaps.ts'

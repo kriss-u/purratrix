@@ -1,6 +1,6 @@
 import { MAX_REF_DEPTH, hasLinks, parseRoadmapDoc, type BucketInput } from '@purratrix/graph-core'
 import { and, eq, inArray } from 'drizzle-orm'
-import { bucket, bucketVersion, db } from './db.js'
+import { bucket, bucketVersion, db } from './db.ts'
 
 /** The buckets a document links to (a step's or connector's `ref`), by id. */
 function linkedBucketIds(doc: unknown): string[] {

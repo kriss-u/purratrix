@@ -1,7 +1,7 @@
 import { compileRoadmap, type CompileIssue, type RoadmapDocT } from '@purratrix/graph-core'
 import { and, eq } from 'drizzle-orm'
-import { db, registryEntry, roadmap } from '../db.js'
-import { bucketsForDoc } from '../buckets.js'
+import { db, registryEntry, roadmap } from '../db.ts'
+import { bucketsForDoc } from '../buckets.ts'
 
 export const BLOCKING_KINDS = new Set(['unknown_type', 'block_missing', 'inline_shared_group'])
 

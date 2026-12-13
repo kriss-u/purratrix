@@ -1,6 +1,6 @@
 import * as client from 'openid-client'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
-import { env } from '../env.js'
+import { env } from '../env.ts'
 
 /**
  * The OpenID Connect relying party. Purratrix is a confidential client using the authorization code flow with PKCE (S256), state and nonce;

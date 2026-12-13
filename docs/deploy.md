@@ -46,7 +46,7 @@ Then:
 
 ```
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml run --rm migrate node --import tsx src/seed.ts   # once: node types, connectors, deadline types
+docker compose -f docker-compose.prod.yml run --rm migrate node src/seed.ts   # once: node types, connectors, deadline types
 ```
 
 Open `https://<SITE_ADDRESS>`, choose **Create account**, verify your email and sign in. You are now an admin. Grant roles to others under **Admin → Users**, or with Keycloak groups.

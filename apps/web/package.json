@@ -9,21 +9,21 @@
     "typecheck": "tsc --noEmit",
     "codegen": "graphql-codegen --config codegen.ts",
     "codegen:watch": "graphql-codegen --config codegen.ts --watch",
-    "test": "tsx --test src/**/*.test.ts"
+    "test": "node --test 'src/**/*.test.ts'"
   },
   "dependencies": {
     "@apollo/client": "^4.3.5",
     "@apollo/client-integration-nextjs": "^0.14.5",
     "@chakra-ui/react": "^3.37.0",
-    "@purratrix/graph-core": "workspace:*",
     "@emotion/cache": "^11.14.0",
     "@emotion/react": "^11.14.0",
+    "@purratrix/graph-core": "workspace:*",
     "@tiptap/markdown": "^3.32.2",
     "@tiptap/pm": "^3.32.2",
     "@tiptap/react": "^3.32.2",
     "@tiptap/starter-kit": "^3.32.2",
     "@xyflow/react": "^12.12.0",
-    "graphql": "^16.14.2",
+    "graphql": "^17.1.0",
     "next": "^16.4.6",
     "next-themes": "^0.4.6",
     "react": "^19.3.1",
@@ -32,14 +32,13 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@graphql-codegen/cli": "^7.4.6",
-    "@graphql-codegen/client-preset": "^6.2.3",
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/client-preset": "^7.0.1",
     "@graphql-typed-document-node/core": "^3.2.0",
     "@parcel/watcher": "^2.6.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
 }

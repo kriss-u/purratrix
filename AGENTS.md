@@ -19,7 +19,7 @@ Purratrix turns a process (admissions, onboarding, certification, any ordered se
 pnpm install
 pnpm dev                                  # Postgres, Valkey, Keycloak, Mailpit in Docker; migrations; API, web, schema and codegen watchers
 pnpm typecheck                            # all packages
-pnpm --filter @purratrix/api test         # node:test via tsx
+pnpm --filter @purratrix/api test         # node:test; Node runs the .ts files itself
 pnpm codegen                              # reprint schema.graphql and regenerate apps/web/src/gql
 pnpm --filter @purratrix/api db:generate  # new Drizzle migration from src/tables.ts
 ```
@@ -29,6 +29,7 @@ Run `pnpm typecheck` and the API tests before calling a change done. After chang
 ## Conventions
 
 - TypeScript everywhere, ESM, no semicolons, single quotes, two-space indent. Match the surrounding code.
+- The API and `graph-core` run on Node's built-in type stripping, with no build step and no tsx. So relative imports name the real file (`./ids.ts`), type-only imports use `import type`, and there are no enums, namespaces or constructor parameter properties. `tsc` enforces all three.
 - Doc comments are full sentences that say why, not what. Keep them current when behaviour changes.
 - Validate every external input with Zod at the boundary (GraphQL args, env, JSON from the database).
 - Schema changes go through a Drizzle migration in `apps/api/drizzle`; never edit an applied migration.

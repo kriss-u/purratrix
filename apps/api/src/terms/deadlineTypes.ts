@@ -1,8 +1,8 @@
 import { DeadlineTypeSpec, SeasonRules, type DeadlineTypeSpecT, type SeasonRulesT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq, sql } from 'drizzle-orm'
-import { db, registryEntry, roadmap } from '../db.js'
-import { activeDegreeLevel } from './degreeLevels.js'
+import { db, registryEntry, roadmap } from '../db.ts'
+import { activeDegreeLevel } from './degreeLevels.ts'
 
 /**
  * Lists the kinds of deadline (priority, regular, ...) from the registry, with when each falls in each season.

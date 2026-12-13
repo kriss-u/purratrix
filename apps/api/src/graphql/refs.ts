@@ -1,10 +1,10 @@
-import { encodeId, mapDocBucketIds } from '../ids.js'
-import type { User } from '../users.js'
-import { builder } from '../builder.js'
+import { encodeId, mapDocBucketIds } from '../ids.ts'
+import type { User } from '../users.ts'
+import { builder } from '../builder.ts'
 import { and, eq } from 'drizzle-orm'
-import { getPersonal, getProgress } from '../personal.js'
-import type { ProgramCard } from '../programs.js'
-import { db, program, roadmap, roadmapPublished } from '../db.js'
+import { getPersonal, getProgress } from '../personal.ts'
+import type { ProgramCard } from '../programs.ts'
+import { db, program, roadmap, roadmapPublished } from '../db.ts'
 
 export const ViewerRef = builder.objectRef<User>('Viewer')
 ViewerRef.implement({

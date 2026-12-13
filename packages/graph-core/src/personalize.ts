@@ -1,6 +1,6 @@
-import type { Answers } from './conditions'
-import { matchesCondition } from './conditions'
-import type { CompiledGraph } from './compile'
+import type { Answers } from './conditions.ts'
+import { matchesCondition } from './conditions.ts'
+import type { CompiledGraph } from './compile.ts'
 
 /** The connector that hangs a group of notes or sub-steps off a step. */
 export const HANGING_CONNECTOR = 'dotted'

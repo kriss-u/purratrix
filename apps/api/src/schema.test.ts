@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getNamedType, isInputObjectType, isInterfaceType, isObjectType } from 'graphql'
-import { schema } from './schema.js'
+import { schema } from './schema.ts'
 
 test('no field or argument uses the built-in ID scalar: ids must be PublicID so raw UUIDs never leave the API', () => {
   const offenders: string[] = []

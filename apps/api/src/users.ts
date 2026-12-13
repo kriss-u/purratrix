@@ -2,10 +2,10 @@ import { asc, eq } from 'drizzle-orm'
 import { cleanAnswers, type Answers } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
-import { db, appUser } from './db.js'
-import { env } from './env.js'
-import { cleanRoles, permissionsFor, type Permission, type Role } from './auth/rbac.js'
-import type { SignInResult } from './auth/oidc.js'
+import { db, appUser } from './db.ts'
+import { env } from './env.ts'
+import { cleanRoles, permissionsFor, type Permission, type Role } from './auth/rbac.ts'
+import type { SignInResult } from './auth/oidc.ts'
 
 export type User = {
   id: string
@@ -50,8 +50,10 @@ const bad = (message: string, code = 'BAD_USER_INPUT') => new GraphQLError(messa
 /** Why a sign-in was refused. The web app turns the code into words the person can act on; nothing the provider sent is echoed back. */
 export type RefusalCode = 'no_email' | 'invalid_email' | 'unverified_email' | 'disabled' | 'email_in_use'
 export class SignInRefused extends Error {
-  constructor(readonly code: RefusalCode) {
+  readonly code: RefusalCode
+  constructor(code: RefusalCode) {
     super(code)
+    this.code = code
   }
 }
 

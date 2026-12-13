@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ConditionClause, upgradeLegacyCondition } from './conditions'
+import { ConditionClause, upgradeLegacyCondition } from './conditions.ts'
 
 /** Node types that older roadmaps used for the start and end of the route. They are converted into start and end lines on steps when a document is read. */
 export const LEGACY_MARKER_TYPES = ['start', 'end']

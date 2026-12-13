@@ -1,6 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
-import { readSession } from './auth/session.js'
-import { findUser, type User } from './users.js'
+import { readSession } from './auth/session.ts'
+import { findUser, type User } from './users.ts'
 
 /** Whoever is making the request: a signed-in person, or null for an anonymous reader. */
 export type Viewer = User | null

@@ -1,10 +1,10 @@
 import { compileRoadmap, parseRoadmapDoc, RoadmapDoc } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, desc, eq, sql } from 'drizzle-orm'
-import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.js'
-import { bucketsForDoc } from '../buckets.js'
-import { roadmapTermDates } from '../terms.js'
-import { BLOCKING_KINDS, emptyDoc, activeNodeTypes, checkDoc } from './shared.js'
+import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.ts'
+import { bucketsForDoc } from '../buckets.ts'
+import { roadmapTermDates } from '../terms.ts'
+import { BLOCKING_KINDS, emptyDoc, activeNodeTypes, checkDoc } from './shared.ts'
 
 /**
  * Returns the roadmap's draft, creating it from the latest published version or from an empty document.

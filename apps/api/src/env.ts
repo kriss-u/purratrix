@@ -1,4 +1,4 @@
-import './load-env.js'
+import './load-env.ts'
 import { z } from 'zod'
 
 const isProduction = process.env.NODE_ENV === 'production'

@@ -1,7 +1,7 @@
 import { NODE_GROUPS, type NodeSpec } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq } from 'drizzle-orm'
-import { db, registryEntry } from './db.js'
+import { db, registryEntry } from './db.ts'
 
 const HEX = /^#[0-9A-Fa-f]{6}$/
 const GROUP_KEYS: readonly string[] = NODE_GROUPS.map((g) => g.key)

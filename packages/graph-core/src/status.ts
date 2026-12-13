@@ -1,5 +1,5 @@
-import type { CompiledGraph } from './compile'
-import type { NodeSpec, Registry } from './render/types'
+import type { CompiledGraph } from './compile.ts'
+import type { NodeSpec, Registry } from './render/types.ts'
 
 /** What a student can mark a step as. A step with no mark is "not started"; that is the absence of a mark, so it is never stored. */
 export const STEP_STATUSES = ['in_progress', 'done', 'skipped'] as const

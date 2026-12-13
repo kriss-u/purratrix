@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanRoles, permissionsFor } from './auth/rbac.js'
-import { safeNext } from './auth/redirect.js'
+import { cleanRoles, permissionsFor } from './auth/rbac.ts'
+import { safeNext } from './auth/redirect.ts'
 
 test('roles: unknown names are dropped, known ones normalised and ordered', () => {
   assert.deepEqual(cleanRoles(['Admin', ' editor ', 'superuser', 42, null, 'admin']), ['editor', 'admin'])

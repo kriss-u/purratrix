@@ -1,12 +1,12 @@
-import type { CompiledNode } from '../compile'
-import { leadEnd } from '../markers'
-import type { LeadLineT } from '../schema'
-import { isTrackable, statusBadgeSvg, type StepStatus } from '../status'
-import { type NodeSpec } from './types'
-import { plainWeight, textStyle, esc, measureText, wrapText } from './text'
-import { iconSvg } from './icons'
-import { NODE_FONT, NODE_LINE, PAD_X, ICON_SPACE, PAD_Y, hasDrawnIcon, isCentered, CONTAINER_TITLE_TOP } from './nodeMetrics'
-import { footerHeight, footerMarkup } from './nodeFooter'
+import type { CompiledNode } from '../compile.ts'
+import { leadEnd } from '../markers.ts'
+import type { LeadLineT } from '../schema.ts'
+import { isTrackable, statusBadgeSvg, type StepStatus } from '../status.ts'
+import { type NodeSpec } from './types.ts'
+import { plainWeight, textStyle, esc, measureText, wrapText } from './text.ts'
+import { iconSvg } from './icons.ts'
+import { NODE_FONT, NODE_LINE, PAD_X, ICON_SPACE, PAD_Y, hasDrawnIcon, isCentered, CONTAINER_TITLE_TOP } from './nodeMetrics.ts'
+import { footerHeight, footerMarkup } from './nodeFooter.ts'
 
 /**
  * How far a step's drawing reaches beyond its own box on each side: its start or end line. (The condition and deadline are inside the box.)

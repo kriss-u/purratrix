@@ -1,10 +1,10 @@
-import { resolveRefs, type BucketInput } from './links'
-import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers'
-import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render'
-import { HOLDER_TYPES } from './route'
-import { audienceLabel, conditionPill, type ConditionClauseT } from './conditions'
-import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema'
-import { resolveDeadline, type ResolvedDeadline } from './terms'
+import { resolveRefs, type BucketInput } from './links.ts'
+import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers.ts'
+import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render/index.ts'
+import { HOLDER_TYPES } from './route.ts'
+import { audienceLabel, conditionPill, type ConditionClauseT } from './conditions.ts'
+import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema.ts'
+import { resolveDeadline, type ResolvedDeadline } from './terms.ts'
 
 export type CompiledNode = {
   id: string

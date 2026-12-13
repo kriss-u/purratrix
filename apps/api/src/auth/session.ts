@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { env } from '../env.js'
-import { redis } from '../redis.js'
+import { env } from '../env.ts'
+import { redis } from '../redis.ts'
 
 /**
  * Server-side sessions. The cookie holds 32 random bytes and nothing else; Valkey holds the session under the SHA-256 of that value, so neither a

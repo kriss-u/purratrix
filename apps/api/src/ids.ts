@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv } from 'node:crypto'
-import { env } from './env.js'
+import { env } from './env.ts'
 
 /**
  * Public ids. Rows are keyed by UUIDv7 inside the database, which keeps B-tree inserts in order, but a v7 id carries its creation time to the

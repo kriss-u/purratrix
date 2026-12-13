@@ -1,10 +1,10 @@
 import { defaultTermDates, parseRoadmapDoc, Term, type RoadmapDocT, type TermT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, asc, desc, eq } from 'drizzle-orm'
-import { db, program, roadmap, roadmapVersion } from '../db.js'
-import { activeProgram, saveProgram, slugify } from '../programs.js'
-import { activeDegreeLevel, deadlinesMissingForLevel, loadDeadlineTypes } from '../terms.js'
-import { emptyDoc } from './shared.js'
+import { db, program, roadmap, roadmapVersion } from '../db.ts'
+import { activeProgram, saveProgram, slugify } from '../programs.ts'
+import { activeDegreeLevel, deadlinesMissingForLevel, loadDeadlineTypes } from '../terms.ts'
+import { emptyDoc } from './shared.ts'
 
 type Executor = Pick<typeof db, 'select' | 'insert'>
 

@@ -1,4 +1,4 @@
-import type { DeadlineTypeSpecT, DegreeLevelSpecT } from '../terms'
+import type { DeadlineTypeSpecT, DegreeLevelSpecT } from '../terms.ts'
 
 export type NodeSpec = {
   key: string

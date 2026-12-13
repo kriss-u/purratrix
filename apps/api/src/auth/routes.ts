@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { env } from '../env.js'
-import { redis } from '../redis.js'
-import { SignInRefused, upsertFromSignIn } from '../users.js'
-import { beginSignIn, finishSignIn, verifyLogoutToken, type Flow } from './oidc.js'
-import { safeNext } from './redirect.js'
-import { createSession, destroyProviderSession } from './session.js'
+import { env } from '../env.ts'
+import { redis } from '../redis.ts'
+import { SignInRefused, upsertFromSignIn } from '../users.ts'
+import { beginSignIn, finishSignIn, verifyLogoutToken, type Flow } from './oidc.ts'
+import { safeNext } from './redirect.ts'
+import { createSession, destroyProviderSession } from './session.ts'
 
 /**
  * The browser-facing half of single sign-on, mounted under /auth:

@@ -1,9 +1,9 @@
 import SchemaBuilder from '@pothos/core'
 import ScopeAuthPlugin from '@pothos/plugin-scope-auth'
 import { GraphQLError, Kind } from 'graphql'
-import { decodeId, encodeId } from './ids.js'
-import type { Context } from './context.js'
-import type { Permission } from './auth/rbac.js'
+import { decodeId, encodeId } from './ids.ts'
+import type { Context } from './context.ts'
+import type { Permission } from './auth/rbac.ts'
 
 /**
  * Every field that is not public names what it needs: `signedIn` for anything a member does to their own data, `can: '<permission>'` for the rest.

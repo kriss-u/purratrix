@@ -1,11 +1,11 @@
 import { compileRoadmap, parseRoadmapDoc, resolveRefs, RoadmapDoc, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
-import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion } from '../db.js'
-import { activeNodeTypes, emptyDoc } from '../drafts.js'
-import { slugify } from '../programs.js'
-import { roadmapTermDates } from '../terms.js'
-import { bucketsForDoc } from '../buckets.js'
+import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion } from '../db.ts'
+import { activeNodeTypes, emptyDoc } from '../drafts.ts'
+import { slugify } from '../programs.ts'
+import { roadmapTermDates } from '../terms.ts'
+import { bucketsForDoc } from '../buckets.ts'
 
 const MESSAGE = {
   notFound: 'Bucket not found',

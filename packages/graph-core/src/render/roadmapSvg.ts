@@ -1,11 +1,11 @@
-import type { CompiledGraph } from '../compile'
-import { leadAnchor, leadEnd } from '../markers'
-import { type Registry } from './types'
-import { FONT, SMALL_WEIGHT, textStyle, esc } from './text'
-import { edgePath, leadMarker, LEAD_CONNECTOR } from './edges'
-import { stageGeometry } from './stage'
-import { DIM_OPACITY, renderNode } from './nodeRender'
-import type { StepStatus } from '../status'
+import type { CompiledGraph } from '../compile.ts'
+import { leadAnchor, leadEnd } from '../markers.ts'
+import { type Registry } from './types.ts'
+import { FONT, SMALL_WEIGHT, textStyle, esc } from './text.ts'
+import { edgePath, leadMarker, LEAD_CONNECTOR } from './edges.ts'
+import { stageGeometry } from './stage.ts'
+import { DIM_OPACITY, renderNode } from './nodeRender.ts'
+import type { StepStatus } from '../status.ts'
 
 /**
  * Renders a compiled roadmap as a standalone SVG string. The registry supplies every style, so a node

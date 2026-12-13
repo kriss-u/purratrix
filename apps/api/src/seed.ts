@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { db, registryEntry, roadmap } from './db.js'
-import { DEADLINE_TYPES } from './deadline-types.js'
-import { DEGREE_LEVELS } from './degree-levels.js'
+import { db, registryEntry, roadmap } from './db.ts'
+import { DEADLINE_TYPES } from './deadline-types.ts'
+import { DEGREE_LEVELS } from './degree-levels.ts'
 
 // A task group is a soft card (a light thin border and rounder corners than a step), so the steps in it, with their stronger borders, stand out on it.
 // `name` and `meaning` are what readers see in the legend, so they say what the reader does, not how the step is drawn. Editors can change them in Admin › Node types.

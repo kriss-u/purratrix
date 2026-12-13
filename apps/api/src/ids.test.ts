@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { idCodec, mapDocBucketIds, parseIdKeys } from './ids.js'
+import { idCodec, mapDocBucketIds, parseIdKeys } from './ids.ts'
 
 const hex = () => randomBytes(32).toString('hex')
 const v7 = '019b1a2c-3d4e-7f00-8abc-0123456789ab'

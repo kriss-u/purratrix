@@ -1,7 +1,7 @@
 import { GraphQLError } from 'graphql'
 import { asc, eq, getTableColumns, sql } from 'drizzle-orm'
-import { db, program, programComingSoonLevel, roadmap, roadmapPublished } from './db.js'
-import { activeDegreeLevel, listDegreeLevels } from './terms.js'
+import { db, program, programComingSoonLevel, roadmap, roadmapPublished } from './db.ts'
+import { activeDegreeLevel, listDegreeLevels } from './terms.ts'
 
 /**
  * The columns to select for a roadmap together with its program's name. Join `program` on `roadmap.programId` to use it.

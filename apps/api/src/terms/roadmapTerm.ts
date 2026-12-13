@@ -1,11 +1,11 @@
 import { compileRoadmap, defaultTermDates, parseRoadmapDoc, Term, type TermT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq, sql } from 'drizzle-orm'
-import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.js'
-import { bucketsForDoc } from '../buckets.js'
-import { activeNodeTypes } from '../drafts.js'
-import { loadDeadlineTypes } from './deadlineTypes.js'
-import { activeDegreeLevel } from './degreeLevels.js'
+import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.ts'
+import { bucketsForDoc } from '../buckets.ts'
+import { activeNodeTypes } from '../drafts.ts'
+import { loadDeadlineTypes } from './deadlineTypes.ts'
+import { activeDegreeLevel } from './degreeLevels.ts'
 
 /**
  * Reads a roadmap's term, degree level and the date of each kind of deadline for the term.

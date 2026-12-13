@@ -13,4 +13,5 @@ COPY --from=deps --chown=root:root /app /app
 WORKDIR /app/apps/api
 USER node
 EXPOSE 4000
-CMD ["node", "--import", "tsx", "src/server.ts"]
+# Node runs the TypeScript sources itself by stripping the types; there is no build step.
+CMD ["node", "src/server.ts"]

@@ -1,4 +1,4 @@
-import { INHERITED_EDGE_FIELDS, INHERITED_NODE_FIELDS, MAX_REF_DEPTH, type DocNodeT, type RoadmapDocT } from './schema'
+import { INHERITED_EDGE_FIELDS, INHERITED_NODE_FIELDS, MAX_REF_DEPTH, type DocNodeT, type RoadmapDocT } from './schema.ts'
 
 /** A bucket as the compiler needs it: a document whose steps are the masters that roadmaps link to. */
 export type BucketInput = { id: string; title: string; doc: RoadmapDocT }

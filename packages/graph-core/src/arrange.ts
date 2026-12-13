@@ -1,4 +1,4 @@
-import { DEFAULT_DENSITY, DENSITIES, type Density } from './density'
+import { DEFAULT_DENSITY, DENSITIES, type Density } from './density.ts'
 
 /** Something to arrange: its box (top left corner and size) and how far what hangs off it (its start and end lines) reaches past that box. */
 export type ArrangeItem = { id: string; x: number; y: number; w: number; h: number; reach: { top: number; right: number; bottom: number; left: number }; port?: { x: number; y: number } }
