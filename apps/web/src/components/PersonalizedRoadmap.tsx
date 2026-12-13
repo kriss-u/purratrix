@@ -22,7 +22,7 @@ const SaveAnswersMutation = graphql(`
 `)
 
 const FollowMutation = graphql(`
-  mutation FollowRoadmap($roadmapId: ID!) {
+  mutation FollowRoadmap($roadmapId: PublicID!) {
     followRoadmap(roadmapId: $roadmapId) {
       roadmapId
       hideInapplicable
@@ -31,7 +31,7 @@ const FollowMutation = graphql(`
 `)
 
 const HideMutation = graphql(`
-  mutation SetHideInapplicable($roadmapId: ID!, $hide: Boolean!) {
+  mutation SetHideInapplicable($roadmapId: PublicID!, $hide: Boolean!) {
     setHideInapplicable(roadmapId: $roadmapId, hide: $hide) {
       roadmapId
       hideInapplicable
@@ -40,7 +40,7 @@ const HideMutation = graphql(`
 `)
 
 const SetStatusMutation = graphql(`
-  mutation SetStepStatus($roadmapId: ID!, $nodeId: String!, $status: String) {
+  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {
     setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {
       roadmapId
       progress

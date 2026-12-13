@@ -10,7 +10,7 @@ import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
 const PreviewQuery = graphql(`
-  query PreviewDraft($id: ID!) {
+  query PreviewDraft($id: PublicID!) {
     viewer {
       email
       permissions

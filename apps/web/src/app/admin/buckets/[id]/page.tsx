@@ -6,7 +6,7 @@ import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
 const BucketEditorQuery = graphql(`
-  query EditorBucket($id: ID!) {
+  query EditorBucket($id: PublicID!) {
     viewer {
       email
       permissions

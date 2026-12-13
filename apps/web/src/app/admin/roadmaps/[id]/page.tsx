@@ -7,7 +7,7 @@ import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
 const EditorQuery = graphql(`
-  query EditorDraft($id: ID!) {
+  query EditorDraft($id: PublicID!) {
     viewer {
       email
       permissions

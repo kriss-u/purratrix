@@ -14,7 +14,7 @@ import { SortHeader, useTableSort } from './TableSort'
 import { matchesSearch, TableFilters } from './TableFilters'
 
 const UnpublishMutation = graphql(`
-  mutation UnpublishRoadmap($roadmapId: ID!) {
+  mutation UnpublishRoadmap($roadmapId: PublicID!) {
     unpublishRoadmap(roadmapId: $roadmapId)
   }
 `)

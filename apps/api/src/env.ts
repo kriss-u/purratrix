@@ -34,6 +34,16 @@ const EnvSchema = z.object({
   /** How many reverse proxies sit in front of the API (Caddy, a load balancer). Their X-Forwarded-For entries are trusted, no others. */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
 
+  /**
+   * Keys that turn database ids into public ids (see ids.ts): `<version>:<64 hex>` entries, newest first. Changing the only key changes every
+   * public id, so links break; add a new key in front instead and keep the old one.
+   */
+  ID_ENCRYPTION_KEYS: z
+    .string()
+    .default(isProduction ? '' : '1:0000000000000000000000000000000000000000000000000000000000000000')
+    .refine((v) => v.length > 0, 'ID_ENCRYPTION_KEYS is required (try: echo "1:$(openssl rand -hex 32)")')
+    .refine((v) => !isProduction || !/:0{64}/.test(v), 'ID_ENCRYPTION_KEYS still has the development key'),
+
   /** Keys HMACs the API computes itself (rate-limit buckets and the like). Sessions are opaque ids, not signed values. */
   SESSION_SECRET: secret('SESSION_SECRET', 'dev-only-session-secret-0123456789abcdef'),
   /** Seconds a session may sit unused before it ends, and the most it can live in total. */

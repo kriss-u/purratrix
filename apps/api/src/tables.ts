@@ -26,7 +26,7 @@ export const registryEntry = pgTable(
  * A program (Computer Science, Biology, ...). Roadmaps point at one, so a name is typed once and spelled the same everywhere.
  */
 export const program = pgTable('program', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  id: uuid('id').primaryKey().default(sql`uuidv7()`),
   slug: text('slug').notNull().unique('program_slug_key'),
   name: text('name').notNull().unique('program_name_key'),
   /** A short form of the name, such as CSE for Computer Science and Engineering. Empty until an editor sets one; unique when set. */
@@ -59,7 +59,7 @@ export const programComingSoonLevel = pgTable(
 )
 
 export const roadmap = pgTable('roadmap', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  id: uuid('id').primaryKey().default(sql`uuidv7()`),
   slug: text('slug').notNull().unique('roadmap_slug_key'),
   title: text('title').notNull(),
   programId: uuid('program_id')
@@ -82,7 +82,7 @@ export const roadmap = pgTable('roadmap', {
 export const roadmapVersion = pgTable(
   'roadmap_version',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
@@ -111,7 +111,7 @@ export const roadmapPublished = pgTable('roadmap_published', {
  * Roadmaps follow the newest published version of the bucket. Its content lives in `bucket_version`.
  */
 export const bucket = pgTable('bucket', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  id: uuid('id').primaryKey().default(sql`uuidv7()`),
   slug: text('slug').notNull().unique('bucket_slug_key'),
   title: text('title').notNull(),
   state: text('state').notNull().default('active'),
@@ -121,7 +121,7 @@ export const bucket = pgTable('bucket', {
 export const bucketVersion = pgTable(
   'bucket_version',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
     bucketId: uuid('bucket_id')
       .notNull()
       .references(() => bucket.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
@@ -141,7 +141,7 @@ export const bucketVersion = pgTable(
  * `answers` holds what they have said about themselves, one value per facet, asked for only when a roadmap needs it.
  */
 export const appUser = pgTable('app_user', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  id: uuid('id').primaryKey().default(sql`uuidv7()`),
   /** The provider's issuer and subject, `<iss>|<sub>`: the stable key for a person. Null only for accounts made before single sign-on. */
   subject: text('subject').unique('app_user_subject_key'),
   /** Always stored lower case and trimmed. Copied from the provider at each sign-in; never used to authenticate. */

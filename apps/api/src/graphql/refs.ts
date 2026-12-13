@@ -1,3 +1,4 @@
+import { encodeId, mapDocBucketIds } from '../ids.js'
 import type { User } from '../users.js'
 import { builder } from '../builder.js'
 import { and, eq } from 'drizzle-orm'
@@ -8,7 +9,7 @@ import { db, program, roadmap, roadmapPublished } from '../db.js'
 export const ViewerRef = builder.objectRef<User>('Viewer')
 ViewerRef.implement({
   fields: (t) => ({
-    id: t.exposeID('id'),
+    id: t.expose('id', { type: 'PublicID' }),
     email: t.exposeString('email'),
     /** What the person asked to be called. */
     name: t.exposeString('name'),
@@ -25,7 +26,7 @@ ViewerRef.implement({
 export const UserRef = builder.objectRef<User>('User')
 UserRef.implement({
   fields: (t) => ({
-    id: t.exposeID('id'),
+    id: t.expose('id', { type: 'PublicID' }),
     email: t.exposeString('email'),
     name: t.exposeString('name'),
     /** Roles granted in Purratrix; an admin can change these. */
@@ -68,10 +69,10 @@ export const RoadmapSummaryRef = builder.objectRef<{
 }>('RoadmapSummary')
 RoadmapSummaryRef.implement({
   fields: (t) => ({
-    id: t.exposeID('id'),
+    id: t.expose('id', { type: 'PublicID' }),
     slug: t.exposeString('slug'),
     title: t.exposeString('title'),
-    programId: t.exposeID('programId'),
+    programId: t.expose('programId', { type: 'PublicID' }),
     program: t.exposeString('program'),
     degree: t.exposeString('degree'),
     degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
@@ -103,7 +104,7 @@ DeadlineTypeRef.implement({
 export const ProgramRef = builder.objectRef<{ id: string; slug: string; name: string; abbreviation: string | null; college: string | null; comingSoon: boolean; state: string; inUse: number; publishedLevels: string[]; comingSoonLevels: string[] }>('Program')
 ProgramRef.implement({
   fields: (t) => ({
-    id: t.exposeID('id'),
+    id: t.expose('id', { type: 'PublicID' }),
     slug: t.exposeString('slug'),
     name: t.exposeString('name'),
     abbreviation: t.exposeString('abbreviation', { nullable: true }),
@@ -134,7 +135,7 @@ ProgramCardRoadmapRef.implement({ fields: (t) => ({ slug: t.exposeString('slug')
 export const ProgramCardRef = builder.objectRef<ProgramCard>('ProgramCard')
 ProgramCardRef.implement({
   fields: (t) => ({
-    id: t.exposeID('id'),
+    id: t.expose('id', { type: 'PublicID' }),
     slug: t.exposeString('slug'),
     name: t.exposeString('name'),
     abbreviation: t.exposeString('abbreviation', { nullable: true }),
@@ -159,7 +160,7 @@ DegreeLevelRef.implement({
 export const PersonalRef = builder.objectRef<{ roadmapId: string; hideInapplicable: boolean }>('PersonalRoadmap')
 PersonalRef.implement({
   fields: (t) => ({
-    roadmapId: t.exposeID('roadmapId'),
+    roadmapId: t.expose('roadmapId', { type: 'PublicID' }),
     hideInapplicable: t.exposeBoolean('hideInapplicable'),
     /** What the student has marked, by step id: { stepId: "done" | "in_progress" | "skipped" }. A step with no entry is not started. */
     progress: t.field({ type: 'JSON', resolve: (p, _args, ctx) => (ctx.viewer ? getProgress(ctx.viewer.id, p.roadmapId) : {}) }),
@@ -176,7 +177,7 @@ export const PublishedRoadmapRef = builder.objectRef<{
 }>('PublishedRoadmap')
 PublishedRoadmapRef.implement({
   fields: (t) => ({
-    id: t.exposeID('id'),
+    id: t.expose('id', { type: 'PublicID' }),
     slug: t.exposeString('slug'),
     title: t.exposeString('title'),
     program: t.exposeString('program'),
@@ -208,10 +209,10 @@ export const DraftRef = builder.objectRef<{
 }>('Draft')
 DraftRef.implement({
   fields: (t) => ({
-    roadmapId: t.exposeID('roadmapId'),
-    versionId: t.exposeID('versionId'),
+    roadmapId: t.expose('roadmapId', { type: 'PublicID' }),
+    versionId: t.expose('versionId', { type: 'PublicID' }),
     rev: t.exposeInt('rev'),
-    doc: t.field({ type: 'JSON', resolve: (d) => d.doc }),
+    doc: t.field({ type: 'JSON', resolve: (d) => mapDocBucketIds(d.doc, encodeId) }),
     issues: t.field({ type: 'JSON', resolve: (d) => d.issues }),
     title: t.exposeString('title'),
     program: t.exposeString('program'),
@@ -246,14 +247,14 @@ export const DiscardResultRef = builder.objectRef<{ rev: number; doc: unknown }>
 DiscardResultRef.implement({
   fields: (t) => ({
     rev: t.exposeInt('rev'),
-    doc: t.field({ type: 'JSON', resolve: (r) => r.doc }),
+    doc: t.field({ type: 'JSON', resolve: (r) => mapDocBucketIds(r.doc, encodeId) }),
   }),
 })
 
 /** The draft an editor carries on in once its draft has been published. */
 export type NextDraft = { rev: number; versionId: string }
 export const NextDraftRef = builder.objectRef<NextDraft>('NextDraft')
-NextDraftRef.implement({ fields: (t) => ({ rev: t.exposeInt('rev'), versionId: t.exposeID('versionId') }) })
+NextDraftRef.implement({ fields: (t) => ({ rev: t.exposeInt('rev'), versionId: t.expose('versionId', { type: 'PublicID' }) }) })
 
 export const PublishResultRef = builder.objectRef<{
   ok: boolean
@@ -275,7 +276,7 @@ PublishResultRef.implement({
 export const BucketRef = builder.objectRef<{ id: string; slug: string; title: string; state: string; isPublished: boolean; items: number; inUse: number }>('Bucket')
 BucketRef.implement({
   fields: (t) => ({
-    id: t.exposeID('id'),
+    id: t.expose('id', { type: 'PublicID' }),
     slug: t.exposeString('slug'),
     title: t.exposeString('title'),
     state: t.exposeString('state'),
@@ -288,10 +289,10 @@ BucketRef.implement({
 export const BucketDraftRef = builder.objectRef<{ bucketId: string; versionId: string; rev: number; doc: unknown; title: string; problems: string[]; isPublished: boolean }>('BucketDraft')
 BucketDraftRef.implement({
   fields: (t) => ({
-    bucketId: t.exposeID('bucketId'),
-    versionId: t.exposeID('versionId'),
+    bucketId: t.expose('bucketId', { type: 'PublicID' }),
+    versionId: t.expose('versionId', { type: 'PublicID' }),
     rev: t.exposeInt('rev'),
-    doc: t.field({ type: 'JSON', resolve: (d) => d.doc }),
+    doc: t.field({ type: 'JSON', resolve: (d) => mapDocBucketIds(d.doc, encodeId) }),
     title: t.exposeString('title'),
     problems: t.exposeStringList('problems'),
     isPublished: t.exposeBoolean('isPublished'),
@@ -302,9 +303,9 @@ BucketDraftRef.implement({
 export const PublishedBucketRef = builder.objectRef<{ id: string; title: string; doc: unknown }>('PublishedBucket')
 PublishedBucketRef.implement({
   fields: (t) => ({
-    id: t.exposeID('id'),
+    id: t.expose('id', { type: 'PublicID' }),
     title: t.exposeString('title'),
-    doc: t.field({ type: 'JSON', resolve: (b) => b.doc }),
+    doc: t.field({ type: 'JSON', resolve: (b) => mapDocBucketIds(b.doc, encodeId) }),
   }),
 })
 

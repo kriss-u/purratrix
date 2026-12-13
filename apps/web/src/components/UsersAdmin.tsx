@@ -8,7 +8,7 @@ import { graphql } from '@/gql'
 import { matchesSearch, TableFilters } from './TableFilters'
 
 const UpdateAccessMutation = graphql(`
-  mutation UpdateUserAccess($userId: ID!, $roles: [String!], $disabled: Boolean) {
+  mutation UpdateUserAccess($userId: PublicID!, $roles: [String!], $disabled: Boolean) {
     updateUserAccess(userId: $userId, roles: $roles, disabled: $disabled) {
       id
       roles

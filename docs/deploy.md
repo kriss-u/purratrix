@@ -37,6 +37,7 @@ Fill in `.env`. Generate every secret with `openssl rand -hex 32`:
 | `SITE_ADDRESS` | The host name people open, such as `roadmaps.example.edu` |
 | `TLS_MODE` | An email address for Let's Encrypt, `internal`, or `"/certs/site.crt /certs/site.key"` (mount the files into the caddy service) |
 | `POSTGRES_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `VALKEY_PASSWORD`, `SESSION_SECRET`, `OIDC_CLIENT_SECRET` | Secrets |
+| `ID_ENCRYPTION_KEYS` | `1:` followed by `openssl rand -hex 32`. Encrypts ids before clients see them. Back it up with your database: losing or changing it breaks every link |
 | `KC_BOOTSTRAP_ADMIN_PASSWORD` | Keycloak's own admin account |
 | `BOOTSTRAP_ADMIN_EMAILS` | Your email: you become a Purratrix admin the first time you sign in with it verified |
 | `SMTP_*` | Mail for Keycloak |

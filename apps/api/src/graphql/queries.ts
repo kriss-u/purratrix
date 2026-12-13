@@ -17,7 +17,7 @@ builder.queryFields((t) => ({
   draft: t.field({
     type: DraftRef,
     authScopes: { can: 'content:write' },
-    args: { roadmapId: t.arg.id({ required: true }) },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
     resolve: async (_root, { roadmapId }) => {
       const id = String(roadmapId)
       const [found] = await db.select(roadmapWithProgram).from(roadmap).innerJoin(program, eq(program.id, roadmap.programId)).where(eq(roadmap.id, id)).limit(1)
@@ -121,7 +121,7 @@ builder.queryFields((t) => ({
   bucketDraft: t.field({
     type: BucketDraftRef,
     authScopes: { can: 'content:write' },
-    args: { bucketId: t.arg.id({ required: true }) },
+    args: { bucketId: t.arg({ type: 'PublicID', required: true }) },
     resolve: async (_root, { bucketId }) => {
       const id = String(bucketId)
       const draft = await getOrCreateBucketDraft(id)

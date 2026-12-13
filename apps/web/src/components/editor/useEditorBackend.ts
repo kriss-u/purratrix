@@ -7,7 +7,7 @@ import { graphql } from '@/gql'
 import { previewChannel } from '../PreviewLive'
 
 const SaveDraftMutation = graphql(`
-  mutation SaveDraft($roadmapId: ID!, $doc: JSON!, $baseRev: Int!) {
+  mutation SaveDraft($roadmapId: PublicID!, $doc: JSON!, $baseRev: Int!) {
     saveDraft(roadmapId: $roadmapId, doc: $doc, baseRev: $baseRev) {
       rev
       issues
@@ -16,7 +16,7 @@ const SaveDraftMutation = graphql(`
 `)
 
 const DiscardMutation = graphql(`
-  mutation DiscardDraft($roadmapId: ID!) {
+  mutation DiscardDraft($roadmapId: PublicID!) {
     discardDraft(roadmapId: $roadmapId) {
       rev
     }
@@ -24,7 +24,7 @@ const DiscardMutation = graphql(`
 `)
 
 const PublishMutation = graphql(`
-  mutation PublishRoadmap($roadmapId: ID!, $confirmHeldBack: Boolean) {
+  mutation PublishRoadmap($roadmapId: PublicID!, $confirmHeldBack: Boolean) {
     publishRoadmap(roadmapId: $roadmapId, confirmHeldBack: $confirmHeldBack) {
       ok
       needsConfirm
@@ -39,7 +39,7 @@ const PublishMutation = graphql(`
 `)
 
 const SaveBucketDraftMutation = graphql(`
-  mutation SaveBucketDraft($bucketId: ID!, $doc: JSON!, $baseRev: Int!) {
+  mutation SaveBucketDraft($bucketId: PublicID!, $doc: JSON!, $baseRev: Int!) {
     saveBucketDraft(bucketId: $bucketId, doc: $doc, baseRev: $baseRev) {
       rev
       problems
@@ -48,13 +48,13 @@ const SaveBucketDraftMutation = graphql(`
 `)
 
 const RenameBucketMutation = graphql(`
-  mutation RenameBucketFromEditor($bucketId: ID!, $title: String!) {
+  mutation RenameBucketFromEditor($bucketId: PublicID!, $title: String!) {
     renameBucket(bucketId: $bucketId, title: $title)
   }
 `)
 
 const PublishBucketMutation = graphql(`
-  mutation PublishBucket($bucketId: ID!) {
+  mutation PublishBucket($bucketId: PublicID!) {
     publishBucket(bucketId: $bucketId) {
       ok
       problems

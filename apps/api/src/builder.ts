@@ -1,6 +1,7 @@
 import SchemaBuilder from '@pothos/core'
 import ScopeAuthPlugin from '@pothos/plugin-scope-auth'
-import { GraphQLError } from 'graphql'
+import { GraphQLError, Kind } from 'graphql'
+import { decodeId, encodeId } from './ids.js'
 import type { Context } from './context.js'
 import type { Permission } from './auth/rbac.js'
 
@@ -12,7 +13,7 @@ export const builder = new SchemaBuilder<{
   Context: Context
   DefaultFieldNullability: false
   AuthScopes: { signedIn: boolean; can: Permission }
-  Scalars: { JSON: { Input: unknown; Output: unknown } }
+  Scalars: { JSON: { Input: unknown; Output: unknown }; PublicID: { Input: string; Output: string } }
 }>({
   plugins: [ScopeAuthPlugin],
   defaultFieldNullability: false,
@@ -25,6 +26,25 @@ export const builder = new SchemaBuilder<{
       can: (permission) => !!ctx.viewer?.permissions.includes(permission),
     }),
   },
+})
+
+const badId = () => new GraphQLError('Not a valid id', { extensions: { code: 'BAD_USER_INPUT' } })
+const toDatabaseId = (value: unknown) => {
+  const id = typeof value === 'string' ? decodeId(value) : null
+  if (!id) throw badId()
+  return id
+}
+
+/**
+ * Every database id crosses the API as a PublicID (see ids.ts): encrypted on the way out, decrypted on the way in, so resolvers only see UUIDs
+ * and clients never do. Use it for every id field and argument; the built-in ID scalar would pass a raw UUID through, and a test forbids it.
+ * Serializing anything that is not a UUID throws, so a non-id value typed as PublicID fails loudly instead of being disguised.
+ */
+builder.scalarType('PublicID', {
+  description: 'An opaque id. Pass it back as given; its contents mean nothing outside this API.',
+  serialize: (value) => encodeId(String(value)),
+  parseValue: toDatabaseId,
+  parseLiteral: (ast) => toDatabaseId(ast.kind === Kind.STRING ? ast.value : null),
 })
 
 builder.scalarType('JSON', {

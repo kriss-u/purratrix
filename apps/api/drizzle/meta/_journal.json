@@ -134,6 +134,13 @@
       "when": 1797199870202,
       "tag": "0018_drop_password_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797200710287,
+      "tag": "0019_uuidv7_keys",
+      "breakpoints": true
     }
   ]
 }

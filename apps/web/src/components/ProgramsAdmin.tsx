@@ -11,7 +11,7 @@ import { matchesSearch, TableFilters } from './TableFilters'
 import { SortHeader, useTableSort } from './TableSort'
 
 const SaveProgramMutation = graphql(`
-  mutation SaveProgram($id: ID, $name: String!, $abbreviation: String) {
+  mutation SaveProgram($id: PublicID, $name: String!, $abbreviation: String) {
     saveProgram(id: $id, name: $name, abbreviation: $abbreviation) {
       id
     }
@@ -19,7 +19,7 @@ const SaveProgramMutation = graphql(`
 `)
 
 const SetListingMutation = graphql(`
-  mutation SetProgramListing($id: ID!, $college: String, $comingSoon: Boolean!, $levels: [String!]!) {
+  mutation SetProgramListing($id: PublicID!, $college: String, $comingSoon: Boolean!, $levels: [String!]!) {
     setProgramListing(id: $id, college: $college, comingSoon: $comingSoon, levels: $levels) {
       id
     }
@@ -27,7 +27,7 @@ const SetListingMutation = graphql(`
 `)
 
 const CloneProgramMutation = graphql(`
-  mutation CloneProgram($id: ID!, $name: String!) {
+  mutation CloneProgram($id: PublicID!, $name: String!) {
     cloneProgram(id: $id, name: $name) {
       id
     }
@@ -35,7 +35,7 @@ const CloneProgramMutation = graphql(`
 `)
 
 const ArchiveProgramMutation = graphql(`
-  mutation ArchiveProgram($id: ID!) {
+  mutation ArchiveProgram($id: PublicID!) {
     archiveProgram(id: $id)
   }
 `)

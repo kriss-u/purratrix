@@ -8,7 +8,7 @@ const config: CodegenConfig = {
     './src/gql/': {
       preset: 'client',
       presetConfig: { fragmentMasking: false },
-      config: { scalars: { JSON: 'unknown' }, useTypeImports: true },
+      config: { scalars: { JSON: 'unknown', PublicID: 'string' }, useTypeImports: true },
     },
   },
 }

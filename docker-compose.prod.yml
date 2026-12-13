@@ -24,6 +24,7 @@ x-api-env: &api-env
   PUBLIC_URL: https://${SITE_ADDRESS:?required}
   TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
   SESSION_SECRET: ${SESSION_SECRET:?required}
+  ID_ENCRYPTION_KEYS: ${ID_ENCRYPTION_KEYS:?required}
   COOKIE_SECURE: "true"
   OIDC_ISSUER: ${OIDC_ISSUER:-https://${SITE_ADDRESS}/idp/realms/purratrix}
   OIDC_INTERNAL_ISSUER: ${OIDC_INTERNAL_ISSUER:-http://keycloak:8080/idp/realms/purratrix}

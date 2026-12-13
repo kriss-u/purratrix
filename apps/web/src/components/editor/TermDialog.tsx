@@ -8,7 +8,7 @@ import { graphql } from '@/gql'
 import type { TermState } from './RegistryContext'
 
 const SetTermMutation = graphql(`
-  mutation SetRoadmapTerm($roadmapId: ID!, $season: String!, $year: Int!, $degreeLevel: String!) {
+  mutation SetRoadmapTerm($roadmapId: PublicID!, $season: String!, $year: Int!, $degreeLevel: String!) {
     setRoadmapTerm(roadmapId: $roadmapId, season: $season, year: $year, degreeLevel: $degreeLevel) {
       degreeLevel
       term
@@ -19,7 +19,7 @@ const SetTermMutation = graphql(`
 `)
 
 const SetTermDateMutation = graphql(`
-  mutation SetTermDate($roadmapId: ID!, $type: String!, $date: String) {
+  mutation SetTermDate($roadmapId: PublicID!, $type: String!, $date: String) {
     setTermDate(roadmapId: $roadmapId, type: $type, date: $date) {
       degreeLevel
       term
@@ -30,7 +30,7 @@ const SetTermDateMutation = graphql(`
 `)
 
 const SetLockedMutation = graphql(`
-  mutation SetDeadlinesLocked($roadmapId: ID!, $locked: Boolean!) {
+  mutation SetDeadlinesLocked($roadmapId: PublicID!, $locked: Boolean!) {
     setDeadlinesLocked(roadmapId: $roadmapId, locked: $locked) {
       degreeLevel
       term

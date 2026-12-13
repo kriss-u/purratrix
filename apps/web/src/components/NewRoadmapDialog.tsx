@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { graphql } from '@/gql'
 
 const CreateRoadmapMutation = graphql(`
-  mutation CreateRoadmap($title: String!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {
+  mutation CreateRoadmap($title: String!, $programId: PublicID!, $degreeLevel: String!, $season: String!, $year: Int!) {
     createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {
       id
     }

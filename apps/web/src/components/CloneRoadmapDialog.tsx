@@ -9,7 +9,7 @@ import { graphql } from '@/gql'
 import { CloneIcon } from './editor/icons'
 
 const CloneRoadmapMutation = graphql(`
-  mutation CloneRoadmap($roadmapId: ID!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {
+  mutation CloneRoadmap($roadmapId: PublicID!, $programId: PublicID!, $degreeLevel: String!, $season: String!, $year: Int!) {
     cloneRoadmap(roadmapId: $roadmapId, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {
       id
     }

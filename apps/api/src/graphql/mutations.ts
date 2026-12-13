@@ -1,3 +1,4 @@
+import { decodeId, mapDocBucketIds } from '../ids.js'
 import { GraphQLError } from 'graphql'
 import { destroySession, destroyUserSessions } from '../auth/session.js'
 import { endSessionUrl } from '../auth/oidc.js'
@@ -15,13 +16,22 @@ import { saveNodeType } from '../nodeTypes.js'
 import { UserRef } from './refs.js'
 import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
 
+/** A document from the editor, with its links to buckets turned back into database ids. An id that does not decode is refused. */
+function docFromClient(doc: unknown): unknown {
+  return mapDocBucketIds(doc, (id) => {
+    const uuid = decodeId(id)
+    if (!uuid) throw new GraphQLError('The document links to a bucket id that is not valid', { extensions: { code: 'BAD_USER_INPUT' } })
+    return uuid
+  })
+}
+
 builder.mutationFields((t) => ({
   createRoadmap: t.field({
     type: RoadmapSummaryRef,
     authScopes: { can: 'content:write' },
     args: {
       title: t.arg.string({ required: true }),
-      programId: t.arg.id({ required: true }),
+      programId: t.arg({ type: 'PublicID', required: true }),
       degreeLevel: t.arg.string({ required: true }),
       season: t.arg.string({ required: true }),
       year: t.arg.int({ required: true }),
@@ -62,8 +72,8 @@ builder.mutationFields((t) => ({
     type: RoadmapSummaryRef,
     authScopes: { can: 'content:write' },
     args: {
-      roadmapId: t.arg.id({ required: true }),
-      programId: t.arg.id({ required: true }),
+      roadmapId: t.arg({ type: 'PublicID', required: true }),
+      programId: t.arg({ type: 'PublicID', required: true }),
       degreeLevel: t.arg.string({ required: true }),
       season: t.arg.string({ required: true }),
       year: t.arg.int({ required: true }),
@@ -77,7 +87,7 @@ builder.mutationFields((t) => ({
   cloneProgram: t.field({
     type: ProgramRef,
     authScopes: { can: 'content:write' },
-    args: { id: t.arg.id({ required: true }), name: t.arg.string({ required: true }) },
+    args: { id: t.arg({ type: 'PublicID', required: true }), name: t.arg.string({ required: true }) },
     resolve: async (_root, { id, name }) => {
       const { programId } = await cloneProgram(String(id), name)
       return (await listPrograms()).find((p) => p.id === programId)!
@@ -92,7 +102,7 @@ builder.mutationFields((t) => ({
   saveProgram: t.field({
     type: ProgramRef,
     authScopes: { can: 'content:write' },
-    args: { id: t.arg.id({ required: false }), name: t.arg.string({ required: true }), abbreviation: t.arg.string({ required: false }) },
+    args: { id: t.arg({ type: 'PublicID', required: false }), name: t.arg.string({ required: true }), abbreviation: t.arg.string({ required: false }) },
     resolve: async (_root, { id, name, abbreviation }) => {
       const savedId = await saveProgram({ id: id ? String(id) : null, name, abbreviation })
       return (await listPrograms()).find((p) => p.id === savedId)!
@@ -102,7 +112,7 @@ builder.mutationFields((t) => ({
     type: ProgramRef,
     authScopes: { can: 'content:write' },
     args: {
-      id: t.arg.id({ required: true }),
+      id: t.arg({ type: 'PublicID', required: true }),
       college: t.arg.string({ required: false }),
       comingSoon: t.arg.boolean({ required: true }),
       levels: t.arg.stringList({ required: true }),
@@ -114,7 +124,7 @@ builder.mutationFields((t) => ({
   }),
   archiveProgram: t.boolean({
     authScopes: { can: 'content:write' },
-    args: { id: t.arg.id({ required: true }) },
+    args: { id: t.arg({ type: 'PublicID', required: true }) },
     resolve: async (_root, { id }) => {
       await archiveProgram(String(id))
       return true
@@ -144,7 +154,7 @@ builder.mutationFields((t) => ({
     type: TermStateRef,
     authScopes: { can: 'content:write' },
     args: {
-      roadmapId: t.arg.id({ required: true }),
+      roadmapId: t.arg({ type: 'PublicID', required: true }),
       season: t.arg.string({ required: true }),
       year: t.arg.int({ required: true }),
       degreeLevel: t.arg.string({ required: true }),
@@ -155,7 +165,7 @@ builder.mutationFields((t) => ({
     type: TermStateRef,
     authScopes: { can: 'content:write' },
     args: {
-      roadmapId: t.arg.id({ required: true }),
+      roadmapId: t.arg({ type: 'PublicID', required: true }),
       type: t.arg.string({ required: true }),
       date: t.arg.string({ required: false }),
     },
@@ -164,37 +174,37 @@ builder.mutationFields((t) => ({
   setDeadlinesLocked: t.field({
     type: TermStateRef,
     authScopes: { can: 'content:write' },
-    args: { roadmapId: t.arg.id({ required: true }), locked: t.arg.boolean({ required: true }) },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }), locked: t.arg.boolean({ required: true }) },
     resolve: (_root, { roadmapId, locked }) => setDeadlinesLocked(String(roadmapId), locked),
   }),
   saveDraft: t.field({
     type: SaveResultRef,
     authScopes: { can: 'content:write' },
     args: {
-      roadmapId: t.arg.id({ required: true }),
+      roadmapId: t.arg({ type: 'PublicID', required: true }),
       doc: t.arg({ type: 'JSON', required: true }),
       baseRev: t.arg.int({ required: true }),
     },
-    resolve: (_root, args) => saveDraft(String(args.roadmapId), args.doc, args.baseRev),
+    resolve: (_root, args) => saveDraft(String(args.roadmapId), docFromClient(args.doc), args.baseRev),
   }),
   discardDraft: t.field({
     type: DiscardResultRef,
     authScopes: { can: 'content:write' },
-    args: { roadmapId: t.arg.id({ required: true }) },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
     resolve: (_root, args) => discardDraft(String(args.roadmapId)),
   }),
   publishRoadmap: t.field({
     type: PublishResultRef,
     authScopes: { can: 'content:write' },
     args: {
-      roadmapId: t.arg.id({ required: true }),
+      roadmapId: t.arg({ type: 'PublicID', required: true }),
       confirmHeldBack: t.arg.boolean({ required: false }),
     },
     resolve: (_root, args) => publishDraft(String(args.roadmapId), args.confirmHeldBack ?? false),
   }),
   unpublishRoadmap: t.boolean({
     authScopes: { can: 'content:write' },
-    args: { roadmapId: t.arg.id({ required: true }) },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
     resolve: async (_root, { roadmapId }) => {
       await unpublishRoadmap(String(roadmapId))
       return true
@@ -235,7 +245,7 @@ builder.mutationFields((t) => ({
     type: UserRef,
     authScopes: { can: 'users:manage' },
     args: {
-      userId: t.arg.id({ required: true }),
+      userId: t.arg({ type: 'PublicID', required: true }),
       roles: t.arg.stringList({ required: false }),
       disabled: t.arg.boolean({ required: false }),
     },
@@ -252,19 +262,19 @@ builder.mutationFields((t) => ({
   followRoadmap: t.field({
     type: PersonalRef,
     authScopes: { signedIn: true },
-    args: { roadmapId: t.arg.id({ required: true }) },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
     resolve: (_root, { roadmapId }, ctx) => ensurePersonal(ctx.viewer!.id, String(roadmapId)),
   }),
   setStepStatus: t.field({
     type: PersonalRef,
     authScopes: { signedIn: true },
-    args: { roadmapId: t.arg.id({ required: true }), nodeId: t.arg.string({ required: true }), status: t.arg.string({ required: false }) },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }), nodeId: t.arg.string({ required: true }), status: t.arg.string({ required: false }) },
     resolve: (_root, { roadmapId, nodeId, status }, ctx) => setStepStatus(ctx.viewer!.id, String(roadmapId), nodeId, status),
   }),
   setHideInapplicable: t.field({
     type: PersonalRef,
     authScopes: { signedIn: true },
-    args: { roadmapId: t.arg.id({ required: true }), hide: t.arg.boolean({ required: true }) },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }), hide: t.arg.boolean({ required: true }) },
     resolve: (_root, { roadmapId, hide }, ctx) => ensurePersonal(ctx.viewer!.id, String(roadmapId), hide),
   }),
   createBucket: t.field({
@@ -276,19 +286,19 @@ builder.mutationFields((t) => ({
       return (await listBucketsB()).find((b) => b.id === created.id)!
     },
   }),
-  renameBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg.id({ required: true }), title: t.arg.string({ required: true }) }, resolve: async (_r, a) => { await renameBucket(String(a.bucketId), a.title); return true } }),
-  archiveBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg.id({ required: true }) }, resolve: async (_r, a) => { await archiveBucket(String(a.bucketId)); return true } }),
-  restoreBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg.id({ required: true }) }, resolve: async (_r, a) => { await restoreBucket(String(a.bucketId)); return true } }),
+  renameBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg({ type: 'PublicID', required: true }), title: t.arg.string({ required: true }) }, resolve: async (_r, a) => { await renameBucket(String(a.bucketId), a.title); return true } }),
+  archiveBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg({ type: 'PublicID', required: true }) }, resolve: async (_r, a) => { await archiveBucket(String(a.bucketId)); return true } }),
+  restoreBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg({ type: 'PublicID', required: true }) }, resolve: async (_r, a) => { await restoreBucket(String(a.bucketId)); return true } }),
   saveBucketDraft: t.field({
     type: SaveBucketResultRef,
     authScopes: { can: 'content:write' },
-    args: { bucketId: t.arg.id({ required: true }), doc: t.arg({ type: 'JSON', required: true }), baseRev: t.arg.int({ required: true }) },
-    resolve: (_root, a) => saveBucketDraft(String(a.bucketId), a.doc, a.baseRev),
+    args: { bucketId: t.arg({ type: 'PublicID', required: true }), doc: t.arg({ type: 'JSON', required: true }), baseRev: t.arg.int({ required: true }) },
+    resolve: (_root, a) => saveBucketDraft(String(a.bucketId), docFromClient(a.doc), a.baseRev),
   }),
   publishBucket: t.field({
     type: PublishBucketResultRef,
     authScopes: { can: 'content:write' },
-    args: { bucketId: t.arg.id({ required: true }) },
+    args: { bucketId: t.arg({ type: 'PublicID', required: true }) },
     resolve: (_root, { bucketId }) => publishBucket(String(bucketId)),
   }),
 }))

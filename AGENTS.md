@@ -40,6 +40,7 @@ Run `pnpm typecheck` and the API tests before calling a change done. After chang
 - Authorization is enforced in the API: every non-public field declares `authScopes: { signedIn: true }` or `{ can: '<permission>' }`. Check permissions, never role names; roles map to permissions only in `apps/api/src/auth/rbac.ts`.
 - Web admin pages call `ensurePermission` before loading data, so a missing permission shows the 403 page instead of looping through sign-in.
 - Sessions are opaque ids in Valkey. Don't put identity or roles in cookies or JWTs, and don't add password handling: identity belongs to the OIDC provider.
+- Ids cross the API only as `PublicID` (`t.expose('id', { type: 'PublicID' })`, `t.arg({ type: 'PublicID' })`), never the built-in `ID`; a test enforces it. A database id inside a JSON document must be mapped too (see `mapDocBucketIds` in `apps/api/src/ids.ts`).
 - Never echo provider or user input into redirects or error text; use `safeNext` for return paths and error codes for messages.
 - Secrets and tokens are compared in constant time, and only hashes of session ids are stored.
 - Don't weaken a check (CSRF, rate limit, cookie flags, input limits) to make something work; fix the caller.

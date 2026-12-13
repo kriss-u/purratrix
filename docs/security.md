@@ -17,6 +17,13 @@ This page says what Purratrix protects, how, and where the limits are. Report vu
 - Roles come from two places and add up: roles granted in Purratrix's Users page, and roles the provider asserts in a claim (`OIDC_ROLES_CLAIM`). With Keycloak, put people in the `purratrix-editors` or `purratrix-admins` group, or map a directory group to them.
 - Role changes and disabling take effect on the next request, not at the next sign-in.
 
+## Identifiers
+
+- Rows are keyed by UUIDv7 (Postgres 18's `uuidv7()`), so new keys append to the end of each index. Older rows keep their v4 keys.
+- A v7 key contains its creation time, so no key leaves the API as it is. Every id a client sees is the key encrypted with AES-256, which for a 16-byte UUID is a single block cipher call: a keyed, reversible permutation. Each row always maps to the same 23-character public id, which reveals neither creation time nor order, and can't be guessed or counted.
+- The GraphQL `PublicID` scalar encrypts on output and decrypts on input. Links to buckets inside roadmap documents are translated the same way. A test fails the build if any field or argument uses the plain `ID` scalar.
+- Keys come from `ID_ENCRYPTION_KEYS` and carry a version character, so a new key can be added in front while ids made with the old one still decode. Public ids are obfuscation, not authorization: every request is still checked against permissions.
+
 ## Request hardening
 
 - CSRF: `SameSite=Lax` cookies, GraphQL Yoga's CSRF prevention (JSON content type or a custom header required), and an `Origin` check on every state-changing request. Sign-out is a mutation, so another site cannot sign anyone out.
@@ -42,6 +49,7 @@ The aim is that traffic recorded today cannot be decrypted later by a quantum co
 | Session cookies | 256-bit random identifiers, SHA-256 at rest | Yes: only symmetric primitives, where Grover's algorithm leaves at least 128-bit security |
 | Passwords | Argon2 in Keycloak | Yes (symmetric) |
 | Sign-in state, CSRF, rate limits | Random values and HMAC/SHA-256 | Yes |
+| Public ids | AES-256 over each 128-bit UUID | Yes (about 128-bit security under Grover) |
 | ID tokens from the provider (ES256 by default) | ECDSA signatures, checked once at sign-in and then discarded | **No.** A provider signature is the provider's choice. No mainstream identity provider issues ML-DSA tokens yet. Because tokens never serve as sessions here, a future forgery would also need a live sign-in exchange over TLS, which the hybrid key exchange protects. Switch to ML-DSA when Keycloak supports it. |
 | SAML or OIDC federation with your institution's IdP | That IdP's RSA or ECDSA keys | **No**, and outside Purratrix's control. |
 | Container to container (inside the Docker network) | Plain HTTP on a private network | Not encrypted. If your threat model includes the host network, put the stack on an encrypted overlay (WireGuard) or a service mesh. |
