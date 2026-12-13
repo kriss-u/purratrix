@@ -127,6 +127,13 @@
       "when": 1797198347604,
       "tag": "0017_sso_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797199870202,
+      "tag": "0018_drop_password_hash",
+      "breakpoints": true
     }
   ]
 }

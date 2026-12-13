@@ -146,8 +146,6 @@ export const appUser = pgTable('app_user', {
   subject: text('subject').unique('app_user_subject_key'),
   /** Always stored lower case and trimmed. Copied from the provider at each sign-in; never used to authenticate. */
   email: text('email').notNull().unique('app_user_email_key'),
-  /** Left from local password accounts made before single sign-on. Never read. */
-  passwordHash: text('password_hash'),
   /** What the person asked to be called. Shown in the header and on the profile. */
   name: text('name').notNull().default(''),
   /** Roles granted in Purratrix by an admin. */

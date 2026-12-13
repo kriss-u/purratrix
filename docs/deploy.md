@@ -117,6 +117,6 @@ Older versions had one editor account in `.env` and local reader passwords. Afte
    ```
    docker compose -f docker-compose.prod.yml exec db psql -U <POSTGRES_USER> -c "CREATE ROLE keycloak LOGIN PASSWORD '<KEYCLOAK_DB_PASSWORD>'" -c "CREATE DATABASE keycloak OWNER keycloak"
    ```
-2. Readers create their account again in Keycloak with the same email. Once the address is verified, it links to their existing progress.
+2. Readers create their account again in Keycloak with the same email. Once the address is verified, it links to their existing progress. The old password hashes are dropped by migration 0018; they could not be moved to Keycloak.
 3. Put the old editor's email in `BOOTSTRAP_ADMIN_EMAILS`.
 4. If the database user or Compose project name was different (`ecm`, `edu-career-map-prod`), set `POSTGRES_USER`, `POSTGRES_DB` and `COMPOSE_PROJECT_NAME` to the old values so the existing volume is used.
