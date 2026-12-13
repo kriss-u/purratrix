@@ -1,15 +1,14 @@
 'use client'
 
-import { Box, Link, Text } from '@chakra-ui/react'
+import { Box, Text } from '@chakra-ui/react'
 import { audienceLabel, clauseMatches, matchesCondition, type Answers, type Attributes, type CompiledNode } from '@purratrix/graph-core'
-import NextLink from 'next/link'
 import { FacetQuestions } from '@/components/FacetQuestions'
 
 /**
  * "Does this apply to me?" in a step's drawer, as in the hi-fi. For a step that depends on who the student is, it asks the question right here and says
- * whether the step is for them. The answer goes to their profile (or, for a visitor who is not signed in, is kept for this visit), and the map redraws.
+ * whether the step is for them. The answer goes to their profile and the map redraws. Only signed in people see it.
  */
-export function AppliesToMe({ node, attributes, locked, answers, signedIn, signInHref, busy, onAnswer }: { node: CompiledNode; attributes: Attributes; locked: ReadonlySet<string>; answers: Answers; signedIn: boolean; signInHref: string; busy?: boolean; onAnswer: (facet: string, value: string) => void }) {
+export function AppliesToMe({ node, attributes, locked, answers, busy, onAnswer }: { node: CompiledNode; attributes: Attributes; locked: ReadonlySet<string>; answers: Answers; busy?: boolean; onAnswer: (facet: string, value: string) => void }) {
   if (!node.condition?.length) return null
   const facets = [...new Set(node.condition.map((c) => c.facet))]
   const answered = node.condition.every((c) => clauseMatches(c, answers) !== undefined)
@@ -27,11 +26,6 @@ export function AppliesToMe({ node, attributes, locked, answers, signedIn, signI
           </Text>
           <Text fontSize="xs" mt="0.5">This step is for: {who}.</Text>
         </Box>
-        {!signedIn && (
-          <Text fontSize="xs" color="gray.600" mt="3">
-            Your answer is kept for this visit only. <Link asChild textDecoration="underline"><NextLink href={signInHref}>Sign in</NextLink></Link> to save it to your profile.
-          </Text>
-        )}
       </Box>
     </Box>
   )

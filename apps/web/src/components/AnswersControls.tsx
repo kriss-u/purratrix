@@ -16,7 +16,9 @@ function chipText(facet: string, answer: string, attributes: Attributes): string
  * popover (the first time it is "Personalize this roadmap", which also makes the student's own copy), and the switches that leave steps out: the ones that do not apply,
  * and (for a student) the ones already done. Nothing here takes a row of its own.
  */
-export function AnswersControls({ used, attributes, locked, answers, busy, failed, hidden, onlyMine, showSignIn, signInHref, following, onFollow, onOnlyMine, onAnswer, hideDone }: {
+export function AnswersControls({ previewOnly = false, used, attributes, locked, answers, busy, failed, hidden, onlyMine, following, onFollow, onOnlyMine, onAnswer, hideDone }: {
+  /** The editor's preview: answers stay on this page and are not saved. */
+  previewOnly?: boolean
   used: string[]
   attributes: Attributes
   /** Attributes the person cannot change here (set by an admin or by sign-in). */
@@ -26,8 +28,6 @@ export function AnswersControls({ used, attributes, locked, answers, busy, faile
   failed?: boolean
   hidden: number
   onlyMine: boolean
-  showSignIn: boolean
-  signInHref: string
   /** For a signed in student: whether they already have their own copy of this roadmap, and how to make it. */
   following: boolean
   onFollow: () => void
@@ -58,7 +58,7 @@ export function AnswersControls({ used, attributes, locked, answers, busy, faile
         onOpenChange={(e) => {
           setOpen(e.open)
           // Opening "Personalize this roadmap" is what makes the student's own copy, so it never needs a separate step.
-          if (e.open && !showSignIn && !following) onFollow()
+          if (e.open && !following) onFollow()
         }}
       >
         <Popover.Trigger asChild>
@@ -69,7 +69,7 @@ export function AnswersControls({ used, attributes, locked, answers, busy, faile
             <Popover.Content w="320px">
               <Popover.Body>
                 <Text fontSize="xs" color="fg.muted" mb="3">
-                  {showSignIn ? <>For this visit only. <a href={signInHref} style={{ textDecoration: 'underline' }}>Sign in</a> to save to your profile.</> : 'Saved to your profile. Steps that do not apply are faded.'}
+                  {previewOnly ? 'Preview only: answers are not saved. Steps that do not apply are faded.' : 'Saved to your profile. Steps that do not apply are faded.'}
                 </Text>
                 <FacetQuestions facets={used} attributes={attributes} locked={locked} answers={answers} busy={busy} onAnswer={onAnswer} />
                 {failed && <Text role="alert" fontSize="sm" color="red.700" mt="2">Could not save that. Try again.</Text>}

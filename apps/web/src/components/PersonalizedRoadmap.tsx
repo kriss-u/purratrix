@@ -58,12 +58,15 @@ export type PersonalViewer = { answers: Answers; sources?: Record<string, Attrib
 /**
  * The roadmap graph for one reader. Nothing is asked up front: a step that depends on who the student is asks right in its drawer ("Does this apply to
  * me?"), the answer is saved to their profile, and steps that are not for them are drawn faded (or left out, if they choose) at once. A visitor who is
- * not signed in can answer too, for this visit only.
+ * not signed in is not asked anything and always sees the whole roadmap; each step's drawer still says who it is for. The editor's preview asks like a
+ * signed in reader but keeps the answers on the page, so an editor can check a condition without changing their own profile.
  */
-export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, roadmapId, personal }: { graph: CompiledGraph; registry: Registry; title: string; viewer: PersonalViewer; heading: React.ReactNode; roadmapId?: string; personal: { hideInapplicable: boolean; progress?: unknown } | null }) {
+export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, roadmapId, personal, preview = false }: { graph: CompiledGraph; registry: Registry; title: string; viewer: PersonalViewer; heading: React.ReactNode; roadmapId?: string; personal: { hideInapplicable: boolean; progress?: unknown } | null; preview?: boolean }) {
   const path = usePathname()
-  const isStudent = !!viewer
-  const [answers, setAnswers] = useState<Answers>(viewer?.answers ?? {})
+  const isStudent = !!viewer && !preview
+  // Who gets the questions: signed in readers, and editors in the preview.
+  const asks = isStudent || preview
+  const [answers, setAnswers] = useState<Answers>(isStudent ? (viewer?.answers ?? {}) : {})
   // The student's own copy of this roadmap. It is made by "Personalize this roadmap", and also by the first answer or hide choice, so nothing is lost.
   const [following, setFollowing] = useState(!!personal)
   const [onlyMine, setOnlyMine] = useState(personal?.hideInapplicable ?? false)
@@ -74,11 +77,12 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const [hideMutation] = useMutation(HideMutation)
 
   const attributes = useMemo(() => registry.attributes ?? {}, [registry])
-  // A signed in person answers only their own questions; what an admin or their sign-in set is shown, not asked. A visitor may try any answer for this visit.
+  // A person answers only their own questions; what an admin or their sign-in set is shown, not asked. In the preview the editor may try any of them.
   const locked = useMemo(() => new Set(isStudent ? Object.keys(attributes).filter((k) => (attributes[k]!.source ?? 'self') !== 'self') : []), [isStudent, attributes])
   const used = useMemo(() => facetsUsed(graph.nodes.map((n) => n.condition), attributes), [graph, attributes])
   const answeredHere = used.filter((f) => answers[f] !== undefined)
-  const notForMe = useMemo(() => stepsNotForMe(graph, answers), [graph, answers])
+  // Nothing is faded or left out for a visitor: with no answers, every step counts as theirs.
+  const notForMe = useMemo(() => (asks ? stepsNotForMe(graph, answers) : new Set<string>()), [asks, graph, answers])
   // "Hide completed steps" is the reader's own view, so it is kept in this browser for each roadmap, not on their profile.
   const hideKey = `purratrix:hide-done:${roadmapId ?? title}`
   const [hideDone, setHideDone] = useState(false)
@@ -158,7 +162,7 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const answer = useCallback(
     async (facet: string, value: string) => {
       if (!isStudent) {
-        setAnswers((prev) => cleanAnswers({ ...prev, [facet]: value }, attributes))
+        if (preview) setAnswers((prev) => cleanAnswers({ ...prev, [facet]: value }, attributes))
         return
       }
       const result = await save({ variables: { answers: { [facet]: value } } }).catch(() => null)
@@ -167,7 +171,7 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
         follow()
       }
     },
-    [isStudent, save, follow, attributes],
+    [isStudent, preview, save, follow, attributes],
   )
 
   // Hovering any step a student can do (not groups or notes) offers the same three marks as the drawer.
@@ -180,17 +184,18 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const stepExtra = useCallback(
     (node: Parameters<typeof AppliesToMe>[0]['node']) => (
       <>
-        <AppliesToMe node={node} attributes={attributes} locked={locked} answers={answers} signedIn={isStudent} signInHref={signInHref} busy={loading} onAnswer={answer} />
+        {asks && <AppliesToMe node={node} attributes={attributes} locked={locked} answers={answers} busy={loading} onAnswer={answer} />}
         {isTrackable(registry.nodes[node.typeKey]) && (
           <StepStatusPanel status={marks.get(node.id)} canTrack={isStudent && !!roadmapId} signInHref={signInHref} busy={marking} onChange={(s) => mark(node.id, s)} />
         )}
       </>
     ),
-    [answers, attributes, locked, isStudent, signInHref, loading, answer, registry, marks, marking, mark, roadmapId],
+    [answers, attributes, locked, asks, isStudent, signInHref, loading, answer, registry, marks, marking, mark, roadmapId],
   )
 
-  const controls = (
+  const controls = asks && (
     <AnswersControls
+      previewOnly={preview}
       used={used}
       attributes={attributes}
       locked={locked}
@@ -199,8 +204,6 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
       failed={!!error}
       hidden={notForMe.size}
       onlyMine={onlyMine}
-      showSignIn={!viewer}
-      signInHref={signInHref}
       following={following}
       onFollow={follow}
       onOnlyMine={chooseHide}

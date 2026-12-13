@@ -119,5 +119,5 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
     </>
   )
 
-  return <RoadmapPageView top={bar} roadmap={{ title: draft.title, program: draft.program, degree: draft.degree, graph }} registry={registry} />
+  return <RoadmapPageView preview top={bar} roadmap={{ title: draft.title, program: draft.program, degree: draft.degree, graph }} registry={registry} />
 }
