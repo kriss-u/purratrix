@@ -52,6 +52,9 @@ export const NodeContent = z.preprocess((input) => {
  * A link from a step to the step it is an instance of, in a bucket (a document of reusable items). The step keeps a full copy of its values, but any
  * field not listed in its `overrides` is read from the master every time the roadmap is compiled; a listed field is the step's own, even when empty.
  * Masters can be instances too, up to `MAX_REF_DEPTH` levels.
+ *
+ * TODO: move bucket links out of the document JSON into a table with foreign keys to bucket (planned with the phase 3 data model), so the
+ * database enforces them, "which roadmaps use this bucket" is plain SQL, and no database id is stored inside JSON.
  */
 export const NodeRef = z.object({
   bucketId: z.string(),
