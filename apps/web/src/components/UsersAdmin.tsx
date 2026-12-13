@@ -1,6 +1,7 @@
 'use client'
 
-import { Badge, Checkbox, Flex, Table, Text } from '@chakra-ui/react'
+import { Badge, Checkbox, Flex, Input, NativeSelect, Table, Text } from '@chakra-ui/react'
+import type { Attributes, AttributeSpec } from '@purratrix/graph-core'
 import { useMutation } from '@apollo/client/react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -17,6 +18,15 @@ const UpdateAccessMutation = graphql(`
   }
 `)
 
+const SetValuesMutation = graphql(`
+  mutation SetMemberValues($userId: PublicID!, $values: JSON!) {
+    setMemberValues(userId: $userId, values: $values) {
+      id
+      answers
+    }
+  }
+`)
+
 export type UserRow = {
   id: string
   email: string
@@ -26,6 +36,7 @@ export type UserRow = {
   disabled: boolean
   lastSignInAt?: string | null
   createdAt: string
+  answers?: unknown
 }
 
 const ROLES = [
@@ -35,13 +46,53 @@ const ROLES = [
 
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'Never')
 
+/** One admin-set value in a user's row: a list for a choice, a field that saves when it loses focus for a number. Empty clears it. */
+function AdminValue({ spec, label, value, disabled, onSave }: { spec: AttributeSpec; label: string; value: string; disabled: boolean; onSave: (value: string) => void }) {
+  const [text, setText] = useState(value)
+  if (spec.kind === 'number') {
+    return (
+      <Input
+        size="xs"
+        w="20"
+        type="number"
+        step="any"
+        min={spec.min}
+        max={spec.max}
+        aria-label={label}
+        value={text}
+        disabled={disabled}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => text.trim() !== value && onSave(text.trim())}
+      />
+    )
+  }
+  return (
+    <NativeSelect.Root size="xs" w="36" disabled={disabled}>
+      <NativeSelect.Field aria-label={label} value={value} onChange={(e) => onSave(e.target.value)}>
+        <option value="">Not set</option>
+        {Object.entries(spec.values).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </NativeSelect.Field>
+      <NativeSelect.Indicator />
+    </NativeSelect.Root>
+  )
+}
+
 /**
  * The account list. Each role granted here is a checkbox; a role the identity provider grants shows as a badge instead, since it can only be
- * taken away there. The API refuses an admin removing their own admin role or disabling themselves; the boxes say so up front.
+ * taken away there. The API refuses an admin removing their own admin role or disabling themselves; the boxes say so up front. Attributes that an admin sets
+ * (see the Attributes page) get a column each.
  */
-export function UsersAdmin({ users, selfId }: { users: UserRow[]; selfId: string }) {
+export function UsersAdmin({ users, selfId, attributes }: { users: UserRow[]; selfId: string; attributes: Attributes }) {
   const router = useRouter()
-  const [update, { loading }] = useMutation(UpdateAccessMutation)
+  const [update, { loading: updating }] = useMutation(UpdateAccessMutation)
+  const [setValues, { loading: settingValues }] = useMutation(SetValuesMutation)
+  const loading = updating || settingValues
+  const saveValue = async (user: UserRow, key: string, value: string) => {
+    setError(null)
+    const result = await setValues({ variables: { userId: user.id, values: { [key]: value } } }).catch((e: Error) => ({ error: e }))
+    if ('error' in result && result.error) setError(result.error.message)
+    router.refresh()
+  }
   const [search, setSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -62,6 +113,7 @@ export function UsersAdmin({ users, selfId }: { users: UserRow[]; selfId: string
           <Table.Row>
             <Table.ColumnHeader>Person</Table.ColumnHeader>
             {ROLES.map((r) => <Table.ColumnHeader key={r.key}>{r.label}</Table.ColumnHeader>)}
+            {Object.entries(attributes).map(([k, spec]) => <Table.ColumnHeader key={k} title={spec.question}>{spec.name}</Table.ColumnHeader>)}
             <Table.ColumnHeader>Signed in</Table.ColumnHeader>
             <Table.ColumnHeader>Active</Table.ColumnHeader>
           </Table.Row>
@@ -93,6 +145,14 @@ export function UsersAdmin({ users, selfId }: { users: UserRow[]; selfId: string
                         </Checkbox.Root>
                         {fromProvider && <Badge size="sm" variant="outline" title="Granted by your identity provider">via provider</Badge>}
                       </Flex>
+                    </Table.Cell>
+                  )
+                })}
+                {Object.entries(attributes).map(([k, spec]) => {
+                  const value = (user.answers as Record<string, string> | null | undefined)?.[k] ?? ''
+                  return (
+                    <Table.Cell key={k}>
+                      <AdminValue key={value} spec={spec} label={`${spec.name} for ${user.email}`} value={value} disabled={loading} onSave={(v) => saveValue(user, k, v)} />
                     </Table.Cell>
                   )
                 })}

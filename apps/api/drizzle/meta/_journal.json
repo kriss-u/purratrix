@@ -141,6 +141,13 @@
       "when": 1797200710287,
       "tag": "0019_uuidv7_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797205378674,
+      "tag": "0020_attributes",
+      "breakpoints": true
     }
   ]
 }

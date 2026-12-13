@@ -1,6 +1,7 @@
-import { compileRoadmap, type CompileIssue, type RoadmapDocT } from '@purratrix/graph-core'
+import { compileRoadmap, type BucketInput, type CompileIssue, type CompileResult, type RoadmapDocT } from '@purratrix/graph-core'
 import { and, eq } from 'drizzle-orm'
 import { db, registryEntry, roadmap } from '../db.ts'
+import { loadAttributes } from '../attributes.ts'
 import { bucketsForDoc } from '../buckets.ts'
 
 export const BLOCKING_KINDS = new Set(['unknown_type', 'block_missing', 'inline_shared_group'])
@@ -42,9 +43,17 @@ export async function activeNodeTypes(): Promise<Set<string>> {
 }
 
 /**
+ * Compiles a stored document the way readers will see it: against the active node types and attributes, with the published buckets it links to
+ * (or `buckets` when given, to try a bucket version before publishing it).
+ */
+export async function compileStored(doc: unknown, termDates: Record<string, string>, buckets?: Map<string, BucketInput>): Promise<CompileResult> {
+  return compileRoadmap(doc, { knownTypes: await activeNodeTypes(), termDates, buckets: buckets ?? (await bucketsForDoc(doc)), attributes: await loadAttributes() })
+}
+
+/**
  * Compiles a document against the active registry and returns the problems an editor should see.
  */
 export async function checkDoc(doc: unknown, termDates: Record<string, string>): Promise<{ issues: CompileIssue[]; heldBack: string[] }> {
-  const { graph, issues } = compileRoadmap(doc, await activeNodeTypes(), termDates, await bucketsForDoc(doc))
+  const { graph, issues } = await compileStored(doc, termDates)
   return { issues, heldBack: graph.needsReview }
 }

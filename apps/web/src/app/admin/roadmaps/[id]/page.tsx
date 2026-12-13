@@ -3,6 +3,7 @@ import type { TermT } from '@purratrix/graph-core'
 import { notFound, redirect } from 'next/navigation'
 import { EditorLoader } from '@/components/editor/EditorLoader'
 import { graphql } from '@/gql'
+import { toAttributes } from '@/lib/attributes'
 import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
@@ -34,6 +35,9 @@ const EditorQuery = graphql(`
       id
       title
       doc
+    }
+    attributes {
+      ...AttributeFields
     }
     registry {
       kind
@@ -72,7 +76,7 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
       term={(data.draft.term as TermT | null) ?? null}
       termDates={(data.draft.termDates as Record<string, string>) ?? {}}
       deadlinesLocked={data.draft.deadlinesLocked}
-      registry={buildRegistry(data.registry)}
+      registry={buildRegistry(data.registry, toAttributes(data.attributes))}
       buckets={data.publishedBuckets}
     />
   )

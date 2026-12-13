@@ -6,7 +6,7 @@ export function useLocalIssues({ doc, valid, registry, termDates, buckets, isBuc
   return useMemo(() => {
     if (!valid) return { issues: [{ kind: 'invalid', message: 'Some fields are empty or invalid' }] as CompileIssue[], held: new Set<string>(), off: new Set<string>() }
     const known = new Set(Object.keys(registry.nodes))
-    const result = compileRoadmap(doc, known, termDates, buckets, isBucket)
+    const result = compileRoadmap(doc, { knownTypes: known, termDates, buckets, asBucket: isBucket, attributes: registry.attributes })
     if (isBucket) return { issues: result.issues, held: new Set<string>(), off: new Set<string>() }
     return { issues: result.issues, held: new Set(result.graph.needsReview), off: new Set(result.graph.offRoute) }
   }, [doc, valid, registry, termDates, buckets, isBucket])

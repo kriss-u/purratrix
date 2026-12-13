@@ -1,10 +1,19 @@
 import { encodeId, mapDocBucketIds } from '../ids.ts'
 import type { User } from '../users.ts'
+import { memberValues, type AttributeRecord, type MemberValues } from '../attributes.ts'
 import { builder } from '../builder.ts'
 import { and, eq } from 'drizzle-orm'
 import { getPersonal, getProgress } from '../personal.ts'
 import type { ProgramCard } from '../programs.ts'
 import { db, program, roadmap, roadmapPublished } from '../db.ts'
+
+// One read of a person's values per request, however many fields ask for them.
+const valuesOf = new WeakMap<User, Promise<MemberValues>>()
+const valuesFor = (u: User) => {
+  let found = valuesOf.get(u)
+  if (!found) valuesOf.set(u, (found = memberValues(u.id)))
+  return found
+}
 
 export const ViewerRef = builder.objectRef<User>('Viewer')
 ViewerRef.implement({
@@ -17,8 +26,10 @@ ViewerRef.implement({
     roles: t.stringList({ resolve: (v) => v.effectiveRoles }),
     /** What the roles allow, such as content:write. The web app checks these, never role names. */
     permissions: t.stringList({ resolve: (v) => v.permissions }),
-    /** What the person has said about themselves, by facet key, such as { residency: "international" }. */
-    answers: t.field({ type: 'JSON', resolve: (v) => v.answers }),
+    /** The person's attribute values by attribute key, such as { residency: "international" }, whoever set them. */
+    answers: t.field({ type: 'JSON', resolve: async (v) => (await valuesFor(v)).answers }),
+    /** Who set each value (self, admin or idp), by attribute key. Only self values can be changed by the person. */
+    answerSources: t.field({ type: 'JSON', resolve: async (v) => (await valuesFor(v)).sources }),
   }),
 })
 
@@ -34,6 +45,9 @@ UserRef.implement({
     /** Roles the identity provider asserted at the last sign-in; change these at the provider. */
     providerRoles: t.stringList({ resolve: (u) => u.providerRoles }),
     disabled: t.exposeBoolean('disabled'),
+    /** The person's attribute values by key, and who set each one; an admin can change the admin ones. */
+    answers: t.field({ type: 'JSON', authScopes: { can: 'users:manage' }, resolve: async (u) => (await valuesFor(u)).answers }),
+    answerSources: t.field({ type: 'JSON', authScopes: { can: 'users:manage' }, resolve: async (u) => (await valuesFor(u)).sources }),
     lastSignInAt: t.string({ nullable: true, resolve: (u) => u.lastSignInAt?.toISOString() ?? null }),
     createdAt: t.string({ resolve: (u) => u.createdAt.toISOString() }),
   }),
@@ -320,5 +334,36 @@ PublishBucketResultRef.implement({
     problems: t.exposeStringList('problems'),
     blockedRoadmaps: t.exposeStringList('blockedRoadmaps'),
     draft: t.field({ type: NextDraftRef, nullable: true, resolve: (r) => r.draft ?? null }),
+  }),
+})
+
+export const AttributeOptionRef = builder.objectRef<AttributeRecord['options'][number]>('AttributeOption')
+AttributeOptionRef.implement({
+  fields: (t) => ({
+    key: t.exposeString('key'),
+    label: t.exposeString('label'),
+    statement: t.exposeString('statement', { nullable: true }),
+    /** The claim value that puts someone in this option when the attribute comes from sign-in. Only editors see how the directory is mapped. */
+    idpValue: t.exposeString('idpValue', { nullable: true, authScopes: { can: 'content:write' } }),
+  }),
+})
+
+/** An attribute steps can depend on. Its options are the cohorts. */
+export const AttributeRef = builder.objectRef<AttributeRecord>('Attribute')
+AttributeRef.implement({
+  fields: (t) => ({
+    id: t.expose('id', { type: 'PublicID' }),
+    key: t.exposeString('key'),
+    name: t.exposeString('name'),
+    question: t.exposeString('question'),
+    noun: t.exposeString('noun'),
+    kind: t.exposeString('kind'),
+    min: t.exposeFloat('min', { nullable: true }),
+    max: t.exposeFloat('max', { nullable: true }),
+    placeholder: t.exposeString('placeholder', { nullable: true }),
+    source: t.exposeString('source'),
+    idpClaim: t.exposeString('idpClaim', { nullable: true, authScopes: { can: 'content:write' } }),
+    state: t.exposeString('state'),
+    options: t.field({ type: [AttributeOptionRef], resolve: (a) => a.options }),
   }),
 })

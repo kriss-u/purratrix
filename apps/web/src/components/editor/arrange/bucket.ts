@@ -19,8 +19,8 @@ export function shrinkNodes(nodes: FlowNode[], registry: Registry): FlowNode[] {
     const d = n.data as StepData
     if (CONTAINER_TYPES.includes(d.typeKey)) return n
     const spec = registry.nodes[d.typeKey]
-    const w = Math.max(40, tightNodeWidth(d.content.title, d.w, spec, decoOf(d)))
-    const h = Math.max(32, minNodeHeight(d.content.title, w, spec, decoOf(d)))
+    const w = Math.max(40, tightNodeWidth(d.content.title, d.w, spec, decoOf(d, registry.attributes)))
+    const h = Math.max(32, minNodeHeight(d.content.title, w, spec, decoOf(d, registry.attributes)))
     if (w === d.w && h === d.h) return n
     changed = true
     return { ...n, width: w, height: h, data: { ...d, w, h } }

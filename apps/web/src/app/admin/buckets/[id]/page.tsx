@@ -2,6 +2,7 @@ import { ensurePermission } from '@/lib/auth'
 import { notFound, redirect } from 'next/navigation'
 import { EditorLoader } from '@/components/editor/EditorLoader'
 import { graphql } from '@/gql'
+import { toAttributes } from '@/lib/attributes'
 import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
@@ -18,6 +19,9 @@ const BucketEditorQuery = graphql(`
       doc
       title
       isPublished
+    }
+    attributes {
+      ...AttributeFields
     }
     registry {
       kind
@@ -57,7 +61,7 @@ export default async function BucketEditorPage({ params }: { params: Promise<{ i
       term={null}
       termDates={{}}
       deadlinesLocked={false}
-      registry={buildRegistry(data.registry)}
+      registry={buildRegistry(data.registry, toAttributes(data.attributes))}
     />
   )
 }

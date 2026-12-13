@@ -2,7 +2,7 @@
 
 import { useMutation } from '@apollo/client/react'
 import { Flex } from '@chakra-ui/react'
-import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, leaveOutSteps, progressCounts, routeOrder, stepsDone, stepsNotForMe, type StepStatus, type Answers, type CompiledGraph, type Registry } from '@purratrix/graph-core'
+import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, leaveOutSteps, progressCounts, routeOrder, stepsDone, stepsNotForMe, type StepStatus, type Answers, type AttributeSource, type CompiledGraph, type Registry } from '@purratrix/graph-core'
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnswersControls } from '@/components/AnswersControls'
@@ -53,7 +53,7 @@ function toMarks(raw: unknown): Map<string, StepStatus> {
   return new Map(Object.entries((raw ?? {}) as Record<string, unknown>).filter((e): e is [string, StepStatus] => isStepStatus(e[1])))
 }
 
-export type PersonalViewer = { answers: Answers } | null
+export type PersonalViewer = { answers: Answers; sources?: Record<string, AttributeSource> } | null
 
 /**
  * The roadmap graph for one reader. Nothing is asked up front: a step that depends on who the student is asks right in its drawer ("Does this apply to
@@ -73,7 +73,10 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const [marks, setMarks] = useState(() => toMarks(personal?.progress))
   const [hideMutation] = useMutation(HideMutation)
 
-  const used = useMemo(() => facetsUsed(graph.nodes.map((n) => n.condition)), [graph])
+  const attributes = useMemo(() => registry.attributes ?? {}, [registry])
+  // A signed in person answers only their own questions; what an admin or their sign-in set is shown, not asked. A visitor may try any answer for this visit.
+  const locked = useMemo(() => new Set(isStudent ? Object.keys(attributes).filter((k) => (attributes[k]!.source ?? 'self') !== 'self') : []), [isStudent, attributes])
+  const used = useMemo(() => facetsUsed(graph.nodes.map((n) => n.condition), attributes), [graph, attributes])
   const answeredHere = used.filter((f) => answers[f] !== undefined)
   const notForMe = useMemo(() => stepsNotForMe(graph, answers), [graph, answers])
   // "Hide completed steps" is the reader's own view, so it is kept in this browser for each roadmap, not on their profile.
@@ -155,7 +158,7 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const answer = useCallback(
     async (facet: string, value: string) => {
       if (!isStudent) {
-        setAnswers((prev) => cleanAnswers({ ...prev, [facet]: value }))
+        setAnswers((prev) => cleanAnswers({ ...prev, [facet]: value }, attributes))
         return
       }
       const result = await save({ variables: { answers: { [facet]: value } } }).catch(() => null)
@@ -164,7 +167,7 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
         follow()
       }
     },
-    [isStudent, save, follow],
+    [isStudent, save, follow, attributes],
   )
 
   // Hovering any step a student can do (not groups or notes) offers the same three marks as the drawer.
@@ -177,18 +180,20 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const stepExtra = useCallback(
     (node: Parameters<typeof AppliesToMe>[0]['node']) => (
       <>
-        <AppliesToMe node={node} answers={answers} signedIn={isStudent} signInHref={signInHref} busy={loading} onAnswer={answer} />
+        <AppliesToMe node={node} attributes={attributes} locked={locked} answers={answers} signedIn={isStudent} signInHref={signInHref} busy={loading} onAnswer={answer} />
         {isTrackable(registry.nodes[node.typeKey]) && (
           <StepStatusPanel status={marks.get(node.id)} canTrack={isStudent && !!roadmapId} signInHref={signInHref} busy={marking} onChange={(s) => mark(node.id, s)} />
         )}
       </>
     ),
-    [answers, isStudent, signInHref, loading, answer, registry, marks, marking, mark, roadmapId],
+    [answers, attributes, locked, isStudent, signInHref, loading, answer, registry, marks, marking, mark, roadmapId],
   )
 
   const controls = (
     <AnswersControls
       used={used}
+      attributes={attributes}
+      locked={locked}
       answers={answers}
       busy={loading}
       failed={!!error}

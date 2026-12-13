@@ -15,7 +15,7 @@ export function fitHeights(nodes: FlowNode[], registry: Registry): FlowNode[] {
     if (n.data.kind !== 'step') return n
     const d = n.data as StepData
     if (d.autoFit === false || CONTAINER_TYPES.includes(d.typeKey)) return n
-    const needed = minNodeHeight(d.content.title, d.w, registry.nodes[d.typeKey], decoOf(d))
+    const needed = minNodeHeight(d.content.title, d.w, registry.nodes[d.typeKey], decoOf(d, registry.attributes))
     const h = Math.max(needed, Math.min(d.h, defaultSize(d.typeKey)[1]))
     if (h === d.h) return n
     changed = true

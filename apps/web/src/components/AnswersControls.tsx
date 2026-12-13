@@ -2,12 +2,12 @@
 
 import { Badge, Button, Flex, Popover, Portal, Switch, Text } from '@chakra-ui/react'
 import { useState } from 'react'
-import { FACETS, type Answers } from '@purratrix/graph-core'
+import type { Answers, Attributes } from '@purratrix/graph-core'
 import { FacetQuestions } from '@/components/FacetQuestions'
 
 /** The words for one answer on a chip: "International", or "High school GPA 3.4". */
-function chipText(facet: string, answer: string): string {
-  const spec = FACETS[facet]
+function chipText(facet: string, answer: string, attributes: Attributes): string {
+  const spec = attributes[facet]
   return spec?.kind === 'number' ? `${spec.noun} ${answer}` : (spec?.values[answer] ?? answer)
 }
 
@@ -16,8 +16,11 @@ function chipText(facet: string, answer: string): string {
  * popover (the first time it is "Personalize this roadmap", which also makes the student's own copy), and the switches that leave steps out: the ones that do not apply,
  * and (for a student) the ones already done. Nothing here takes a row of its own.
  */
-export function AnswersControls({ used, answers, busy, failed, hidden, onlyMine, showSignIn, signInHref, following, onFollow, onOnlyMine, onAnswer, hideDone }: {
+export function AnswersControls({ used, attributes, locked, answers, busy, failed, hidden, onlyMine, showSignIn, signInHref, following, onFollow, onOnlyMine, onAnswer, hideDone }: {
   used: string[]
+  attributes: Attributes
+  /** Attributes the person cannot change here (set by an admin or by sign-in). */
+  locked: ReadonlySet<string>
   answers: Answers
   busy?: boolean
   failed?: boolean
@@ -44,7 +47,7 @@ export function AnswersControls({ used, answers, busy, failed, hidden, onlyMine,
       {/* Plain tags: filled, fully rounded and without a border, so they read as labels and not as buttons. */}
       {answered.map((f) => (
         <Badge key={f} variant="subtle" colorPalette="gray" borderRadius="full" px="2.5" py="0.5" fontSize="xs" fontWeight="medium" cursor="default">
-          {chipText(f, answers[f]!)}
+          {chipText(f, answers[f]!, attributes)}
         </Badge>
       ))}
       <Popover.Root
@@ -68,7 +71,7 @@ export function AnswersControls({ used, answers, busy, failed, hidden, onlyMine,
                 <Text fontSize="xs" color="fg.muted" mb="3">
                   {showSignIn ? <>For this visit only. <a href={signInHref} style={{ textDecoration: 'underline' }}>Sign in</a> to save to your profile.</> : 'Saved to your profile. Steps that do not apply are faded.'}
                 </Text>
-                <FacetQuestions facets={used} answers={answers} busy={busy} onAnswer={onAnswer} />
+                <FacetQuestions facets={used} attributes={attributes} locked={locked} answers={answers} busy={busy} onAnswer={onAnswer} />
                 {failed && <Text role="alert" fontSize="sm" color="red.700" mt="2">Could not save that. Try again.</Text>}
               </Popover.Body>
             </Popover.Content>

@@ -1,4 +1,5 @@
 import type { DeadlineTypeSpecT, DegreeLevelSpecT } from '../terms.ts'
+import type { Attributes } from '../conditions.ts'
 
 export type NodeSpec = {
   key: string
@@ -54,4 +55,6 @@ export type Registry = {
   deadlineTypes?: Record<string, DeadlineTypeSpecT>
   /** The degree levels a roadmap can be for. */
   degreeLevels?: Record<string, DegreeLevelSpecT>
+  /** The attributes step conditions can depend on, by key (see conditions.ts). */
+  attributes?: Attributes
 }

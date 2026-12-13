@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { audienceLabel, cleanAnswers, facetsUsed, leaveOutSteps, matchesCondition, routeOrder, stepsDone, stepsNotForMe, type CompiledGraph } from '@purratrix/graph-core'
+import { audienceLabel, cleanAnswers, facetsUsed, leaveOutSteps, matchesCondition, routeOrder, stepsDone, stepsNotForMe, type Attributes, type CompiledGraph } from '@purratrix/graph-core'
+
+// The three questions that used to be built in, now defined like any deployment's attributes.
+const ATTRS: Attributes = {
+  residency: {
+    name: 'Residency',
+    question: 'Are you a domestic or an international student?',
+    noun: 'students',
+    values: { domestic: 'Domestic', international: 'International' },
+    statements: { domestic: 'I am a domestic student', international: 'I am an international student' },
+  },
+  gpa_highschool: { kind: 'number', min: 0, max: 6, placeholder: 'e.g. 3.4', name: 'High school GPA', question: 'What is your weighted high school GPA?', noun: 'High school GPA', values: {} },
+  gpa_undergrad: { kind: 'number', min: 0, max: 6, placeholder: 'e.g. 3.4', name: 'Undergraduate GPA', question: 'What is your undergraduate GPA?', noun: 'Undergraduate GPA', values: {} },
+}
 
 const international = [{ facet: 'residency', op: 'is' as const, values: ['international'] }]
 const notInternational = [{ facet: 'residency', op: 'isNot' as const, values: ['international'] }]
@@ -23,14 +36,14 @@ test('an unanswered facet never rules a step out', () => {
 })
 
 test('facetsUsed lists only facets that some step depends on', () => {
-  assert.deepEqual(facetsUsed([[], international, undefined]), ['residency'])
-  assert.deepEqual(facetsUsed([[], undefined]), [])
+  assert.deepEqual(facetsUsed([[], international, undefined], ATTRS), ['residency'])
+  assert.deepEqual(facetsUsed([[], undefined], ATTRS), [])
 })
 
 test('cleanAnswers drops unknown facets, unknown values and non-strings', () => {
-  assert.deepEqual(cleanAnswers({ residency: 'international', major: 'cs', other: 1 }), { residency: 'international' })
-  assert.deepEqual(cleanAnswers({ residency: 'martian' }), {})
-  assert.deepEqual(cleanAnswers(null), {})
+  assert.deepEqual(cleanAnswers({ residency: 'international', major: 'cs', other: 1 }, ATTRS), { residency: 'international' })
+  assert.deepEqual(cleanAnswers({ residency: 'martian' }, ATTRS), {})
+  assert.deepEqual(cleanAnswers(null, ATTRS), {})
 })
 
 const gpaUnder = [{ facet: 'gpa_highschool', op: 'lt' as const, values: ['3.5'] }]
@@ -45,21 +58,21 @@ test('a GPA condition compares the answer with its limit', () => {
 })
 
 test('GPA conditions read as words', () => {
-  assert.equal(audienceLabel(gpaUnder), 'High school GPA under 3.5')
-  assert.equal(audienceLabel(gpaFrom), 'High school GPA 3.5 or higher')
+  assert.equal(audienceLabel(gpaUnder, ATTRS), 'High school GPA under 3.5')
+  assert.equal(audienceLabel(gpaFrom, ATTRS), 'High school GPA 3.5 or higher')
 })
 
 test('cleanAnswers keeps a GPA only when it is a number in range', () => {
-  assert.deepEqual(cleanAnswers({ gpa_highschool: '3.4' }), { gpa_highschool: '3.4' })
-  assert.deepEqual(cleanAnswers({ gpa_highschool: ' 3.40 ' }), { gpa_highschool: '3.4' })
-  assert.deepEqual(cleanAnswers({ gpa_highschool: 'abc' }), {})
-  assert.deepEqual(cleanAnswers({ gpa_highschool: '' }), {})
-  assert.deepEqual(cleanAnswers({ gpa_highschool: '9' }), {})
-  assert.deepEqual(cleanAnswers({ gpa_highschool: '-1' }), {})
+  assert.deepEqual(cleanAnswers({ gpa_highschool: '3.4' }, ATTRS), { gpa_highschool: '3.4' })
+  assert.deepEqual(cleanAnswers({ gpa_highschool: ' 3.40 ' }, ATTRS), { gpa_highschool: '3.4' })
+  assert.deepEqual(cleanAnswers({ gpa_highschool: 'abc' }, ATTRS), {})
+  assert.deepEqual(cleanAnswers({ gpa_highschool: '' }, ATTRS), {})
+  assert.deepEqual(cleanAnswers({ gpa_highschool: '9' }, ATTRS), {})
+  assert.deepEqual(cleanAnswers({ gpa_highschool: '-1' }, ATTRS), {})
 })
 
 test('each level of study has its own GPA', () => {
-  assert.deepEqual(cleanAnswers({ gpa_highschool: '3.9', gpa_undergrad: '3.1' }), { gpa_highschool: '3.9', gpa_undergrad: '3.1' })
+  assert.deepEqual(cleanAnswers({ gpa_highschool: '3.9', gpa_undergrad: '3.1' }, ATTRS), { gpa_highschool: '3.9', gpa_undergrad: '3.1' })
   assert.equal(matchesCondition(gpaUnder, { gpa_undergrad: '2.0' }), true)
 })
 

@@ -52,7 +52,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   const { termDates } = useTerm()
   const deadline = useMemo(() => resolveDeadline(data.content.deadline, termDates), [data.content.deadline, termDates])
   /** What the step's footer shows; the step is never narrower or shorter than its footer needs. */
-  const deco = { conditionText: conditionPill(data.content), deadlineLabel: deadline?.label }
+  const deco = { conditionText: conditionPill(data.content, registry.attributes ?? {}), deadlineLabel: deadline?.label }
   const { startResize, reclaim, startLineResize } = useStepGestures({ id, data, actions, registry, deco })
   const markup = useMemo(() => {
     const compiled: CompiledNode = {
@@ -67,7 +67,7 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
       links: data.content.links,
       condition: data.content.condition,
       deadline,
-      conditionText: conditionPill(data.content),
+      conditionText: conditionPill(data.content, registry.attributes ?? {}),
       titlePos: data.titlePos,
     }
     return renderNode(compiled, registry.nodes[data.typeKey])

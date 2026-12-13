@@ -1,10 +1,9 @@
-import { compileRoadmap, parseRoadmapDoc, RoadmapDoc } from '@purratrix/graph-core'
+import { parseRoadmapDoc, RoadmapDoc } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.ts'
-import { bucketsForDoc } from '../buckets.ts'
 import { roadmapTermDates } from '../terms.ts'
-import { BLOCKING_KINDS, emptyDoc, activeNodeTypes, checkDoc } from './shared.ts'
+import { BLOCKING_KINDS, emptyDoc, checkDoc, compileStored } from './shared.ts'
 
 /**
  * Returns the roadmap's draft, creating it from the latest published version or from an empty document.
@@ -83,7 +82,7 @@ export async function discardDraft(roadmapId: string) {
  */
 export async function publishDraft(roadmapId: string, _confirmHeldBack = false) {
   const draft = await getOrCreateDraft(roadmapId)
-  const { graph, issues } = compileRoadmap(draft.doc, await activeNodeTypes(), await roadmapTermDates(roadmapId), await bucketsForDoc(draft.doc))
+  const { graph, issues } = await compileStored(draft.doc, await roadmapTermDates(roadmapId))
   const blocking = issues.filter((i) => BLOCKING_KINDS.has(i.kind))
   if (blocking.length) return { ok: false, needsConfirm: false, issues, heldBack: graph.needsReview }
   await db.transaction(async (tx) => {

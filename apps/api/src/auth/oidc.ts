@@ -66,6 +66,8 @@ export type SignInResult = {
   roles: string[]
   sid?: string
   idToken?: string
+  /** Everything the ID token said, for attributes that read their value from a claim (see attributes.ts). Never logged or stored as is. */
+  claims: Record<string, unknown>
 }
 
 /** Finishes a sign-in: checks the provider's answer against the flow and exchanges the code. Throws on anything unexpected. */
@@ -89,6 +91,7 @@ export async function finishSignIn(currentUrl: URL, flow: Flow): Promise<SignInR
     roles: Array.isArray(rolesClaim) ? rolesClaim.filter((r): r is string => typeof r === 'string') : [],
     sid: typeof claims.sid === 'string' ? claims.sid : undefined,
     idToken: tokens.id_token,
+    claims: { ...claims },
   }
 }
 

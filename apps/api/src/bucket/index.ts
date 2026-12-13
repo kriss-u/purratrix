@@ -1,8 +1,8 @@
-import { compileRoadmap, parseRoadmapDoc, resolveRefs, RoadmapDoc, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
+import { parseRoadmapDoc, resolveRefs, RoadmapDoc, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion } from '../db.ts'
-import { activeNodeTypes, emptyDoc } from '../drafts.ts'
+import { compileStored, emptyDoc } from '../drafts.ts'
 import { slugify } from '../programs.ts'
 import { roadmapTermDates } from '../terms.ts'
 import { bucketsForDoc } from '../buckets.ts'
@@ -109,12 +109,11 @@ async function compileDependants(bucketId: string, candidate?: BucketInput) {
     .from(roadmapPublished)
     .innerJoin(roadmapVersion, eq(roadmapVersion.id, roadmapPublished.versionId))
     .where(sql`jsonb_path_exists(${roadmapVersion.doc}, '$.nodes[*].ref ? (@.bucketId == $b)', jsonb_build_object('b', ${bucketId}::text))`)
-  const types = await activeNodeTypes()
   const out = []
   for (const r of rows) {
     const buckets = await bucketsForDoc(r.doc)
     if (candidate) buckets.set(bucketId, candidate)
-    const { graph, issues } = compileRoadmap(r.doc, types, await roadmapTermDates(r.roadmapId), buckets)
+    const { graph, issues } = await compileStored(r.doc, await roadmapTermDates(r.roadmapId), buckets)
     out.push({ ...r, graph, blocked: issues.some((i) => i.kind === 'unknown_type' || i.kind.startsWith('ref_')) })
   }
   return out

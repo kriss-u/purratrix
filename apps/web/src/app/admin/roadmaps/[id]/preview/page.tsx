@@ -6,6 +6,7 @@ import { notFound, redirect } from 'next/navigation'
 import { PreviewLive } from '@/components/PreviewLive'
 import { RoadmapPageView } from '@/components/RoadmapPageView'
 import { graphql } from '@/gql'
+import { toAttributes } from '@/lib/attributes'
 import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
@@ -29,6 +30,9 @@ const PreviewQuery = graphql(`
       id
       title
       doc
+    }
+    attributes {
+      ...AttributeFields
     }
     registry {
       kind
@@ -66,10 +70,10 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
       </Flex>
     )
   }
-  const registry = buildRegistry(data.registry)
+  const registry = buildRegistry(data.registry, toAttributes(data.attributes))
   // Steps linked to a bucket read their master from the bucket's newest published version.
   const buckets = new Map(data.publishedBuckets.map((b) => [b.id, { id: b.id, title: b.title, doc: parseRoadmapDoc(b.doc) } as BucketInput]))
-  const { graph, issues } = compileRoadmap(draft.doc, new Set(Object.keys(registry.nodes)), (draft.termDates as Record<string, string>) ?? {}, buckets)
+  const { graph, issues } = compileRoadmap(draft.doc, { knownTypes: new Set(Object.keys(registry.nodes)), termDates: (draft.termDates as Record<string, string>) ?? {}, buckets, attributes: registry.attributes })
   const editorHref = `/admin/roadmaps/${id}`
 
   const bar = (

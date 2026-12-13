@@ -65,10 +65,11 @@ In the `purratrix` realm:
 - **SAML (Shibboleth, InCommon, ADFS)** or **OIDC (Entra ID, Okta, Google)**: *Identity providers → Add provider*. Turn on *Trust email* only if that provider owns its users' addresses. To skip Keycloak's own login page, send people to `/auth/login?idp=<alias>`.
 - **LDAP or Active Directory**: *User federation → Add LDAP provider*.
 - **Roles from your directory**: map a directory group to the `purratrix-editors` or `purratrix-admins` group. Purratrix reads the roles at each sign-in.
+- **Attributes from your directory** (a department, a cohort): the realm sends each person's group names in a `groups` claim. Under **Admin → Attributes**, set an attribute to *Read from sign-in* with claim `groups`, and give each choice the group name that selects it. Any other claim works the same way once you add a mapper for it; a dotted name such as `org.department` reads inside an object. Purratrix replaces these values at each sign-in, and people cannot change them.
 - **Invite only**: set `KC_REGISTRATION_ALLOWED=false` before the first start, or turn off *Realm settings → Login → User registration*.
 - **MFA**: *Authentication → Required actions* (TOTP, passkeys), or a conditional OTP flow.
 
-The realm file is imported once, when the realm does not exist yet. Changes you make in the console stay; editing the file later has no effect on an existing realm.
+The realm file is imported once, when the realm does not exist yet. Changes you make in the console stay; editing the file later has no effect on an existing realm. A realm imported before the `groups` claim existed needs it added by hand: *Clients → purratrix → Client scopes → purratrix-dedicated → Add mapper → By configuration → Group Membership*, with claim name `groups`, *Full group path* off and *Add to ID token* on.
 
 ### Using a different provider instead of Keycloak
 

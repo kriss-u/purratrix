@@ -1,9 +1,8 @@
-import { compileRoadmap, defaultTermDates, parseRoadmapDoc, Term, type TermT } from '@purratrix/graph-core'
+import { defaultTermDates, parseRoadmapDoc, Term, type TermT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq, sql } from 'drizzle-orm'
 import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.ts'
-import { bucketsForDoc } from '../buckets.ts'
-import { activeNodeTypes } from '../drafts.ts'
+import { compileStored } from '../drafts.ts'
 import { loadDeadlineTypes } from './deadlineTypes.ts'
 import { activeDegreeLevel } from './degreeLevels.ts'
 
@@ -47,16 +46,21 @@ export async function roadmapTermDates(roadmapId: string): Promise<Record<string
 /**
  * Compiles the published version again, so steps that follow the term pick up its new dates. Does nothing if the roadmap is not published.
  */
-async function recompilePublished(roadmapId: string): Promise<void> {
+export async function recompilePublished(roadmapId: string): Promise<void> {
   const [row] = await db.select({ publishedVersionId: roadmap.publishedVersionId }).from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
   if (!row?.publishedVersionId) return
   const [published] = await db.select().from(roadmapVersion).where(eq(roadmapVersion.id, row.publishedVersionId)).limit(1)
   if (!published) return
-  const { graph } = compileRoadmap(parseRoadmapDoc(published.doc), await activeNodeTypes(), await roadmapTermDates(roadmapId), await bucketsForDoc(published.doc))
+  const { graph } = await compileStored(parseRoadmapDoc(published.doc), await roadmapTermDates(roadmapId))
   await db
     .update(roadmapPublished)
     .set({ graph, compileRev: sql`${roadmapPublished.compileRev} + 1`, compiledAt: new Date() })
     .where(eq(roadmapPublished.roadmapId, roadmapId))
+}
+
+/** Compiles every published roadmap again, after a change that alters what they say, such as an attribute's wording. */
+export async function recompileAllPublished(): Promise<void> {
+  for (const r of await db.select({ id: roadmapPublished.roadmapId }).from(roadmapPublished)) await recompilePublished(r.id)
 }
 
 /**

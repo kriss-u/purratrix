@@ -95,6 +95,20 @@
             "userinfo.token.claim": "false",
             "introspection.token.claim": "false"
           }
+        },
+        {
+          "name": "purratrix groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
         }
       ]
     }

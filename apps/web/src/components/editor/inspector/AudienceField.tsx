@@ -1,5 +1,6 @@
 import { Checkbox, Input, Stack, Text } from '@chakra-ui/react'
-import { FACETS, audienceLabel, withClause, type ClauseOp, type ConditionClauseT } from '@purratrix/graph-core'
+import { audienceLabel, withClause, type ClauseOp, type ConditionClauseT } from '@purratrix/graph-core'
+import { useRegistry } from '../RegistryContext'
 import { SelectField } from './SelectField'
 
 type Mode = 'all' | ClauseOp
@@ -9,11 +10,15 @@ type Mode = 'all' | ClauseOp
  * Several answers can be ticked. The words readers see are made from this, so they are never typed twice.
  */
 export function AudienceField({ condition, onChange }: { condition: ConditionClauseT[]; onChange: (condition: ConditionClauseT[]) => void }) {
-  const label = audienceLabel(condition)
+  const attributes = useRegistry().attributes ?? {}
+  const label = audienceLabel(condition, attributes)
   return (
     <Stack gap="2">
       <Text fontSize="sm" fontWeight="semibold">Who needs this step?</Text>
-      {Object.entries(FACETS).map(([key, facet]) => {
+      {Object.keys(attributes).length === 0 && (
+        <Text fontSize="sm" color="fg.muted">Everyone. To make a step for some people only, define attributes under Admin, Attributes.</Text>
+      )}
+      {Object.entries(attributes).map(([key, facet]) => {
         const clause = condition.find((c) => c.facet === key)
         const mode: Mode = clause?.op ?? 'all'
         const picked = clause?.values ?? []

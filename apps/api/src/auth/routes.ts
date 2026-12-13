@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { env } from '../env.ts'
 import { redis } from '../redis.ts'
+import { applyProviderValues } from '../attributes.ts'
 import { SignInRefused, upsertFromSignIn } from '../users.ts'
 import { beginSignIn, finishSignIn, verifyLogoutToken, type Flow } from './oidc.ts'
 import { safeNext } from './redirect.ts'
@@ -77,6 +78,8 @@ export async function authRoutes(app: FastifyInstance) {
     }
     try {
       const user = await upsertFromSignIn(result)
+      // Cohorts from the directory decide which steps someone sees, not what they may do, so a failure here is logged and the sign-in goes on.
+      await applyProviderValues(user.id, result.claims).catch((error) => req.log.error({ err: error, userId: user.id }, 'could not apply attribute values from sign-in claims'))
       await createSession(reply, { userId: user.id, sid: result.sid, idToken: result.idToken })
       req.log.info({ userId: user.id }, 'signed in')
       return reply.redirect(flow.data.next, 303)

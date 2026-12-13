@@ -5,8 +5,8 @@ import { serverQuery } from '@/lib/server-api'
 import { Logo } from './Logo'
 import { SignOutButton } from './SignOutButton'
 
-const NAV = ['Roadmaps', 'Programs', 'Deadlines', 'Buckets', 'Node types', 'Users']
-const LINKS: Record<string, string> = { Roadmaps: '/admin', Programs: '/admin/programs', Deadlines: '/admin/deadlines', Buckets: '/admin/buckets', 'Node types': '/admin/node-types', Users: '/admin/users' }
+const NAV = ['Roadmaps', 'Programs', 'Deadlines', 'Buckets', 'Node types', 'Attributes', 'Users']
+const LINKS: Record<string, string> = { Roadmaps: '/admin', Programs: '/admin/programs', Deadlines: '/admin/deadlines', Buckets: '/admin/buckets', 'Node types': '/admin/node-types', Attributes: '/admin/attributes', Users: '/admin/users' }
 /** Sections only some roles may open; the rest need content:write, which every admin page already checks. */
 const NEEDS: Record<string, string> = { Users: 'users:manage' }
 

@@ -2,7 +2,9 @@ import { decodeId, mapDocBucketIds } from '../ids.ts'
 import { GraphQLError } from 'graphql'
 import { destroySession, destroyUserSessions } from '../auth/session.ts'
 import { endSessionUrl } from '../auth/oidc.ts'
-import { saveAnswers, saveName, updateUserAccess } from '../users.ts'
+import { findUser, saveName, updateUserAccess } from '../users.ts'
+import { reorderAttributes, saveAdminValues, saveAttribute, saveOwnValues, setAttributeState } from '../attributes.ts'
+import { recompileAllPublished } from '../terms/roadmapTerm.ts'
 import { builder } from '../builder.ts'
 import { and } from 'drizzle-orm'
 import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket, renameBucket, restoreBucket, saveBucketDraft } from '../bucket/index.ts'
@@ -13,7 +15,7 @@ import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlin
 import { Term } from '@purratrix/graph-core'
 import { ensurePersonal, setStepStatus } from '../personal.ts'
 import { saveNodeType } from '../nodeTypes.ts'
-import { UserRef } from './refs.ts'
+import { AttributeRef, UserRef } from './refs.ts'
 import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.ts'
 
 /** A document from the editor, with its links to buckets turned back into database ids. An id that does not decode is refused. */
@@ -210,11 +212,56 @@ builder.mutationFields((t) => ({
       return true
     },
   }),
+  /** Saves what the signed-in person says about themselves. Only attributes they answer themselves are written; an empty string clears one. */
   saveAnswers: t.field({
     type: ViewerRef,
     authScopes: { signedIn: true },
     args: { answers: t.arg({ type: 'JSON', required: true }) },
-    resolve: (_root, { answers }, ctx) => saveAnswers(ctx.viewer!.id, answers),
+    resolve: async (_root, { answers }, ctx) => {
+      await saveOwnValues(ctx.viewer!.id, answers)
+      return ctx.viewer!
+    },
+  }),
+  /** Sets the admin-managed attribute values of one person. Values of attributes the person answers, or that come from sign-in, are left alone. */
+  setMemberValues: t.field({
+    type: UserRef,
+    authScopes: { can: 'users:manage' },
+    args: { userId: t.arg({ type: 'PublicID', required: true }), values: t.arg({ type: 'JSON', required: true }) },
+    resolve: async (_root, { userId, values }) => {
+      const user = await findUser(String(userId))
+      if (!user) throw new GraphQLError('Account not found', { extensions: { code: 'NOT_FOUND' } })
+      await saveAdminValues(user.id, values)
+      return user
+    },
+  }),
+  /** Creates or updates an attribute (matched by key). Published roadmaps are compiled again so their "who this is for" text follows. */
+  saveAttribute: t.field({
+    type: AttributeRef,
+    authScopes: { can: 'content:write' },
+    args: { input: t.arg({ type: 'JSON', required: true }) },
+    resolve: async (_root, { input }) => {
+      const saved = await saveAttribute(input)
+      await recompileAllPublished()
+      return saved
+    },
+  }),
+  setAttributeArchived: t.field({
+    type: AttributeRef,
+    authScopes: { can: 'content:write' },
+    args: { id: t.arg({ type: 'PublicID', required: true }), archived: t.arg.boolean({ required: true }) },
+    resolve: async (_root, { id, archived }) => {
+      const saved = await setAttributeState(String(id), archived ? 'archived' : 'active')
+      await recompileAllPublished()
+      return saved
+    },
+  }),
+  reorderAttributes: t.boolean({
+    authScopes: { can: 'content:write' },
+    args: { ids: t.arg({ type: ['PublicID'], required: true }) },
+    resolve: async (_root, { ids }) => {
+      await reorderAttributes(ids.map(String))
+      return true
+    },
   }),
   saveName: t.field({
     type: ViewerRef,

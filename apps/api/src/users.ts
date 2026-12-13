@@ -1,5 +1,4 @@
 import { asc, eq } from 'drizzle-orm'
-import { cleanAnswers, type Answers } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
 import { db, appUser } from './db.ts'
@@ -18,7 +17,6 @@ export type User = {
   /** Both together: what the person can actually do. */
   effectiveRoles: Role[]
   permissions: Permission[]
-  answers: Answers
   disabled: boolean
   lastSignInAt: Date | null
   createdAt: Date
@@ -38,7 +36,6 @@ const toUser = (row: Row): User => {
     providerRoles,
     effectiveRoles,
     permissions: permissionsFor(effectiveRoles),
-    answers: cleanAnswers(row.answers),
     disabled: row.disabled,
     lastSignInAt: row.lastSignInAt,
     createdAt: row.createdAt,
@@ -113,17 +110,6 @@ export async function findUser(id: string): Promise<User | null> {
   if (!z.uuid().safeParse(id).success) return null
   const [row] = await db.select().from(appUser).where(eq(appUser.id, id)).limit(1)
   return row && !row.disabled ? toUser(row) : null
-}
-
-/** Merges answers into the person's profile. Unknown facets and values are dropped; an empty string clears a facet. */
-export async function saveAnswers(id: string, input: unknown): Promise<User> {
-  const [row] = await db.select().from(appUser).where(eq(appUser.id, id)).limit(1)
-  if (!row) throw bad('Account not found')
-  const cleared = new Set(Object.entries((input ?? {}) as Record<string, unknown>).filter(([, v]) => v === '').map(([k]) => k))
-  const merged = { ...cleanAnswers(row.answers), ...cleanAnswers(input) }
-  for (const k of cleared) delete merged[k]
-  const [saved] = await db.update(appUser).set({ answers: merged }).where(eq(appUser.id, id)).returning()
-  return toUser(saved!)
 }
 
 const Name = z.string().trim().min(1, 'Enter a name').max(100)

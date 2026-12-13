@@ -10,7 +10,8 @@ import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.ts'
 import { listDeadlineTypes, listDegreeLevels } from '../terms.ts'
 import { parseRoadmapDoc } from '@purratrix/graph-core'
 import { listUsers } from '../users.ts'
-import { UserRef } from './refs.ts'
+import { AttributeRef, UserRef } from './refs.ts'
+import { listAttributes } from '../attributes.ts'
 import { ProgramCardRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.ts'
 
 builder.queryFields((t) => ({
@@ -57,6 +58,17 @@ builder.queryFields((t) => ({
     type: [UserRef],
     authScopes: { can: 'users:manage' },
     resolve: () => listUsers(),
+  }),
+  /** The active attributes, in order: what readers may be asked and what step conditions refer to. */
+  attributes: t.field({
+    type: [AttributeRef],
+    resolve: async () => (await listAttributes()).filter((a) => a.state === 'active'),
+  }),
+  /** Every attribute, archived ones included, for the admin page. */
+  adminAttributes: t.field({
+    type: [AttributeRef],
+    authScopes: { can: 'content:write' },
+    resolve: () => listAttributes(),
   }),
   registry: t.field({
     type: [RegistryEntryRef],

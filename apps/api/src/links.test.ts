@@ -95,7 +95,7 @@ test('instances of instances work to four levels and a loop is reported', () => 
 
 test('the compiler applies links', () => {
   const d = doc([step('r', 'Start', 0, 0), inst('i', 'i20', 300, 0)], [{ id: 'e', source: 'r', target: 'i', connectorKey: 'route' }])
-  const { graph } = compileRoadmap(d, undefined, {}, buckets)
+  const { graph } = compileRoadmap(d, { termDates: {}, buckets })
   assert.equal(graph.nodes.find((n) => n.id === 'i')?.title, 'Obtain I-20')
 })
 
@@ -185,7 +185,7 @@ test('a published graph has the edges copied in from a bucket, but no link to th
   const linked = new Map<string, BucketInput>([[bucketId, { id: bucketId, title: 'International', doc: bucketDoc }]])
   const d = doc([step('r', 'Start', 0, 0), step('a', 'cached', 300, 0, { typeKey: 'subroadmap_group', w: 300, h: 200, ref: { bucketId, nodeId: 'g' } })], [{ id: 'e', source: 'r', target: 'a', connectorKey: 'route' }])
   assert.ok(resolveRefs(d, linked).doc.edges.some((e) => e.ref?.bucketId === bucketId), 'linking copies the bucket edge in with its link')
-  const { graph } = compileRoadmap(d, undefined, {}, linked)
+  const { graph } = compileRoadmap(d, { termDates: {}, buckets: linked })
   const copied = graph.edges.find((e) => e.id === 'a/e1')
   assert.deepEqual(copied && { source: copied.source, target: copied.target, bends: copied.via?.length }, { source: 'a/toefl', target: 'a/ielts', bends: 1 })
   assert.ok(!JSON.stringify(graph).includes(bucketId), 'readers must not receive the bucket id')

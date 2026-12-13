@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 export const registryEntry = pgTable(
   'registry_entry',
@@ -138,7 +138,7 @@ export const bucketVersion = pgTable(
 
 /**
  * Everyone who has signed in. Identity lives with the OpenID Connect provider; this row holds what Purratrix itself knows about the person.
- * `answers` holds what they have said about themselves, one value per facet, asked for only when a roadmap needs it.
+ * Their attribute values (what they said about themselves, or what an admin or the provider set) are in `member_attribute`.
  */
 export const appUser = pgTable('app_user', {
   id: uuid('id').primaryKey().default(sql`uuidv7()`),
@@ -152,7 +152,6 @@ export const appUser = pgTable('app_user', {
   roles: text('roles').array().notNull().default(sql`'{}'::text[]`),
   /** Roles the identity provider asserted at the last sign-in (see OIDC_ROLES_CLAIM). Replaced at every sign-in, never edited here. */
   providerRoles: text('provider_roles').array().notNull().default(sql`'{}'::text[]`),
-  answers: jsonb('answers').notNull().default({}),
   /** A disabled account cannot sign in and its sessions end at once. */
   disabled: boolean('disabled').notNull().default(false),
   lastSignInAt: timestamp('last_sign_in_at', { precision: 3 }),
@@ -200,5 +199,88 @@ export const stepProgress = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.roadmapId, t.nodeId] }),
     check('step_progress_status_check', sql`${t.status} in ('in_progress', 'done', 'skipped')`),
+  ],
+)
+
+/**
+ * An attribute editors define: a question about a person that steps can depend on (residency, seniority, team). A choice attribute's options are its
+ * cohorts. `key` is what step conditions in documents refer to, so it never changes; archive an attribute instead of deleting it.
+ */
+export const attribute = pgTable(
+  'attribute',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    key: text('key').notNull().unique('attribute_key_key'),
+    name: text('name').notNull(),
+    /** The question a person is asked, as a sentence. */
+    question: text('question').notNull(),
+    /** What the people are called in a sentence ("students", "engineers"), for text such as "International students only". */
+    noun: text('noun').notNull(),
+    /** choice: one of the options; number: a number between `min` and `max`. */
+    kind: text('kind').notNull().default('choice'),
+    min: doublePrecision('min'),
+    max: doublePrecision('max'),
+    placeholder: text('placeholder'),
+    /** Who gives the value: the person (self), an admin, or the identity provider at sign-in (idp, read from `idp_claim`). */
+    source: text('source').notNull().default('self'),
+    idpClaim: text('idp_claim'),
+    position: integer('position').notNull().default(0),
+    state: text('state').notNull().default('active'),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('attribute_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('attribute_kind_check', sql`${t.kind} in ('choice', 'number')`),
+    check('attribute_source_check', sql`${t.source} in ('self', 'admin', 'idp')`),
+    check('attribute_idp_claim_check', sql`(${t.source} = 'idp') = (${t.idpClaim} is not null)`),
+    check('attribute_state_check', sql`${t.state} in ('active', 'archived')`),
+  ],
+)
+
+/** One option of a choice attribute: a cohort, such as International. `idp_value` is the claim value that puts someone in it when the source is idp. */
+export const attributeOption = pgTable(
+  'attribute_option',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    attributeId: uuid('attribute_id')
+      .notNull()
+      .references(() => attribute.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    key: text('key').notNull(),
+    label: text('label').notNull(),
+    /** How a person says it about themselves, for the button that gives it: "I am an international student". */
+    statement: text('statement'),
+    idpValue: text('idp_value'),
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [
+    unique('attribute_option_attribute_id_key_key').on(t.attributeId, t.key),
+    // Lets member_attribute check that an option belongs to the attribute it is stored under.
+    unique('attribute_option_id_attribute_id_key').on(t.id, t.attributeId),
+    check('attribute_option_key_check', sql`${t.key} ~ '^[a-z0-9][a-z0-9_]{0,39}$'`),
+  ],
+)
+
+/** A person's value for one attribute: an option of it, or a number. `source` says who set it; only the person changes their own `self` values. */
+export const memberAttribute = pgTable(
+  'member_attribute',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    attributeId: uuid('attribute_id')
+      .notNull()
+      .references(() => attribute.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    optionId: uuid('option_id'),
+    numberValue: doublePrecision('number_value'),
+    source: text('source').notNull(),
+    updatedAt: timestamp('updated_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.attributeId] }),
+    foreignKey({ name: 'member_attribute_option_fk', columns: [t.optionId, t.attributeId], foreignColumns: [attributeOption.id, attributeOption.attributeId] })
+      .onDelete('cascade')
+      .onUpdate('cascade'),
+    check('member_attribute_one_value_check', sql`(${t.optionId} is null) <> (${t.numberValue} is null)`),
+    check('member_attribute_source_check', sql`${t.source} in ('self', 'admin', 'idp')`),
   ],
 )

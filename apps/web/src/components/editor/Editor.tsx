@@ -71,7 +71,7 @@ function EditorInner(props: EditorProps) {
   const [exportOpen, setExportOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   // The map as readers would see it, compiled from what is on the canvas right now (linked steps read, deadlines resolved).
-  const exportGraph = useCallback(() => compileRoadmap(doc, new Set(Object.keys(registry.nodes)), termState.termDates, d.buckets, isBucket).graph, [doc, registry, termState.termDates, d.buckets, isBucket])
+  const exportGraph = useCallback(() => compileRoadmap(doc, { knownTypes: new Set(Object.keys(registry.nodes)), termDates: termState.termDates, buckets: d.buckets, asBucket: isBucket, attributes: registry.attributes }).graph, [doc, registry, termState.termDates, d.buckets, isBucket])
 
   const local = useLocalIssues({ doc, valid: d.valid, registry, termDates: termState.termDates, buckets: d.buckets, isBucket: isBucket })
   const autosave = useAutosave({ backend, docJson: d.docJson, latestJson: d.latestJson, valid: d.valid, initialJson: d.initialJson, rev: props.rev, base: d.base, registry, setNodes, setEdges })

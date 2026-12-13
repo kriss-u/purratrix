@@ -1,12 +1,12 @@
-import { DeadlineTypeSpec, DegreeLevelSpec, LEAD_CONNECTOR, LEGACY_MARKER_TYPES, type ConnectorSpec, type NodeSpec, type Registry } from '@purratrix/graph-core'
+import { DeadlineTypeSpec, DegreeLevelSpec, LEAD_CONNECTOR, LEGACY_MARKER_TYPES, type Attributes, type ConnectorSpec, type NodeSpec, type Registry } from '@purratrix/graph-core'
 
 type Entry = { kind: string; key: string; state: string; spec: unknown; keyboardShortcut?: string | null }
 
 /**
- * Converts the flat registry list from the API into the lookup maps the renderer expects.
+ * Converts the flat registry list from the API into the lookup maps the renderer expects, with the attributes conditions refer to (see toAttributes).
  */
-export function buildRegistry(entries: Entry[]): Registry {
-  const registry: Registry = { nodes: {}, connectors: {}, deadlineTypes: {}, degreeLevels: {} }
+export function buildRegistry(entries: Entry[], attributes: Attributes = {}): Registry {
+  const registry: Registry = { nodes: {}, connectors: {}, deadlineTypes: {}, degreeLevels: {}, attributes }
   for (const entry of entries) {
     // Start and End used to be node types. They are start and end lines on steps now, so old registry rows are ignored.
     if (entry.kind === 'node' && LEGACY_MARKER_TYPES.includes(entry.key)) continue

@@ -4,6 +4,7 @@ import { ensurePermission } from '@/lib/auth'
 import { AdminShell } from '@/components/AdminShell'
 import { UsersAdmin } from '@/components/UsersAdmin'
 import { graphql } from '@/gql'
+import { toAttributes } from '@/lib/attributes'
 import { serverQuery } from '@/lib/server-api'
 
 const UsersQuery = graphql(`
@@ -22,6 +23,10 @@ const UsersQuery = graphql(`
       disabled
       lastSignInAt
       createdAt
+      answers
+    }
+    attributes {
+      ...AttributeFields
     }
   }
 `)
@@ -45,7 +50,7 @@ export default async function UsersPage() {
           but can only be changed there. Disabling an account signs it out everywhere at once.
         </Text>
       </Flex>
-      <UsersAdmin users={data.users} selfId={data.viewer.id} />
+      <UsersAdmin users={data.users} selfId={data.viewer.id} attributes={toAttributes(data.attributes.filter((a) => a.source === 'admin'))} />
     </AdminShell>
   )
 }
