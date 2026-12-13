@@ -39,6 +39,8 @@ const toDatabaseId = (value: unknown) => {
  * Every database id crosses the API as a PublicID (see ids.ts): encrypted on the way out, decrypted on the way in, so resolvers only see UUIDs
  * and clients never do. Use it for every id field and argument; the built-in ID scalar would pass a raw UUID through, and a test forbids it.
  * Serializing anything that is not a UUID throws, so a non-id value typed as PublicID fails loudly instead of being disguised.
+ * It is not named ID because Pothos (4.18) cannot override that: buildScalar returns graphql-js's GraphQLID for the five built-in names and
+ * drops any config registered for them, so builder.scalarType('ID', ...) would be silently ignored.
  */
 builder.scalarType('PublicID', {
   description: 'An opaque id. Pass it back as given; its contents mean nothing outside this API.',
