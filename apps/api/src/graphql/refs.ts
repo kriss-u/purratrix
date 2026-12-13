@@ -182,7 +182,8 @@ PublishedRoadmapRef.implement({
     title: t.exposeString('title'),
     program: t.exposeString('program'),
     degree: t.exposeString('degree'),
-    graph: t.field({ type: 'JSON', resolve: (r) => r.graph }),
+    // Edges copied in from a linked bucket keep a ref to it, so the compiled graph carries bucket ids too.
+    graph: t.field({ type: 'JSON', resolve: (r) => mapDocBucketIds(r.graph, encodeId) }),
     /** The signed in student's own copy of this roadmap, or null if they have not personalized or started tracking it. */
     personal: t.field({
       type: PersonalRef,

@@ -178,3 +178,17 @@ test('an item can be made from a selection', () => {
   assert.deepEqual(pair.memberIds, ['toefl', 'ielts'])
   assert.equal(itemFromSelection(bucketDoc, ['nope'], '', () => 'x'), null)
 })
+
+test('a published graph carries bucket ids on copied edges, and the API encrypts them like any other id', async () => {
+  const { randomBytes, randomUUID } = await import('node:crypto')
+  const { idCodec, mapDocBucketIds, parseIdKeys } = await import('./ids.ts')
+  const bucketId = randomUUID()
+  const linked = new Map<string, BucketInput>([[bucketId, { id: bucketId, title: 'International', doc: bucketDoc }]])
+  const d = doc([step('r', 'Start', 0, 0), step('a', 'cached', 300, 0, { typeKey: 'subroadmap_group', w: 300, h: 200, ref: { bucketId, nodeId: 'g' } })], [{ id: 'e', source: 'r', target: 'a', connectorKey: 'route' }])
+  const { graph } = compileRoadmap(d, undefined, {}, linked)
+  assert.ok(JSON.stringify(graph).includes(bucketId), 'the compiled graph should keep the link on the copied edge')
+  const codec = idCodec(parseIdKeys(`1:${randomBytes(32).toString('hex')}`))
+  const sent = JSON.stringify(mapDocBucketIds(graph, codec.encode))
+  assert.ok(!sent.includes(bucketId), 'the raw bucket id must not reach readers')
+  assert.ok(sent.includes(codec.encode(bucketId)))
+})

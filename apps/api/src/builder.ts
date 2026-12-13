@@ -41,6 +41,9 @@ const toDatabaseId = (value: unknown) => {
  * Serializing anything that is not a UUID throws, so a non-id value typed as PublicID fails loudly instead of being disguised.
  * It is not named ID because Pothos (4.18) cannot override that: buildScalar returns graphql-js's GraphQLID for the five built-in names and
  * drops any config registered for them, so builder.scalarType('ID', ...) would be silently ignored.
+ *
+ * TODO: on each Pothos upgrade, check whether builder.scalarType('ID', ...) now replaces the built-in serialization (build-cache.js,
+ * buildScalar). If it does, rename PublicID to ID, drop the PublicID test in schema.test.ts and run codegen.
  */
 builder.scalarType('PublicID', {
   description: 'An opaque id. Pass it back as given; its contents mean nothing outside this API.',
