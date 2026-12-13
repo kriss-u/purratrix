@@ -78,6 +78,7 @@ type Mutation {
   saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
   saveDegreeLevel(abbreviation: String, key: String!, name: String!): DegreeLevel!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
+  saveName(name: String!): Viewer!
   saveNodeType(border: String!, borderWidth: Float!, fill: String!, group: String!, key: String!, meaning: String!, name: String!, order: Int): RegistryEntry!
   saveProgram(abbreviation: String, id: ID, name: String!): Program!
   setDeadlinesLocked(locked: Boolean!, roadmapId: ID!): TermState!
@@ -86,10 +87,10 @@ type Mutation {
   setRoadmapTerm(degreeLevel: String!, roadmapId: ID!, season: String!, year: Int!): TermState!
   setStepStatus(nodeId: String!, roadmapId: ID!, status: String): PersonalRoadmap!
   setTermDate(date: String, roadmapId: ID!, type: String!): TermState!
-  signIn(email: String!, password: String!): Viewer!
-  signOut: Boolean!
-  signUp(email: String!, name: String!, password: String!): Viewer!
+  signOut: String!
+  signOutEverywhere: String!
   unpublishRoadmap(roadmapId: ID!): Boolean!
+  updateUserAccess(disabled: Boolean, roles: [String!], userId: ID!): User!
 }
 
 type NextDraft {
@@ -183,6 +184,7 @@ type Query {
   registry: [RegistryEntry!]!
   roadmap(slug: String!): PublishedRoadmap
   roadmaps: [RoadmapSummary!]!
+  users: [User!]!
   viewer: Viewer
 }
 
@@ -224,9 +226,22 @@ type TermState {
   termDates: JSON!
 }
 
+type User {
+  createdAt: String!
+  disabled: Boolean!
+  email: String!
+  id: ID!
+  lastSignInAt: String
+  name: String!
+  providerRoles: [String!]!
+  roles: [String!]!
+}
+
 type Viewer {
   answers: JSON!
   email: String!
+  id: ID!
   name: String!
-  role: String!
+  permissions: [String!]!
+  roles: [String!]!
 }

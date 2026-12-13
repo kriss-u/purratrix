@@ -1,3 +1,4 @@
+import { ensurePermission } from '@/lib/auth'
 import { Badge, Box, Button, Flex, Text } from '@chakra-ui/react'
 import { compileRoadmap, parseRoadmapDoc, type BucketInput } from '@purratrix/graph-core'
 import NextLink from 'next/link'
@@ -12,7 +13,7 @@ const PreviewQuery = graphql(`
   query PreviewDraft($id: ID!) {
     viewer {
       email
-      role
+      permissions
     }
     draft(roadmapId: $id) {
       roadmapId
@@ -47,8 +48,9 @@ export const dynamic = 'force-dynamic'
 export default async function PreviewPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   const { id } = await params
   const { v } = await searchParams
+  await ensurePermission('content:write', '/admin')
   const data = await serverQuery(PreviewQuery, { id }).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
   if (!data.draft) notFound()
   const { draft } = data
   // Links carry the draft's id, so a link to an older draft (one since published) says so instead of showing something else.

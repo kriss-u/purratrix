@@ -1,0 +1,114 @@
+{
+  "realm": "purratrix",
+  "displayName": "Purratrix",
+  "enabled": true,
+  "sslRequired": "${KC_REALM_SSL_REQUIRED:external}",
+  "registrationAllowed": "${KC_REGISTRATION_ALLOWED:true}",
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 10,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "minimumQuickLoginWaitSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "passwordPolicy": "length(12) and maxLength(128) and notUsername and notEmail and passwordHistory(3) and hashAlgorithm(argon2)",
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA256",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "defaultSignatureAlgorithm": "ES256",
+  "internationalizationEnabled": false,
+  "smtpServer": {
+    "host": "${KC_SMTP_HOST:mailpit}",
+    "port": "${KC_SMTP_PORT:1025}",
+    "from": "${KC_SMTP_FROM:no-reply@purratrix.local}",
+    "fromDisplayName": "Purratrix",
+    "auth": "${KC_SMTP_AUTH:false}",
+    "user": "${KC_SMTP_USER:}",
+    "password": "${KC_SMTP_PASSWORD:}",
+    "starttls": "${KC_SMTP_STARTTLS:false}",
+    "ssl": "${KC_SMTP_SSL:false}"
+  },
+  "browserSecurityHeaders": {
+    "contentSecurityPolicy": "frame-src 'self'; frame-ancestors 'self'; object-src 'none';",
+    "xFrameOptions": "SAMEORIGIN",
+    "xContentTypeOptions": "nosniff",
+    "referrerPolicy": "no-referrer",
+    "strictTransportSecurity": "max-age=31536000; includeSubDomains"
+  },
+  "clients": [
+    {
+      "clientId": "purratrix",
+      "name": "Purratrix",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "rootUrl": "${PUBLIC_URL}",
+      "baseUrl": "/",
+      "redirectUris": ["${PUBLIC_URL}/auth/callback"],
+      "webOrigins": ["${PUBLIC_URL}"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${PUBLIC_URL}/",
+        "backchannel.logout.url": "${KC_BACKCHANNEL_LOGOUT_URL:http://api:4000/auth/backchannel-logout}",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "true",
+        "id.token.signed.response.alg": "ES256",
+        "require.pushed.authorization.requests": "false"
+      },
+      "defaultClientScopes": ["web-origins", "profile", "email", "roles", "basic"],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "purratrix roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-client-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "usermodel.clientRoleMapping.clientId": "purratrix",
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "roles": {
+    "client": {
+      "purratrix": [
+        { "name": "editor", "description": "Can write and publish content in Purratrix" },
+        { "name": "admin", "description": "Can manage users and settings in Purratrix" }
+      ]
+    }
+  },
+  "groups": [
+    { "name": "purratrix-editors", "clientRoles": { "purratrix": ["editor"] } },
+    { "name": "purratrix-admins", "clientRoles": { "purratrix": ["admin"] } }
+  ]
+}

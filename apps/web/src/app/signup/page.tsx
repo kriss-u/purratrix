@@ -1,29 +1,8 @@
 import { redirect } from 'next/navigation'
-import { AuthShell } from '@/components/AuthShell'
-import { StudentAuthForm, safeNext } from '@/components/StudentAuthForm'
-import { graphql } from '@/gql'
-import { serverQuery } from '@/lib/server-api'
+import { signInHref } from '@/lib/auth'
 
-const SessionQuery = graphql(`
-  query SignUpSession {
-    viewer {
-      role
-    }
-  }
-`)
-
-export const dynamic = 'force-dynamic'
-
-/**
- * The student sign up page, laid out like the hi-fi AUTH-03 screen. Someone who is already signed in is sent on to where they were going.
- */
+/** Accounts are created at the identity provider; this opens its registration page and comes back to `next`. */
 export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams
-  const session = await serverQuery(SessionQuery).catch(() => null)
-  if (session?.viewer) redirect(session.viewer.role === 'editor' ? '/admin' : safeNext(next))
-  return (
-    <AuthShell>
-      <StudentAuthForm mode="signup" next={next} />
-    </AuthShell>
-  )
+  redirect(signInHref(next, { signUp: true }))
 }

@@ -1,13 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
+/** Either name the API may give the session cookie: `__Host-` over HTTPS, plain over HTTP in development. */
+const SESSION_COOKIES = ['__Host-purratrix_session', 'purratrix_session']
+
 /**
- * Redirects visitors without a session cookie away from admin pages. The API still enforces authorization.
+ * Sends visitors without a session cookie straight to sign-in instead of rendering an admin page that would only redirect. Authorization is
+ * still decided by the API on every request; this only saves a round trip.
  */
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl
+  const { pathname, search } = request.nextUrl
   const isAdmin = pathname.startsWith('/admin') && !pathname.startsWith('/admin/login')
-  if (isAdmin && !request.cookies.get('purratrix_session')) {
-    return NextResponse.redirect(new URL('/admin/login', request.url))
+  if (isAdmin && !SESSION_COOKIES.some((name) => request.cookies.has(name))) {
+    const login = new URL('/auth/login', request.url)
+    login.searchParams.set('next', pathname + search)
+    return NextResponse.redirect(login)
   }
   return NextResponse.next()
 }

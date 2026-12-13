@@ -1,3 +1,4 @@
+import { ensurePermission } from '@/lib/auth'
 import { notFound, redirect } from 'next/navigation'
 import { EditorLoader } from '@/components/editor/EditorLoader'
 import { graphql } from '@/gql'
@@ -8,7 +9,7 @@ const BucketEditorQuery = graphql(`
   query EditorBucket($id: ID!) {
     viewer {
       email
-      role
+      permissions
     }
     bucketDraft(bucketId: $id) {
       bucketId
@@ -35,8 +36,9 @@ export const dynamic = 'force-dynamic'
  */
 export default async function BucketEditorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  await ensurePermission('content:write', '/admin/buckets')
   const data = await serverQuery(BucketEditorQuery, { id }).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
   if (!data.bucketDraft) notFound()
   const draft = data.bucketDraft
   return (

@@ -137,17 +137,27 @@ export const bucketVersion = pgTable(
 )
 
 /**
- * A student account. Editors are not stored here: the one editor account comes from the environment.
- * `answers` holds what the student has told us about themselves, one value per facet (see `FACETS` in graph-core), asked for only when a roadmap needs it.
+ * Everyone who has signed in. Identity lives with the OpenID Connect provider; this row holds what Purratrix itself knows about the person.
+ * `answers` holds what they have said about themselves, one value per facet, asked for only when a roadmap needs it.
  */
 export const appUser = pgTable('app_user', {
   id: uuid('id').primaryKey().defaultRandom(),
-  /** Always stored lower case and trimmed, so one address cannot register twice. */
+  /** The provider's issuer and subject, `<iss>|<sub>`: the stable key for a person. Null only for accounts made before single sign-on. */
+  subject: text('subject').unique('app_user_subject_key'),
+  /** Always stored lower case and trimmed. Copied from the provider at each sign-in; never used to authenticate. */
   email: text('email').notNull().unique('app_user_email_key'),
-  passwordHash: text('password_hash').notNull(),
-  /** What the student asked to be called. Shown in the header and on the profile. */
+  /** Left from local password accounts made before single sign-on. Never read. */
+  passwordHash: text('password_hash'),
+  /** What the person asked to be called. Shown in the header and on the profile. */
   name: text('name').notNull().default(''),
+  /** Roles granted in Purratrix by an admin. */
+  roles: text('roles').array().notNull().default(sql`'{}'::text[]`),
+  /** Roles the identity provider asserted at the last sign-in (see OIDC_ROLES_CLAIM). Replaced at every sign-in, never edited here. */
+  providerRoles: text('provider_roles').array().notNull().default(sql`'{}'::text[]`),
   answers: jsonb('answers').notNull().default({}),
+  /** A disabled account cannot sign in and its sessions end at once. */
+  disabled: boolean('disabled').notNull().default(false),
+  lastSignInAt: timestamp('last_sign_in_at', { precision: 3 }),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })
 

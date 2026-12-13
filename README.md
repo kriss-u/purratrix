@@ -4,34 +4,34 @@ Turn any process into a map people can follow. Editors draw a roadmap of steps, 
 
 It started as an admissions roadmap for a university and is being generalised for any organisation that needs to encode a process: universities, companies, certification bodies, community groups.
 
-> **Status: pre-1.0, not production ready.** Authentication is a single editor account from the environment plus local reader accounts. SSO, RBAC and the hardened deployment are in progress (see [Project status](#project-status)). Don't expose an install to the internet with sensitive data yet.
+> **Status: pre-1.0.** Single sign-on, role-based access and a hardened Docker deployment are in place. The domain model is still being generalised (see [Project status](#project-status)), so expect breaking changes before 1.0.
 
-## Layout
+## How it fits together
 
-- `apps/api`: Fastify, GraphQL Yoga, Pothos, Drizzle (Postgres)
+- `apps/api`: Fastify, GraphQL Yoga, Pothos, Drizzle (Postgres). Also the OpenID Connect client and the session store (Valkey).
 - `apps/web`: Next.js, Chakra UI v3, Apollo Client
 - `packages/graph-core`: Zod schemas, compiler, SVG renderer
-- `deploy/`: nginx config and optional Compose overlays
-- `docker-compose.yml`: local database for development
-- `docker-compose.prod.yml`: full stack (nginx, web, api, db, backups)
+- `deploy/`: Caddy, Keycloak realm, Postgres init and optional Compose overlays
+- `docs/`: [deployment](docs/deploy.md) and [security model](docs/security.md)
+
+People sign in through Keycloak (bundled) or any OpenID Connect provider. Keycloak can broker SAML, LDAP and social logins. Everyone signed in can personalise and track roadmaps; editors write and publish; admins also manage users.
 
 ## Local development
 
-Requires Node 22+, pnpm and Docker.
+Requires Node 24+, pnpm and Docker.
 
 ```
-cp .env.example .env
+cp .env.example .env      # set at least KC_BOOTSTRAP_ADMIN_PASSWORD and BOOTSTRAP_ADMIN_EMAILS=<your email>
 pnpm install
-pnpm --filter @purratrix/api hash-password   # paste the printed EDITOR_PASSWORD_HASH line into .env
 pnpm dev
 ```
 
-`pnpm dev` starts Postgres in Docker (and waits until it is healthy), applies migrations, then runs four watchers together:
+`pnpm dev` starts Postgres, Valkey, Keycloak and Mailpit in Docker (and waits until they are healthy), applies migrations, then runs four watchers together:
 
 - `api`: the GraphQL API on http://localhost:4000/graphql
 - `schema`: re-prints `apps/api/schema.graphql` when the API schema changes
 - `codegen`: regenerates `apps/web/src/gql` when the schema or any GraphQL document changes
-- `web`: the Next.js app on http://localhost:3000
+- `web`: the app on http://localhost:3000
 
 On the first run, load the node types, connectors and deadline types:
 
@@ -39,7 +39,7 @@ On the first run, load the node types, connectors and deadline types:
 pnpm --filter @purratrix/api db:seed
 ```
 
-Sign in at `/admin/login` with `EDITOR_EMAIL` and the password you hashed. `pnpm dev:down` stops the database; data stays in the Docker volume.
+Then open http://localhost:3000, choose **Create account**, and use the email you put in `BOOTSTRAP_ADMIN_EMAILS`. The verification email arrives in Mailpit at http://localhost:8025. After verifying, you are signed in as an admin. Keycloak's console is at http://localhost:8080/admin. `pnpm dev:down` stops the services; data stays in Docker volumes.
 
 ## Editing roadmaps
 
@@ -47,31 +47,29 @@ Open **Roadmaps** in the admin, then **Edit** or **New roadmap**. The editor aut
 
 The canvas draws nodes with the same SVG renderer as the public page (`packages/graph-core`). Styles come from the registry, so a node only stores its type key.
 
-## Deploying with Docker Compose
+## Deploying
+
+One server with Docker Compose: Caddy (automatic HTTPS with post-quantum hybrid key exchange), the web app, the API, Keycloak, Postgres, Valkey and nightly backups.
 
 ```
-cp .env.example .env    # set strong, unique values
+cp .env.example .env    # fill in every required value
 docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml run --rm migrate pnpm --filter @purratrix/api db:seed   # once, on a fresh database
 ```
 
-nginx listens on `${PUBLIC_BIND}:${PUBLIC_PORT}` (default `127.0.0.1:8420`); put a TLS-terminating proxy in front of it. Session cookies are `Secure` by default, so sign-in only works over HTTPS unless `PROD_COOKIE_SECURE=false`. Nightly database dumps go to `./backups` and are kept for 14 days.
-
-To publish through a Cloudflare named tunnel instead of an open port, add the overlay:
-
-```
-docker compose -f docker-compose.prod.yml -f deploy/compose/cloudflare-tunnel.yml up -d
-```
+The full guide covers TLS options, connecting your organisation's SAML/OIDC/LDAP, backups, upgrades and running behind a load balancer: [docs/deploy.md](docs/deploy.md).
 
 ## Project status
 
 Work in progress on the way to 1.0:
 
 - [x] Rename and cleanup
-- [ ] Identity through Keycloak (OIDC; SAML, LDAP and social login brokered by Keycloak), server-side sessions, role-based access control
-- [ ] Hardening: rate limits, CSRF protection, security headers, GraphQL depth and cost limits, post-quantum hybrid TLS at the edge
-- [ ] Generic domain model with labels each organisation can rename, and editor-defined attributes and cohorts in place of built-in conditions
-- [ ] Background jobs (email, publishing, revalidation) and a deployment guide; Kubernetes, AWS and GCP later
+- [x] Identity through Keycloak or any OIDC provider (SAML, LDAP and social logins brokered by Keycloak), server-side sessions, role-based access control
+- [x] Hardening: rate limits, CSRF protection, security headers, GraphQL depth and cost limits, post-quantum hybrid TLS at the edge
+- [x] Docker Compose deployment with a guide
+- [ ] Generic domain model: a category tree in place of college, program and degree level; schedules and admin-defined periods in place of fixed terms; labels each organisation can rename
+- [ ] Editor-defined attributes and cohorts in place of built-in conditions, including cohorts mapped from the identity provider
+- [ ] Background jobs (BullMQ on Valkey) once there is work to run, such as deadline reminders
+- [ ] Helm chart, then AWS and GCP guides
 
 ## Contributing
 

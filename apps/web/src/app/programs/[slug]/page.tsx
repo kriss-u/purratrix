@@ -20,7 +20,6 @@ const RoadmapQuery = graphql(`
       }
     }
     viewer {
-      role
       answers
     }
     registry {
@@ -41,5 +40,5 @@ export default async function RoadmapPage({ params }: { params: Promise<{ slug: 
   const { slug } = await params
   const { roadmap, registry, viewer } = await serverQuery(RoadmapQuery, { slug })
   if (!roadmap) notFound()
-  return <RoadmapPageView roadmap={{ ...roadmap, graph: roadmap.graph as CompiledGraph }} registry={buildRegistry(registry)} viewer={viewer ? { role: viewer.role, answers: viewer.answers as Answers } : null} />
+  return <RoadmapPageView roadmap={{ ...roadmap, graph: roadmap.graph as CompiledGraph }} registry={buildRegistry(registry)} viewer={viewer ? { answers: viewer.answers as Answers } : null} />
 }

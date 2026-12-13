@@ -1,7 +1,7 @@
 import { GraphQLError } from 'graphql'
-import { SESSION_COOKIE, STUDENT_PREFIX, verifyEditor } from '../auth.js'
-import { authenticateStudent, saveAnswers, signUpStudent } from '../users.js'
-import type { Context } from '../context.js'
+import { destroySession, destroyUserSessions } from '../auth/session.js'
+import { endSessionUrl } from '../auth/oidc.js'
+import { saveAnswers, saveName, updateUserAccess } from '../users.js'
 import { builder } from '../builder.js'
 import { and } from 'drizzle-orm'
 import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket, renameBucket, restoreBucket, saveBucketDraft } from '../bucket/index.js'
@@ -10,29 +10,15 @@ import { archiveProgram, listPrograms, saveProgram, setProgramListing } from '..
 import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.js'
 import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.js'
 import { Term } from '@purratrix/graph-core'
-import { env } from '../env.js'
 import { ensurePersonal, setStepStatus } from '../personal.js'
 import { saveNodeType } from '../nodeTypes.js'
+import { UserRef } from './refs.js'
 import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.js'
-
-/** Sets the signed session cookie. */
-function startSession(ctx: Context, value: string) {
-  // Editors are signed out after a working day; students stay signed in for a month.
-  const maxAge = value === 'editor' ? 60 * 60 * 12 : 60 * 60 * 24 * 30
-  ctx.reply.setCookie(SESSION_COOKIE, value, {
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: env.COOKIE_SECURE,
-    signed: true,
-    maxAge,
-  })
-}
 
 builder.mutationFields((t) => ({
   createRoadmap: t.field({
     type: RoadmapSummaryRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       title: t.arg.string({ required: true }),
       programId: t.arg.id({ required: true }),
@@ -48,7 +34,7 @@ builder.mutationFields((t) => ({
   }),
   saveNodeType: t.field({
     type: RegistryEntryRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       key: t.arg.string({ required: true }),
       name: t.arg.string({ required: true }),
@@ -63,7 +49,7 @@ builder.mutationFields((t) => ({
   }),
   saveDeadlineType: t.field({
     type: DeadlineTypeRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       key: t.arg.string({ required: true }),
       name: t.arg.string({ required: true }),
@@ -74,7 +60,7 @@ builder.mutationFields((t) => ({
   }),
   cloneRoadmap: t.field({
     type: RoadmapSummaryRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       roadmapId: t.arg.id({ required: true }),
       programId: t.arg.id({ required: true }),
@@ -90,7 +76,7 @@ builder.mutationFields((t) => ({
   }),
   cloneProgram: t.field({
     type: ProgramRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { id: t.arg.id({ required: true }), name: t.arg.string({ required: true }) },
     resolve: async (_root, { id, name }) => {
       const { programId } = await cloneProgram(String(id), name)
@@ -99,13 +85,13 @@ builder.mutationFields((t) => ({
   }),
   copyDeadlineRules: t.field({
     type: DeadlineTypeRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { key: t.arg.string({ required: true }), fromLevel: t.arg.string({ required: true }), toLevel: t.arg.string({ required: true }) },
     resolve: (_root, { key, fromLevel, toLevel }) => copyDeadlineRules(key, fromLevel, toLevel),
   }),
   saveProgram: t.field({
     type: ProgramRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { id: t.arg.id({ required: false }), name: t.arg.string({ required: true }), abbreviation: t.arg.string({ required: false }) },
     resolve: async (_root, { id, name, abbreviation }) => {
       const savedId = await saveProgram({ id: id ? String(id) : null, name, abbreviation })
@@ -114,7 +100,7 @@ builder.mutationFields((t) => ({
   }),
   setProgramListing: t.field({
     type: ProgramRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       id: t.arg.id({ required: true }),
       college: t.arg.string({ required: false }),
@@ -127,7 +113,7 @@ builder.mutationFields((t) => ({
     },
   }),
   archiveProgram: t.boolean({
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { id: t.arg.id({ required: true }) },
     resolve: async (_root, { id }) => {
       await archiveProgram(String(id))
@@ -136,27 +122,27 @@ builder.mutationFields((t) => ({
   }),
   saveDegreeLevel: t.field({
     type: DegreeLevelRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }), abbreviation: t.arg.string({ required: false }) },
     resolve: (_root, args) => saveDegreeLevel(args),
   }),
   archiveDegreeLevel: t.field({
     type: DegreeLevelRef,
     nullable: true,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { key: t.arg.string({ required: true }) },
     resolve: (_root, { key }) => archiveDegreeLevel(key),
   }),
   archiveDeadlineType: t.field({
     type: DeadlineTypeRef,
     nullable: true,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { key: t.arg.string({ required: true }) },
     resolve: (_root, { key }) => archiveDeadlineType(key),
   }),
   setRoadmapTerm: t.field({
     type: TermStateRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       roadmapId: t.arg.id({ required: true }),
       season: t.arg.string({ required: true }),
@@ -167,7 +153,7 @@ builder.mutationFields((t) => ({
   }),
   setTermDate: t.field({
     type: TermStateRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       roadmapId: t.arg.id({ required: true }),
       type: t.arg.string({ required: true }),
@@ -177,13 +163,13 @@ builder.mutationFields((t) => ({
   }),
   setDeadlinesLocked: t.field({
     type: TermStateRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { roadmapId: t.arg.id({ required: true }), locked: t.arg.boolean({ required: true }) },
     resolve: (_root, { roadmapId, locked }) => setDeadlinesLocked(String(roadmapId), locked),
   }),
   saveDraft: t.field({
     type: SaveResultRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       roadmapId: t.arg.id({ required: true }),
       doc: t.arg({ type: 'JSON', required: true }),
@@ -193,13 +179,13 @@ builder.mutationFields((t) => ({
   }),
   discardDraft: t.field({
     type: DiscardResultRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { roadmapId: t.arg.id({ required: true }) },
     resolve: (_root, args) => discardDraft(String(args.roadmapId)),
   }),
   publishRoadmap: t.field({
     type: PublishResultRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: {
       roadmapId: t.arg.id({ required: true }),
       confirmHeldBack: t.arg.boolean({ required: false }),
@@ -207,56 +193,57 @@ builder.mutationFields((t) => ({
     resolve: (_root, args) => publishDraft(String(args.roadmapId), args.confirmHeldBack ?? false),
   }),
   unpublishRoadmap: t.boolean({
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { roadmapId: t.arg.id({ required: true }) },
     resolve: async (_root, { roadmapId }) => {
       await unpublishRoadmap(String(roadmapId))
       return true
     },
   }),
-  signIn: t.field({
-    type: ViewerRef,
-    args: {
-      email: t.arg.string({ required: true }),
-      password: t.arg.string({ required: true }),
-    },
-    resolve: async (_root, { email, password }, ctx) => {
-      if (verifyEditor(email, password)) {
-        startSession(ctx, 'editor')
-        return { email: env.EDITOR_EMAIL, role: 'editor', answers: {} }
-      }
-      const student = await authenticateStudent(email, password)
-      if (!student) throw new Error('Invalid email or password')
-      startSession(ctx, `${STUDENT_PREFIX}${student.id}`)
-      return { ...student, role: 'student' }
-    },
-  }),
-  signUp: t.field({
-    type: ViewerRef,
-    args: {
-      name: t.arg.string({ required: true }),
-      email: t.arg.string({ required: true }),
-      password: t.arg.string({ required: true }),
-    },
-    resolve: async (_root, { name, email, password }, ctx) => {
-      const student = await signUpStudent(name, email, password)
-      startSession(ctx, `${STUDENT_PREFIX}${student.id}`)
-      return { ...student, role: 'student' }
-    },
-  }),
   saveAnswers: t.field({
     type: ViewerRef,
-    authScopes: { student: true },
+    authScopes: { signedIn: true },
     args: { answers: t.arg({ type: 'JSON', required: true }) },
-    resolve: async (_root, { answers }, ctx) => {
-      const student = await saveAnswers((ctx.viewer as { id: string }).id, answers)
-      return { ...student, role: 'student' }
+    resolve: (_root, { answers }, ctx) => saveAnswers(ctx.viewer!.id, answers),
+  }),
+  saveName: t.field({
+    type: ViewerRef,
+    authScopes: { signedIn: true },
+    args: { name: t.arg.string({ required: true }) },
+    resolve: (_root, { name }, ctx) => saveName(ctx.viewer!.id, name),
+  }),
+  /**
+   * Ends this session and returns where to send the browser next: the provider's end-session page, so its session ends too, or the home page.
+   * A mutation, not a link, so it is covered by CSRF protection and a third-party page cannot sign anyone out.
+   */
+  signOut: t.string({
+    resolve: async (_root, _args, ctx) => {
+      const session = await destroySession(ctx.req, ctx.reply)
+      return (session && (await endSessionUrl(session.idToken).catch(() => null))) ?? '/'
     },
   }),
-  signOut: t.boolean({
-    resolve: (_root, _args, ctx) => {
-      ctx.reply.clearCookie(SESSION_COOKIE, { path: '/' })
-      return true
+  /** Ends every session the person has, on every device. */
+  signOutEverywhere: t.string({
+    authScopes: { signedIn: true },
+    resolve: async (_root, _args, ctx) => {
+      const session = await destroySession(ctx.req, ctx.reply)
+      await destroyUserSessions(ctx.viewer!.id)
+      return (session && (await endSessionUrl(session.idToken).catch(() => null))) ?? '/'
+    },
+  }),
+  updateUserAccess: t.field({
+    type: UserRef,
+    authScopes: { can: 'users:manage' },
+    args: {
+      userId: t.arg.id({ required: true }),
+      roles: t.arg.stringList({ required: false }),
+      disabled: t.arg.boolean({ required: false }),
+    },
+    resolve: async (_root, args, ctx) => {
+      const user = await updateUserAccess(ctx.viewer!.id, String(args.userId), { roles: args.roles, disabled: args.disabled })
+      if (user.disabled) await destroyUserSessions(user.id)
+      ctx.req.log.info({ actor: ctx.viewer!.id, userId: user.id, roles: user.roles, disabled: user.disabled }, 'user access changed')
+      return user
     },
   }),
 }))
@@ -264,43 +251,43 @@ builder.mutationFields((t) => ({
 builder.mutationFields((t) => ({
   followRoadmap: t.field({
     type: PersonalRef,
-    authScopes: { student: true },
+    authScopes: { signedIn: true },
     args: { roadmapId: t.arg.id({ required: true }) },
-    resolve: (_root, { roadmapId }, ctx) => ensurePersonal((ctx.viewer as { id: string }).id, String(roadmapId)),
+    resolve: (_root, { roadmapId }, ctx) => ensurePersonal(ctx.viewer!.id, String(roadmapId)),
   }),
   setStepStatus: t.field({
     type: PersonalRef,
-    authScopes: { student: true },
+    authScopes: { signedIn: true },
     args: { roadmapId: t.arg.id({ required: true }), nodeId: t.arg.string({ required: true }), status: t.arg.string({ required: false }) },
-    resolve: (_root, { roadmapId, nodeId, status }, ctx) => setStepStatus((ctx.viewer as { id: string }).id, String(roadmapId), nodeId, status),
+    resolve: (_root, { roadmapId, nodeId, status }, ctx) => setStepStatus(ctx.viewer!.id, String(roadmapId), nodeId, status),
   }),
   setHideInapplicable: t.field({
     type: PersonalRef,
-    authScopes: { student: true },
+    authScopes: { signedIn: true },
     args: { roadmapId: t.arg.id({ required: true }), hide: t.arg.boolean({ required: true }) },
-    resolve: (_root, { roadmapId, hide }, ctx) => ensurePersonal((ctx.viewer as { id: string }).id, String(roadmapId), hide),
+    resolve: (_root, { roadmapId, hide }, ctx) => ensurePersonal(ctx.viewer!.id, String(roadmapId), hide),
   }),
   createBucket: t.field({
     type: BucketRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { title: t.arg.string({ required: true }) },
     resolve: async (_root, { title }) => {
       const created = await createBucket(title)
       return (await listBucketsB()).find((b) => b.id === created.id)!
     },
   }),
-  renameBucket: t.boolean({ authScopes: { editor: true }, args: { bucketId: t.arg.id({ required: true }), title: t.arg.string({ required: true }) }, resolve: async (_r, a) => { await renameBucket(String(a.bucketId), a.title); return true } }),
-  archiveBucket: t.boolean({ authScopes: { editor: true }, args: { bucketId: t.arg.id({ required: true }) }, resolve: async (_r, a) => { await archiveBucket(String(a.bucketId)); return true } }),
-  restoreBucket: t.boolean({ authScopes: { editor: true }, args: { bucketId: t.arg.id({ required: true }) }, resolve: async (_r, a) => { await restoreBucket(String(a.bucketId)); return true } }),
+  renameBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg.id({ required: true }), title: t.arg.string({ required: true }) }, resolve: async (_r, a) => { await renameBucket(String(a.bucketId), a.title); return true } }),
+  archiveBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg.id({ required: true }) }, resolve: async (_r, a) => { await archiveBucket(String(a.bucketId)); return true } }),
+  restoreBucket: t.boolean({ authScopes: { can: 'content:write' }, args: { bucketId: t.arg.id({ required: true }) }, resolve: async (_r, a) => { await restoreBucket(String(a.bucketId)); return true } }),
   saveBucketDraft: t.field({
     type: SaveBucketResultRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { bucketId: t.arg.id({ required: true }), doc: t.arg({ type: 'JSON', required: true }), baseRev: t.arg.int({ required: true }) },
     resolve: (_root, a) => saveBucketDraft(String(a.bucketId), a.doc, a.baseRev),
   }),
   publishBucket: t.field({
     type: PublishBucketResultRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { bucketId: t.arg.id({ required: true }) },
     resolve: (_root, { bucketId }) => publishBucket(String(bucketId)),
   }),

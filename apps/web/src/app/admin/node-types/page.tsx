@@ -1,5 +1,6 @@
+import { notFound } from 'next/navigation'
 import { Flex, Heading, Text } from '@chakra-ui/react'
-import { redirect } from 'next/navigation'
+import { ensurePermission } from '@/lib/auth'
 import { AdminShell } from '@/components/AdminShell'
 import { NodeTypesAdmin } from '@/components/NodeTypesAdmin'
 import { graphql } from '@/gql'
@@ -10,7 +11,7 @@ const NodeTypesQuery = graphql(`
   query AdminNodeTypes {
     viewer {
       email
-      role
+      permissions
     }
     registry {
       kind
@@ -28,8 +29,9 @@ export const dynamic = 'force-dynamic'
  * Admin page for the kinds of step a roadmap is drawn with: their names, what they mean to a reader, which legend group they are listed in, and their colours.
  */
 export default async function NodeTypesPage() {
+  await ensurePermission('content:write', '/admin/node-types')
   const data = await serverQuery(NodeTypesQuery).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
 
   return (
     <AdminShell email={data.viewer.email} current="Node types">

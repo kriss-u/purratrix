@@ -120,6 +120,13 @@
       "when": 1794940267081,
       "tag": "0016_coming_soon",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797198347604,
+      "tag": "0017_sso_accounts",
+      "breakpoints": true
     }
   ]
 }

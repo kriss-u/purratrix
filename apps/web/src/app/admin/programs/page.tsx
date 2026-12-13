@@ -1,5 +1,6 @@
+import { notFound } from 'next/navigation'
 import { Flex, Heading, Text } from '@chakra-ui/react'
-import { redirect } from 'next/navigation'
+import { ensurePermission } from '@/lib/auth'
 import { AdminShell } from '@/components/AdminShell'
 import { ProgramsAdmin } from '@/components/ProgramsAdmin'
 import { graphql } from '@/gql'
@@ -9,7 +10,7 @@ const ProgramsQuery = graphql(`
   query AdminPrograms {
     viewer {
       email
-      role
+      permissions
     }
     programs {
       id
@@ -37,8 +38,9 @@ export const dynamic = 'force-dynamic'
  * Admin page for the list of programs. Roadmaps are created for a program from this list, so each name is spelled once.
  */
 export default async function ProgramsPage() {
+  await ensurePermission('content:write', '/admin/programs')
   const data = await serverQuery(ProgramsQuery).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
 
   return (
     <AdminShell email={data.viewer.email} current="Programs">

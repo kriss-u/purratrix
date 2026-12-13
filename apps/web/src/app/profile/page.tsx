@@ -1,6 +1,7 @@
 import { Box, Container, Flex, Heading, Text } from '@chakra-ui/react'
 import type { Answers } from '@purratrix/graph-core'
 import { redirect } from 'next/navigation'
+import { signInHref } from '@/lib/auth'
 import { ProfileForm } from '@/components/ProfileForm'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
@@ -13,7 +14,6 @@ const ProfileQuery = graphql(`
     viewer {
       email
       name
-      role
       answers
     }
   }
@@ -28,8 +28,7 @@ const card = { borderWidth: '1px', borderColor: 'gray.100', borderRadius: 'xl', 
  */
 export default async function ProfilePage() {
   const { viewer } = await serverQuery(ProfileQuery)
-  if (!viewer) redirect('/signin?next=/profile')
-  if (viewer.role === 'editor') redirect('/admin')
+  if (!viewer) redirect(signInHref('/profile'))
   return (
     <Flex direction="column" minH="100vh">
       <SiteHeader />

@@ -13,9 +13,9 @@ const SignOutMutation = graphql(`
 `)
 
 /**
- * The signed in student in the top bar, as in the hi-fi: a black circle with their initials and their name. It opens a menu with their settings and sign out.
+ * The signed in person in the top bar, as in the hi-fi: a black circle with their initials and their name. It opens a menu with their settings and sign out.
  */
-export function AccountMenu({ name, email }: { name: string; email: string }) {
+export function AccountMenu({ name, email, permissions = [] }: { name: string; email: string; permissions?: readonly string[] }) {
   const router = useRouter()
   const [signOut] = useMutation(SignOutMutation)
   return (
@@ -23,10 +23,12 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
       positioning={{ placement: 'bottom-end' }}
       onSelect={async (d) => {
         if (d.value === 'settings') router.push('/profile')
+        if (d.value === 'admin') router.push('/admin')
+        if (d.value === 'users') router.push('/admin/users')
         if (d.value === 'signout') {
-          await signOut()
-          router.replace('/')
-          router.refresh()
+          // The answer is the provider's end-session page, so its session ends too, or the home page.
+          const result = await signOut().catch(() => null)
+          window.location.assign(result?.data?.signOut ?? '/')
         }
       }}
     >
@@ -42,6 +44,8 @@ export function AccountMenu({ name, email }: { name: string; email: string }) {
         <Menu.Positioner>
           <Menu.Content minW="44">
             <Box px="3" py="2" fontSize="xs" color="fg.muted" borderBottomWidth="1px" borderColor="border.muted" mb="1">{email}</Box>
+            {permissions.includes('content:write') && <Menu.Item value="admin">Open editor</Menu.Item>}
+            {permissions.includes('users:manage') && <Menu.Item value="users">Users</Menu.Item>}
             <Menu.Item value="settings">Settings</Menu.Item>
             <Menu.Item value="signout">Sign out</Menu.Item>
           </Menu.Content>

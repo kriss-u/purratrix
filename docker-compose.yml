@@ -1,4 +1,5 @@
-# Local development services only. The full stack lives in docker-compose.prod.yml.
+# Services for local development: `pnpm dev` starts them, then runs the API and web app on the host.
+# Every port is bound to loopback, and every credential here is for this machine only.
 services:
   db:
     image: postgres:18
@@ -6,7 +7,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-purratrix}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-purratrix}
       POSTGRES_DB: ${POSTGRES_DB:-purratrix}
-    # Loopback only: a dev database should never be reachable from the network.
     ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql]
     healthcheck:
@@ -14,5 +14,50 @@ services:
       interval: 5s
       retries: 10
 
+  valkey:
+    image: valkey/valkey:9.0-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:${VALKEY_PORT:-6379}:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # Keycloak in dev mode with its own file database, importing the realm on first start.
+  # Admin console: http://localhost:8080/admin (KC_BOOTSTRAP_ADMIN_USERNAME / KC_BOOTSTRAP_ADMIN_PASSWORD from .env).
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set KC_BOOTSTRAP_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: http://localhost:${KC_PORT:-8080}
+      KC_HTTP_PORT: "8080"
+      KC_HEALTH_ENABLED: "true"
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-dev-only-oidc-client-secret-0123456789abcdef}
+      KC_REALM_SSL_REQUIRED: none
+      KC_BACKCHANNEL_LOGOUT_URL: http://host.docker.internal:${PORT:-4000}/auth/backchannel-logout
+      KC_SMTP_HOST: mailpit
+      KC_SMTP_PORT: "1025"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:${KC_PORT:-8080}:8080"]
+    volumes:
+      - ./deploy/keycloak/purratrix-realm.json:/opt/keycloak/data/import/purratrix-realm.json:ro
+      - keycloak:/opt/keycloak/data
+    healthcheck:
+      # The image has no curl or wget; bash's /dev/tcp is enough to see the management port answer.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      retries: 30
+      start_period: 30s
+    depends_on: [mailpit]
+
+  # Catches every email Keycloak sends (verification, password reset). Inbox: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
+
 volumes:
   pgdata:
+  keycloak:

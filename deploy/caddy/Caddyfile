@@ -1,0 +1,61 @@
+# The edge: TLS, routing, and the headers that belong to the whole site.
+#
+# TLS: Caddy gets and renews certificates itself (ACME) for a public SITE_ADDRESS. For a private network, set TLS_MODE=internal to use
+# Caddy's own CA, or mount certificates and point TLS_MODE at them ("/certs/site.crt /certs/site.key").
+# Post-quantum: Caddy 2.10+ (Go 1.24+) offers the hybrid X25519MLKEM768 key exchange by default, so browsers that support it (current
+# Chrome, Firefox, Safari, Edge) get a handshake that stays private even against a future quantum computer. Classical curves remain for the rest.
+{
+	admin off
+	# The internal CA is for this server only; never try to add it to a trust store (the filesystem is read-only anyway).
+	skip_install_trust
+	servers {
+		# Whose X-Forwarded-For is believed. Nobody's by default: set TRUSTED_PROXIES to the load balancer's or tunnel's addresses when one
+		# sits in front. Trusting a whole private range lets anything inside it claim any client address.
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+		protocols h1 h2 h3
+	}
+}
+
+{$SITE_ADDRESS:localhost} {
+	tls {$TLS_MODE:internal} {
+		protocols tls1.2 tls1.3
+		curves x25519mlkem768 x25519 secp256r1
+	}
+
+	encode zstd gzip
+	request_body {
+		max_size 2MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+		-Via
+	}
+
+	# Keycloak's admin console and admin API are closed at the edge. Admins use the separate admin address Keycloak listens on
+	# (KC_ADMIN_PORT, bound to the server's loopback; reach it over SSH), or list trusted networks in ADMIN_ALLOW_CIDRS. client_ip, not
+	# remote_ip: behind a tunnel or load balancer every request comes from that proxy, and only the forwarded address says who is asking.
+	handle /idp/* {
+		@idpAdmin {
+			path /idp/admin /idp/admin/*
+			not client_ip {$ADMIN_ALLOW_CIDRS:127.0.0.1/32}
+		}
+		respond @idpAdmin 404
+		reverse_proxy keycloak:8080
+	}
+	handle /graphql {
+		reverse_proxy api:4000
+	}
+	handle /auth/* {
+		reverse_proxy api:4000
+	}
+	# Readiness is for the orchestrator, not the internet.
+	handle /readyz {
+		respond 404
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

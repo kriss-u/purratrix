@@ -53,7 +53,7 @@ function toMarks(raw: unknown): Map<string, StepStatus> {
   return new Map(Object.entries((raw ?? {}) as Record<string, unknown>).filter((e): e is [string, StepStatus] => isStepStatus(e[1])))
 }
 
-export type PersonalViewer = { role: string; answers: Answers } | null
+export type PersonalViewer = { answers: Answers } | null
 
 /**
  * The roadmap graph for one reader. Nothing is asked up front: a step that depends on who the student is asks right in its drawer ("Does this apply to
@@ -62,7 +62,7 @@ export type PersonalViewer = { role: string; answers: Answers } | null
  */
 export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, roadmapId, personal }: { graph: CompiledGraph; registry: Registry; title: string; viewer: PersonalViewer; heading: React.ReactNode; roadmapId?: string; personal: { hideInapplicable: boolean; progress?: unknown } | null }) {
   const path = usePathname()
-  const isStudent = viewer?.role === 'student'
+  const isStudent = !!viewer
   const [answers, setAnswers] = useState<Answers>(viewer?.answers ?? {})
   // The student's own copy of this roadmap. It is made by "Personalize this roadmap", and also by the first answer or hide choice, so nothing is lost.
   const [following, setFollowing] = useState(!!personal)
@@ -177,13 +177,13 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const stepExtra = useCallback(
     (node: Parameters<typeof AppliesToMe>[0]['node']) => (
       <>
-        <AppliesToMe node={node} answers={answers} signedIn={isStudent || viewer?.role === 'editor'} signInHref={signInHref} busy={loading} onAnswer={answer} />
-        {isTrackable(registry.nodes[node.typeKey]) && viewer?.role !== 'editor' && (
+        <AppliesToMe node={node} answers={answers} signedIn={isStudent} signInHref={signInHref} busy={loading} onAnswer={answer} />
+        {isTrackable(registry.nodes[node.typeKey]) && (
           <StepStatusPanel status={marks.get(node.id)} canTrack={isStudent && !!roadmapId} signInHref={signInHref} busy={marking} onChange={(s) => mark(node.id, s)} />
         )}
       </>
     ),
-    [answers, isStudent, viewer?.role, signInHref, loading, answer, registry, marks, marking, mark, roadmapId],
+    [answers, isStudent, signInHref, loading, answer, registry, marks, marking, mark, roadmapId],
   )
 
   const controls = (

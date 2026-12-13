@@ -1,18 +1,40 @@
+import type { User } from '../users.js'
 import { builder } from '../builder.js'
 import { and, eq } from 'drizzle-orm'
 import { getPersonal, getProgress } from '../personal.js'
 import type { ProgramCard } from '../programs.js'
 import { db, program, roadmap, roadmapPublished } from '../db.js'
 
-export const ViewerRef = builder.objectRef<{ email: string; name?: string; role: string; answers: Record<string, string> }>('Viewer')
+export const ViewerRef = builder.objectRef<User>('Viewer')
 ViewerRef.implement({
   fields: (t) => ({
+    id: t.exposeID('id'),
     email: t.exposeString('email'),
-    /** What the student asked to be called; empty for the editor. */
-    name: t.string({ resolve: (v) => v.name ?? '' }),
-    role: t.exposeString('role'),
-    /** What the student has said about themselves, by facet key, such as { residency: "international" }. */
+    /** What the person asked to be called. */
+    name: t.exposeString('name'),
+    /** Every role the person holds, granted here or by the identity provider. */
+    roles: t.stringList({ resolve: (v) => v.effectiveRoles }),
+    /** What the roles allow, such as content:write. The web app checks these, never role names. */
+    permissions: t.stringList({ resolve: (v) => v.permissions }),
+    /** What the person has said about themselves, by facet key, such as { residency: "international" }. */
     answers: t.field({ type: 'JSON', resolve: (v) => v.answers }),
+  }),
+})
+
+/** An account as an admin sees it in the user list. */
+export const UserRef = builder.objectRef<User>('User')
+UserRef.implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    email: t.exposeString('email'),
+    name: t.exposeString('name'),
+    /** Roles granted in Purratrix; an admin can change these. */
+    roles: t.stringList({ resolve: (u) => u.roles }),
+    /** Roles the identity provider asserted at the last sign-in; change these at the provider. */
+    providerRoles: t.stringList({ resolve: (u) => u.providerRoles }),
+    disabled: t.exposeBoolean('disabled'),
+    lastSignInAt: t.string({ nullable: true, resolve: (u) => u.lastSignInAt?.toISOString() ?? null }),
+    createdAt: t.string({ resolve: (u) => u.createdAt.toISOString() }),
   }),
 })
 
@@ -140,7 +162,7 @@ PersonalRef.implement({
     roadmapId: t.exposeID('roadmapId'),
     hideInapplicable: t.exposeBoolean('hideInapplicable'),
     /** What the student has marked, by step id: { stepId: "done" | "in_progress" | "skipped" }. A step with no entry is not started. */
-    progress: t.field({ type: 'JSON', resolve: (p, _args, ctx) => (ctx.viewer?.role === 'student' ? getProgress(ctx.viewer.id, p.roadmapId) : {}) }),
+    progress: t.field({ type: 'JSON', resolve: (p, _args, ctx) => (ctx.viewer ? getProgress(ctx.viewer.id, p.roadmapId) : {}) }),
   }),
 })
 
@@ -164,7 +186,7 @@ PublishedRoadmapRef.implement({
     personal: t.field({
       type: PersonalRef,
       nullable: true,
-      resolve: (r, _args, ctx) => (ctx.viewer?.role === 'student' ? getPersonal(ctx.viewer.id, r.id) : null),
+      resolve: (r, _args, ctx) => (ctx.viewer ? getPersonal(ctx.viewer.id, r.id) : null),
     }),
   }),
 })

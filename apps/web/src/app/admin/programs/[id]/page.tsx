@@ -1,3 +1,4 @@
+import { ensurePermission } from '@/lib/auth'
 import { Badge, Box, Button, Flex, Heading, Text } from '@chakra-ui/react'
 import NextLink from 'next/link'
 import { notFound, redirect } from 'next/navigation'
@@ -11,7 +12,7 @@ const ProgramDetailQuery = graphql(`
   query AdminProgramDetail {
     viewer {
       email
-      role
+      permissions
     }
     degreeLevels {
       key
@@ -49,8 +50,9 @@ export const dynamic = 'force-dynamic'
  */
 export default async function ProgramDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  await ensurePermission('content:write', '/admin/programs')
   const data = await serverQuery(ProgramDetailQuery).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
   const program = data.programs.find((p) => p.id === id)
   if (!program) notFound()
 

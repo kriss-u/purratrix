@@ -1,5 +1,6 @@
+import { notFound } from 'next/navigation'
 import { Flex, Heading, Text } from '@chakra-ui/react'
-import { redirect } from 'next/navigation'
+import { ensurePermission } from '@/lib/auth'
 import { AdminShell } from '@/components/AdminShell'
 import { DeadlinesAdmin, type DeadlineTypeRow } from '@/components/DeadlinesAdmin'
 import { graphql } from '@/gql'
@@ -9,7 +10,7 @@ const DeadlinesQuery = graphql(`
   query AdminDeadlines {
     viewer {
       email
-      role
+      permissions
     }
     degreeLevels {
       key
@@ -34,8 +35,9 @@ export const dynamic = 'force-dynamic'
  * Admin page for the kinds of deadline (priority, regular, ...) and when each falls in each season. A roadmap's term turns these into dates.
  */
 export default async function DeadlinesPage() {
+  await ensurePermission('content:write', '/admin/deadlines')
   const data = await serverQuery(DeadlinesQuery).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
 
   return (
     <AdminShell email={data.viewer.email} current="Deadlines">

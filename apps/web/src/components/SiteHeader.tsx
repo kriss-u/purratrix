@@ -10,13 +10,14 @@ const ViewerQuery = graphql(`
     viewer {
       email
       name
-      role
+      permissions
     }
   }
 `)
 
 /**
- * The public top bar with the logo and main links. Visitors get sign in and sign up, students get their profile and sign out, and the editor gets a link to the editor.
+ * The public top bar with the logo and main links. Visitors get sign in and sign up; anyone signed in gets their account menu, and people who can
+ * edit also get a link to the editor.
  */
 export async function SiteHeader({ wide = false }: { wide?: boolean }) {
   const { viewer } = await serverQuery(ViewerQuery)
@@ -26,10 +27,13 @@ export async function SiteHeader({ wide = false }: { wide?: boolean }) {
         <Flex h="52px" align="center" justify="space-between">
           <Logo />
           <Flex align="center" gap="2">
-            {viewer?.role === 'editor' ? (
-              <Button asChild size="sm" borderRadius="md"><NextLink href="/admin">Open editor</NextLink></Button>
-            ) : viewer ? (
-              <AccountMenu name={viewer.name} email={viewer.email} />
+            {viewer ? (
+              <>
+                {viewer.permissions.includes('content:write') && (
+                  <Button asChild size="sm" variant="ghost" borderRadius="md"><NextLink href="/admin">Open editor</NextLink></Button>
+                )}
+                <AccountMenu name={viewer.name} email={viewer.email} permissions={viewer.permissions} />
+              </>
             ) : (
               <>
                 <Button asChild size="sm" variant="ghost" borderRadius="md"><NextLink href="/signin">Sign in</NextLink></Button>

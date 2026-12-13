@@ -1,0 +1,122 @@
+# Deploying Purratrix
+
+Purratrix runs as a set of containers. Today there is a Docker Compose stack for one server. Kubernetes (Helm), AWS and GCP guides will build on the same images and settings.
+
+```
+            browser
+               │  HTTPS (TLS 1.3, hybrid post-quantum key exchange)
+            ┌──▼──┐
+            │Caddy│  certificates, routing, security headers
+            └┬─┬─┬┘
+     /idp/*  │ │ │  /graphql, /auth/*        everything else
+  ┌──────────▼┐│┌▼────┐                     ┌────▼──┐
+  │ Keycloak  │││ API │◄────────────────────│  web  │  (server-side rendering calls the API)
+  └─────┬─────┘│└┬──┬─┘                     └───────┘
+        │      │ │  └──────► Valkey (sessions, rate limits)
+        └──────┴─▼
+            Postgres  (two databases: purratrix, keycloak) ──► nightly backups
+```
+
+## Requirements
+
+- A Linux server with Docker Engine 24+ and the Compose plugin. 2 CPUs and 4 GB of RAM suit a few thousand users; Keycloak uses about 1 GB.
+- A DNS name pointing at the server, with ports 80 and 443 reachable, if you want a public Let's Encrypt certificate. On a private network, use Caddy's internal CA or your own certificates.
+- An SMTP server Keycloak can send mail through (verification, password reset).
+
+## First start
+
+```
+git clone https://github.com/<org>/purratrix && cd purratrix
+cp .env.example .env
+```
+
+Fill in `.env`. Generate every secret with `openssl rand -hex 32`:
+
+| Variable | What it is |
+|---|---|
+| `SITE_ADDRESS` | The host name people open, such as `roadmaps.example.edu` |
+| `TLS_MODE` | An email address for Let's Encrypt, `internal`, or `"/certs/site.crt /certs/site.key"` (mount the files into the caddy service) |
+| `POSTGRES_PASSWORD`, `KEYCLOAK_DB_PASSWORD`, `VALKEY_PASSWORD`, `SESSION_SECRET`, `OIDC_CLIENT_SECRET` | Secrets |
+| `KC_BOOTSTRAP_ADMIN_PASSWORD` | Keycloak's own admin account |
+| `BOOTSTRAP_ADMIN_EMAILS` | Your email: you become a Purratrix admin the first time you sign in with it verified |
+| `SMTP_*` | Mail for Keycloak |
+
+Then:
+
+```
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml run --rm migrate node --import tsx src/seed.ts   # once: node types, connectors, deadline types
+```
+
+Open `https://<SITE_ADDRESS>`, choose **Create account**, verify your email and sign in. You are now an admin. Grant roles to others under **Admin → Users**, or with Keycloak groups.
+
+## Single sign-on with your organisation
+
+Keycloak's admin console is published only on the server's loopback:
+
+```
+ssh -L 8090:localhost:8090 you@server
+# open http://localhost:8090/idp/admin and sign in with KC_BOOTSTRAP_ADMIN_USERNAME / KC_BOOTSTRAP_ADMIN_PASSWORD
+```
+
+In the `purratrix` realm:
+
+- **SAML (Shibboleth, InCommon, ADFS)** or **OIDC (Entra ID, Okta, Google)**: *Identity providers → Add provider*. Turn on *Trust email* only if that provider owns its users' addresses. To skip Keycloak's own login page, send people to `/auth/login?idp=<alias>`.
+- **LDAP or Active Directory**: *User federation → Add LDAP provider*.
+- **Roles from your directory**: map a directory group to the `purratrix-editors` or `purratrix-admins` group. Purratrix reads the roles at each sign-in.
+- **Invite only**: set `KC_REGISTRATION_ALLOWED=false` before the first start, or turn off *Realm settings → Login → User registration*.
+- **MFA**: *Authentication → Required actions* (TOTP, passkeys), or a conditional OTP flow.
+
+The realm file is imported once, when the realm does not exist yet. Changes you make in the console stay; editing the file later has no effect on an existing realm.
+
+### Using a different provider instead of Keycloak
+
+Register a confidential OIDC client with redirect URI `https://<SITE_ADDRESS>/auth/callback`, post-logout redirect `https://<SITE_ADDRESS>/`, and optionally back-channel logout `https://<SITE_ADDRESS>/auth/backchannel-logout`. Then set:
+
+```
+OIDC_ISSUER=https://login.example.com/...
+OIDC_INTERNAL_ISSUER=           # leave empty
+OIDC_CLIENT_ID=...
+OIDC_CLIENT_SECRET=...
+OIDC_ROLES_CLAIM=roles          # or empty to manage roles only in Purratrix
+```
+
+and remove the `keycloak` service and Caddy's `/idp/*` route.
+
+## Upgrading
+
+```
+git pull
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Database migrations run automatically (the `migrate` service) before the API starts. Read the release notes first; take a backup before upgrading across a major version.
+
+## Backups and restore
+
+Dumps of both databases land in `BACKUP_DIR` (default `./backups`) every night. Copy them off the server. To restore into a fresh stack:
+
+```
+docker compose -f docker-compose.prod.yml up -d db
+gunzip -c backups/purratrix-<date>.sql.gz | docker compose -f docker-compose.prod.yml exec -T db psql -U purratrix -d purratrix
+gunzip -c backups/keycloak-<date>.sql.gz  | docker compose -f docker-compose.prod.yml exec -T db psql -U purratrix -d keycloak
+docker compose -f docker-compose.prod.yml up -d
+```
+
+## Behind a load balancer or tunnel
+
+- Set `TRUSTED_PROXIES` to the proxy's addresses so Caddy believes its `X-Forwarded-For`. Leave it at its default otherwise: trusting a range lets anything inside it pick its client address.
+- Set `TRUST_PROXY_HOPS=2` so the API counts the extra hop when it works out a client's address for rate limiting.
+- Cloudflare named tunnel: `docker compose -f docker-compose.prod.yml -f deploy/compose/cloudflare-tunnel.yml up -d` (see the comments in that file).
+
+## Upgrading an install from before single sign-on
+
+Older versions had one editor account in `.env` and local reader passwords. After upgrading:
+
+1. Give Keycloak its database (the init script only runs on a new volume):
+   ```
+   docker compose -f docker-compose.prod.yml exec db psql -U <POSTGRES_USER> -c "CREATE ROLE keycloak LOGIN PASSWORD '<KEYCLOAK_DB_PASSWORD>'" -c "CREATE DATABASE keycloak OWNER keycloak"
+   ```
+2. Readers create their account again in Keycloak with the same email. Once the address is verified, it links to their existing progress.
+3. Put the old editor's email in `BOOTSTRAP_ADMIN_EMAILS`.
+4. If the database user or Compose project name was different (`ecm`, `edu-career-map-prod`), set `POSTGRES_USER`, `POSTGRES_DB` and `COMPOSE_PROJECT_NAME` to the old values so the existing volume is used.

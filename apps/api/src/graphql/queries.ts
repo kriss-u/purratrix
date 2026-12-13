@@ -9,12 +9,14 @@ import { listPrograms, programCards, roadmapWithProgram } from '../programs.js'
 import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.js'
 import { listDeadlineTypes, listDegreeLevels } from '../terms.js'
 import { parseRoadmapDoc } from '@purratrix/graph-core'
+import { listUsers } from '../users.js'
+import { UserRef } from './refs.js'
 import { ProgramCardRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.js'
 
 builder.queryFields((t) => ({
   draft: t.field({
     type: DraftRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { roadmapId: t.arg.id({ required: true }) },
     resolve: async (_root, { roadmapId }) => {
       const id = String(roadmapId)
@@ -50,6 +52,11 @@ builder.queryFields((t) => ({
     type: ViewerRef,
     nullable: true,
     resolve: (_root, _args, ctx) => ctx.viewer,
+  }),
+  users: t.field({
+    type: [UserRef],
+    authScopes: { can: 'users:manage' },
+    resolve: () => listUsers(),
   }),
   registry: t.field({
     type: [RegistryEntryRef],
@@ -88,32 +95,32 @@ builder.queryFields((t) => ({
   }),
   programs: t.field({
     type: [ProgramRef],
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     resolve: () => listPrograms(),
   }),
   degreeLevels: t.field({
     type: [DegreeLevelRef],
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     resolve: () => listDegreeLevels(),
   }),
   deadlineTypes: t.field({
     type: [DeadlineTypeRef],
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     resolve: () => listDeadlineTypes(),
   }),
   adminRoadmaps: t.field({
     type: [RoadmapSummaryRef],
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     resolve: () => db.select(roadmapWithProgram).from(roadmap).innerJoin(program, eq(program.id, roadmap.programId)).orderBy(asc(program.name), asc(roadmap.title)),
   }),
 }))
 
 builder.queryFields((t) => ({
-  buckets: t.field({ type: [BucketRef], authScopes: { editor: true }, resolve: () => listBuckets() }),
-  publishedBuckets: t.field({ type: [PublishedBucketRef], authScopes: { editor: true }, resolve: () => publishedBuckets() }),
+  buckets: t.field({ type: [BucketRef], authScopes: { can: 'content:write' }, resolve: () => listBuckets() }),
+  publishedBuckets: t.field({ type: [PublishedBucketRef], authScopes: { can: 'content:write' }, resolve: () => publishedBuckets() }),
   bucketDraft: t.field({
     type: BucketDraftRef,
-    authScopes: { editor: true },
+    authScopes: { can: 'content:write' },
     args: { bucketId: t.arg.id({ required: true }) },
     resolve: async (_root, { bucketId }) => {
       const id = String(bucketId)

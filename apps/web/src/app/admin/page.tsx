@@ -1,5 +1,6 @@
+import { notFound } from 'next/navigation'
 import { Button, Flex, Heading } from '@chakra-ui/react'
-import { redirect } from 'next/navigation'
+import { ensurePermission } from '@/lib/auth'
 import { AdminShell } from '@/components/AdminShell'
 import { NewRoadmapDialog } from '@/components/NewRoadmapDialog'
 import { RoadmapsTable } from '@/components/RoadmapsTable'
@@ -10,7 +11,7 @@ const AdminQuery = graphql(`
   query AdminRoadmaps {
     viewer {
       email
-      role
+      permissions
     }
     degreeLevels {
       key
@@ -45,8 +46,9 @@ export const dynamic = 'force-dynamic'
  * Admin roadmap list laid out like the hi-fi ADM-01 screen. Health and editing arrive with the editor.
  */
 export default async function AdminPage() {
+  await ensurePermission('content:write', '/admin')
   const data = await serverQuery(AdminQuery).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
 
   return (
     <AdminShell email={data.viewer.email} current="Roadmaps">
