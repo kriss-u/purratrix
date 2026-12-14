@@ -9,14 +9,14 @@ import { builder } from '../builder.ts'
 import { and } from 'drizzle-orm'
 import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket, renameBucket, restoreBucket, saveBucketDraft } from '../bucket/index.ts'
 import { BucketRef, SaveBucketResultRef, PublishBucketResultRef } from './refs.ts'
-import { archiveProgram, listPrograms, saveProgram, setProgramListing } from '../programs.ts'
-import { cloneProgram, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.ts'
+import { deleteCategory, listCategories, moveCategory, reorderCategories, saveCategory, setCategoryArchived } from '../categories.ts'
+import { cloneCategory, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.ts'
 import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.ts'
 import { Term } from '@purratrix/graph-core'
 import { ensurePersonal, setStepStatus } from '../personal.ts'
 import { saveNodeType } from '../nodeTypes.ts'
 import { AttributeRef, UserRef } from './refs.ts'
-import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.ts'
+import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, CategoryRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.ts'
 
 /** A document from the editor, with its links to buckets turned back into database ids. An id that does not decode is refused. */
 function docFromClient(doc: unknown): unknown {
@@ -33,7 +33,7 @@ builder.mutationFields((t) => ({
     authScopes: { can: 'content:write' },
     args: {
       title: t.arg.string({ required: true }),
-      programId: t.arg({ type: 'PublicID', required: true }),
+      categoryId: t.arg({ type: 'PublicID', required: true }),
       degreeLevel: t.arg.string({ required: true }),
       season: t.arg.string({ required: true }),
       year: t.arg.int({ required: true }),
@@ -41,7 +41,7 @@ builder.mutationFields((t) => ({
     resolve: (_root, { season, year, ...rest }) => {
       const term = Term.safeParse({ season, year })
       if (!term.success) throw new GraphQLError('Choose a season and a year', { extensions: { code: 'BAD_USER_INPUT' } })
-      return createRoadmap({ title: rest.title, programId: String(rest.programId), degreeLevel: rest.degreeLevel, term: term.data })
+      return createRoadmap({ title: rest.title, categoryId: String(rest.categoryId), degreeLevel: rest.degreeLevel, term: term.data })
     },
   }),
   saveNodeType: t.field({
@@ -75,24 +75,25 @@ builder.mutationFields((t) => ({
     authScopes: { can: 'content:write' },
     args: {
       roadmapId: t.arg({ type: 'PublicID', required: true }),
-      programId: t.arg({ type: 'PublicID', required: true }),
+      categoryId: t.arg({ type: 'PublicID', required: true }),
       degreeLevel: t.arg.string({ required: true }),
       season: t.arg.string({ required: true }),
       year: t.arg.int({ required: true }),
     },
-    resolve: (_root, { roadmapId, season, year, programId, degreeLevel }) => {
+    resolve: (_root, { roadmapId, season, year, categoryId, degreeLevel }) => {
       const term = Term.safeParse({ season, year })
       if (!term.success) throw new GraphQLError('Choose a season and a year', { extensions: { code: 'BAD_USER_INPUT' } })
-      return cloneRoadmap(String(roadmapId), { programId: String(programId), degreeLevel, term: term.data })
+      return cloneRoadmap(String(roadmapId), { categoryId: String(categoryId), degreeLevel, term: term.data })
     },
   }),
-  cloneProgram: t.field({
-    type: ProgramRef,
+  /** Copies a category, with its sub-categories and their roadmaps (as drafts), next to itself under a new name. */
+  cloneCategory: t.field({
+    type: CategoryRef,
     authScopes: { can: 'content:write' },
     args: { id: t.arg({ type: 'PublicID', required: true }), name: t.arg.string({ required: true }) },
     resolve: async (_root, { id, name }) => {
-      const { programId } = await cloneProgram(String(id), name)
-      return (await listPrograms()).find((p) => p.id === programId)!
+      const { categoryId } = await cloneCategory(String(id), name)
+      return (await listCategories()).find((c) => c.id === categoryId)!
     },
   }),
   copyDeadlineRules: t.field({
@@ -101,34 +102,60 @@ builder.mutationFields((t) => ({
     args: { key: t.arg.string({ required: true }), fromLevel: t.arg.string({ required: true }), toLevel: t.arg.string({ required: true }) },
     resolve: (_root, { key, fromLevel, toLevel }) => copyDeadlineRules(key, fromLevel, toLevel),
   }),
-  saveProgram: t.field({
-    type: ProgramRef,
-    authScopes: { can: 'content:write' },
-    args: { id: t.arg({ type: 'PublicID', required: false }), name: t.arg.string({ required: true }), abbreviation: t.arg.string({ required: false }) },
-    resolve: async (_root, { id, name, abbreviation }) => {
-      const savedId = await saveProgram({ id: id ? String(id) : null, name, abbreviation })
-      return (await listPrograms()).find((p) => p.id === savedId)!
-    },
-  }),
-  setProgramListing: t.field({
-    type: ProgramRef,
+  /**
+   * Adds a category under `parentId` (or at the top of the tree), or, given `id`, renames it and sets its abbreviation and whether the home page
+   * announces it as coming soon. Leave `abbreviation` or `comingSoon` out to keep them; an empty abbreviation clears it.
+   */
+  saveCategory: t.field({
+    type: CategoryRef,
     authScopes: { can: 'content:write' },
     args: {
-      id: t.arg({ type: 'PublicID', required: true }),
-      college: t.arg.string({ required: false }),
-      comingSoon: t.arg.boolean({ required: true }),
-      levels: t.arg.stringList({ required: true }),
+      id: t.arg({ type: 'PublicID', required: false }),
+      parentId: t.arg({ type: 'PublicID', required: false }),
+      name: t.arg.string({ required: true }),
+      abbreviation: t.arg.string({ required: false }),
+      comingSoon: t.arg.boolean({ required: false }),
     },
-    resolve: async (_root, { id, college, comingSoon, levels }) => {
-      await setProgramListing({ id: String(id), college, comingSoon, levels })
-      return (await listPrograms()).find((p) => p.id === String(id))!
+    resolve: async (_root, { id, parentId, name, abbreviation, comingSoon }) => {
+      const saved = await saveCategory({ id: id ? String(id) : null, parentId: parentId ? String(parentId) : null, name, abbreviation, comingSoon })
+      return (await listCategories()).find((c) => c.id === saved)!
     },
   }),
-  archiveProgram: t.boolean({
+  /** Moves a category, with everything under it, into another (or to the top of the tree when `parentId` is left out). */
+  moveCategory: t.field({
+    type: CategoryRef,
+    authScopes: { can: 'content:write' },
+    args: { id: t.arg({ type: 'PublicID', required: true }), parentId: t.arg({ type: 'PublicID', required: false }) },
+    resolve: async (_root, { id, parentId }) => {
+      await moveCategory(String(id), parentId ? String(parentId) : null)
+      return (await listCategories()).find((c) => c.id === String(id))!
+    },
+  }),
+  /** Puts sibling categories in this order. */
+  reorderCategories: t.boolean({
+    authScopes: { can: 'content:write' },
+    args: { ids: t.arg({ type: ['PublicID'], required: true }) },
+    resolve: async (_root, { ids }) => {
+      await reorderCategories(ids.map(String))
+      return true
+    },
+  }),
+  /** Archives a category and everything under it (refused while roadmaps are in it), or restores them. */
+  setCategoryArchived: t.field({
+    type: CategoryRef,
+    authScopes: { can: 'content:write' },
+    args: { id: t.arg({ type: 'PublicID', required: true }), archived: t.arg.boolean({ required: true }) },
+    resolve: async (_root, { id, archived }) => {
+      await setCategoryArchived(String(id), archived)
+      return (await listCategories()).find((c) => c.id === String(id))!
+    },
+  }),
+  /** Deletes a category and everything under it. Refused while roadmaps are in it. */
+  deleteCategory: t.boolean({
     authScopes: { can: 'content:write' },
     args: { id: t.arg({ type: 'PublicID', required: true }) },
     resolve: async (_root, { id }) => {
-      await archiveProgram(String(id))
+      await deleteCategory(String(id))
       return true
     },
   }),

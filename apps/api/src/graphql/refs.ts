@@ -4,8 +4,9 @@ import { memberValues, type AttributeRecord, type MemberValues } from '../attrib
 import { builder } from '../builder.ts'
 import { and, eq } from 'drizzle-orm'
 import { getPersonal, getProgress } from '../personal.ts'
-import type { ProgramCard } from '../programs.ts'
-import { db, program, roadmap, roadmapPublished } from '../db.ts'
+import type { CategoryRow } from '../categories.ts'
+import type { CategoryCard } from '../categoryTree.ts'
+import { db, roadmap, roadmapPublished } from '../db.ts'
 
 // One read of a person's values per request, however many fields ask for them.
 const valuesOf = new WeakMap<User, Promise<MemberValues>>()
@@ -74,9 +75,8 @@ export const RoadmapSummaryRef = builder.objectRef<{
   id: string
   slug: string
   title: string
-  programId: string
-  program: string
-  degree: string
+  categoryId: string
+  categoryPath: string[]
   degreeLevel: string | null
   term: unknown
   publishedVersionId: string | null
@@ -86,9 +86,9 @@ RoadmapSummaryRef.implement({
     id: t.expose('id', { type: 'PublicID' }),
     slug: t.exposeString('slug'),
     title: t.exposeString('title'),
-    programId: t.expose('programId', { type: 'PublicID' }),
-    program: t.exposeString('program'),
-    degree: t.exposeString('degree'),
+    categoryId: t.expose('categoryId', { type: 'PublicID' }),
+    /** Where the roadmap is listed, from the top of the tree down: ['Engineering', 'Computer Science', "Master's"]. */
+    categoryPath: t.exposeStringList('categoryPath'),
     degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
     term: t.field({ type: 'JSON', nullable: true, resolve: (r) => r.term }),
     isPublished: t.boolean({ resolve: (r) => r.publishedVersionId !== null }),
@@ -115,48 +115,56 @@ DeadlineTypeRef.implement({
   }),
 })
 
-export const ProgramRef = builder.objectRef<{ id: string; slug: string; name: string; abbreviation: string | null; college: string | null; comingSoon: boolean; state: string; inUse: number; publishedLevels: string[]; comingSoonLevels: string[] }>('Program')
-ProgramRef.implement({
+export const CategoryRef = builder.objectRef<CategoryRow>('Category')
+CategoryRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
-    slug: t.exposeString('slug'),
+    parentId: t.expose('parentId', { type: 'PublicID', nullable: true }),
     name: t.exposeString('name'),
     abbreviation: t.exposeString('abbreviation', { nullable: true }),
-    college: t.exposeString('college', { nullable: true }),
+    position: t.exposeInt('position'),
     comingSoon: t.exposeBoolean('comingSoon'),
     state: t.exposeString('state'),
-    inUse: t.exposeInt('inUse'),
-    /** Degree level keys that have a published roadmap for this program. */
-    publishedLevels: t.exposeStringList('publishedLevels'),
-    /** Degree level keys the editor announced as coming soon. */
-    comingSoonLevels: t.exposeStringList('comingSoonLevels'),
+    /** 1 at the top of the tree. */
+    depth: t.exposeInt('depth'),
+    path: t.exposeStringList('path'),
+    /** Roadmaps in this category itself. */
+    roadmaps: t.exposeInt('roadmaps'),
+    /** Roadmaps in this category and everything under it. */
+    totalRoadmaps: t.exposeInt('totalRoadmaps'),
+    /** Published roadmaps in this category and everything under it. */
+    published: t.exposeInt('published'),
+    canHaveChildren: t.exposeBoolean('canHaveChildren'),
   }),
 })
 
-export const ProgramCardLevelRef = builder.objectRef<ProgramCard['levels'][number]>('ProgramCardLevel')
-ProgramCardLevelRef.implement({
+export const CategoryCardRoadmapRef = builder.objectRef<{ slug: string; title: string }>('CategoryCardRoadmap')
+CategoryCardRoadmapRef.implement({ fields: (t) => ({ slug: t.exposeString('slug'), title: t.exposeString('title') }) })
+
+export const CategoryCardRowRef = builder.objectRef<CategoryCard['rows'][number]>('CategoryCardRow')
+CategoryCardRowRef.implement({
   fields: (t) => ({
-    key: t.exposeString('key'),
+    key: t.expose('key', { type: 'PublicID' }),
     name: t.exposeString('name'),
     /** "available" or "coming_soon". */
     status: t.exposeString('status'),
-    roadmaps: t.field({ type: [ProgramCardRoadmapRef], resolve: (l) => l.roadmaps }),
+    roadmaps: t.field({ type: [CategoryCardRoadmapRef], resolve: (l) => l.roadmaps }),
   }),
 })
-export const ProgramCardRoadmapRef = builder.objectRef<{ slug: string; title: string }>('ProgramCardRoadmap')
-ProgramCardRoadmapRef.implement({ fields: (t) => ({ slug: t.exposeString('slug'), title: t.exposeString('title') }) })
 
-export const ProgramCardRef = builder.objectRef<ProgramCard>('ProgramCard')
-ProgramCardRef.implement({
+export const CategoryCardRef = builder.objectRef<CategoryCard>('CategoryCard')
+CategoryCardRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
-    slug: t.exposeString('slug'),
     name: t.exposeString('name'),
     abbreviation: t.exposeString('abbreviation', { nullable: true }),
-    college: t.exposeString('college', { nullable: true }),
-    /** "available" when a roadmap is published, "coming_soon" when the program is only announced. */
+    /** The names above the card, top first. */
+    context: t.exposeStringList('context'),
+    /** The top-level category the card is under, for the home page filter; null for a card at the top. */
+    top: t.exposeString('top', { nullable: true }),
+    /** "available" when a roadmap is published, "coming_soon" when the category is only announced. */
     status: t.exposeString('status'),
-    levels: t.field({ type: [ProgramCardLevelRef], resolve: (c) => c.levels }),
+    rows: t.field({ type: [CategoryCardRowRef], resolve: (c) => c.rows }),
   }),
 })
 
@@ -185,8 +193,7 @@ export const PublishedRoadmapRef = builder.objectRef<{
   id: string
   slug: string
   title: string
-  program: string
-  degree: string
+  categoryPath: string[]
   graph: unknown
 }>('PublishedRoadmap')
 PublishedRoadmapRef.implement({
@@ -194,8 +201,7 @@ PublishedRoadmapRef.implement({
     id: t.expose('id', { type: 'PublicID' }),
     slug: t.exposeString('slug'),
     title: t.exposeString('title'),
-    program: t.exposeString('program'),
-    degree: t.exposeString('degree'),
+    categoryPath: t.exposeStringList('categoryPath'),
     // Edges copied in from a linked bucket keep a ref to it, so the compiled graph carries bucket ids too.
     graph: t.field({ type: 'JSON', resolve: (r) => mapDocBucketIds(r.graph, encodeId) }),
     /** The signed in student's own copy of this roadmap, or null if they have not personalized or started tracking it. */
@@ -214,8 +220,7 @@ export const DraftRef = builder.objectRef<{
   doc: unknown
   issues: unknown
   title: string
-  program: string
-  degree: string
+  categoryPath: string[]
   degreeLevel: string | null
   term: unknown
   termDates: unknown
@@ -230,8 +235,7 @@ DraftRef.implement({
     doc: t.field({ type: 'JSON', resolve: (d) => mapDocBucketIds(d.doc, encodeId) }),
     issues: t.field({ type: 'JSON', resolve: (d) => d.issues }),
     title: t.exposeString('title'),
-    program: t.exposeString('program'),
-    degree: t.exposeString('degree'),
+    categoryPath: t.exposeStringList('categoryPath'),
     degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
     term: t.field({ type: 'JSON', nullable: true, resolve: (d) => d.term }),
     termDates: t.field({ type: 'JSON', resolve: (d) => d.termDates }),

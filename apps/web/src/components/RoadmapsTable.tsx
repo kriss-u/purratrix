@@ -7,6 +7,7 @@ import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { graphql } from '@/gql'
+import { placeLabel, type CategoryOption } from '@/lib/categories'
 import { CloneRoadmapDialog } from './CloneRoadmapDialog'
 import { HealthBadge } from './HealthBadge'
 import { EditIcon, ExternalIcon, RevertIcon } from './editor/icons'
@@ -23,10 +24,9 @@ export type RoadmapRow = {
   id: string
   slug: string
   title: string
-  programId: string
-  program: string
+  categoryId: string
+  categoryPath: string[]
   degreeLevel: string | null
-  degree: string
   term: unknown
   isPublished: boolean
   needsReview: boolean
@@ -40,16 +40,15 @@ function termYearKey(t: TermT): string {
 }
 
 type Level = { key: string; name: string; abbreviation?: string | null; state: string }
-type Program = { id: string; name: string; abbreviation?: string | null; state: string }
-
 /**
- * The roadmaps table, with filters for program, degree level, status and health. `showProgram` is off on a program's own page, where the program is already known.
+ * The roadmaps table, with filters for category (a category takes in everything under it), degree level, status and health. `within` is the path
+ * of the category whose page this is: rows are then named from below it, since the page already says where they are.
  */
-export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyText }: {
+export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText }: {
   roadmaps: RoadmapRow[]
   levels: Level[]
-  programs: Program[]
-  showProgram: boolean
+  categories: CategoryOption[]
+  within?: string[]
   emptyText: string
 }) {
   const router = useRouter()
@@ -58,30 +57,32 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
   const [confirm, setConfirm] = useState<RoadmapRow | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const [programId, setProgramId] = useState('')
+  const [categoryId, setCategoryId] = useState('')
   const [level, setLevel] = useState('')
   const [status, setStatus] = useState('')
   const [health, setHealth] = useState('')
 
+  // Below the top-level category, which most lists share: two levels for a program and its level, more for a track under a level.
+  const nameOf = (r: RoadmapRow) => (within ? r.categoryPath.slice(within.length).join(', ') || r.title : r.categoryPath.length > 2 ? r.categoryPath.slice(1).join(', ') : placeLabel(r.categoryPath))
+  const under = useMemo(() => categories.find((c) => c.id === categoryId)?.path, [categories, categoryId])
   const shown = useMemo(
     () =>
       roadmaps.filter(
         (r) =>
-          (!programId || r.programId === programId) &&
+          (!under || under.every((name, i) => r.categoryPath[i] === name)) &&
           (!level || r.degreeLevel === level) &&
           (!status || (status === 'published') === r.isPublished) &&
           (!health || (health === 'review') === r.needsReview) &&
-          matchesSearch(search, r.program, r.degree, r.title, r.term ? termLabel(r.term as TermT) : ''),
+          matchesSearch(search, ...r.categoryPath, r.title, r.term ? termLabel(r.term as TermT) : ''),
       ),
-    [roadmaps, programId, level, status, health, search],
+    [roadmaps, under, level, status, health, search],
   )
   const { sorted, sort, toggle } = useTableSort(shown, {
-    name: (r) => (showProgram ? `${r.program}, ${r.degree}` : r.degree),
+    name: (r) => nameOf(r),
     term: (r) => (r.term ? termYearKey(r.term as TermT) : null),
     status: (r) => (r.isPublished ? 'Published' : 'Draft'),
     health: (r) => (r.needsReview ? 1 : 0),
   })
-  const activePrograms = programs.filter((p) => p.state === 'active')
   const activeLevels = levels.filter((l) => l.state === 'active')
   const abbr = (a?: string | null, name?: string) => (a ? `${a} · ${name}` : name ?? '')
 
@@ -90,12 +91,12 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
       <TableFilters
         search={search}
         onSearch={setSearch}
-        placeholder={showProgram ? 'Search program, degree or term' : 'Search degree or term'}
+        placeholder="Search category, title or term"
         shown={shown.length}
         total={roadmaps.length}
         selects={[
-          ...(showProgram
-            ? [{ label: 'Program', value: programId, onChange: setProgramId, options: programs.map((p) => ({ value: p.id, label: abbr(p.abbreviation, p.name) })) }]
+          ...(categories.length > 1
+            ? [{ label: 'Category', value: categoryId, onChange: setCategoryId, options: categories.filter((c) => !within || c.path.length > within.length).map((c) => ({ value: c.id, label: c.path.slice(within?.length ?? 0).join(' › ') })) }]
             : []),
           { label: 'Degree level', value: level, onChange: setLevel, options: levels.map((l) => ({ value: l.key, label: abbr(l.abbreviation, l.name) })) },
           { label: 'Status', value: status, onChange: setStatus, options: [{ value: 'published', label: 'Published' }, { value: 'draft', label: 'Draft' }] },
@@ -106,7 +107,7 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
         <Table.Root size="lg" minW="max-content">
           <Table.Header>
             <Table.Row>
-              <SortHeader pl="6" label={showProgram ? 'Roadmap' : 'Degree'} sortKey="name" sort={sort} onSort={toggle} />
+              <SortHeader pl="6" label="Roadmap" sortKey="name" sort={sort} onSort={toggle} />
               <SortHeader label="Term" sortKey="term" sort={sort} onSort={toggle} />
               <SortHeader label="Status" sortKey="status" sort={sort} onSort={toggle} />
               <SortHeader label="Health" sortKey="health" sort={sort} onSort={toggle} />
@@ -121,7 +122,7 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
             )}
             {sorted.map((r) => (
               <Table.Row key={r.id}>
-                <Table.Cell pl="6" fontWeight="semibold">{showProgram ? `${r.program}, ${r.degree}` : r.degree}</Table.Cell>
+                <Table.Cell pl="6" fontWeight="semibold">{nameOf(r)}</Table.Cell>
                 <Table.Cell fontSize="sm" color="gray.700">{r.term ? termLabel(r.term as TermT) : 'Not set'}</Table.Cell>
                 <Table.Cell>
                   <Text as="span" bg={r.isPublished ? 'black' : 'transparent'} color={r.isPublished ? 'white' : 'black'} borderWidth="1px" borderColor="black" borderRadius="sm" px="2" py="0.5" fontSize="sm">
@@ -134,7 +135,7 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
                     <Button asChild size="sm" variant="outline">
                       <NextLink href={`/admin/roadmaps/${r.id}`}><EditIcon />Edit</NextLink>
                     </Button>
-                    <CloneRoadmapDialog source={r} levels={activeLevels} programs={activePrograms} />
+                    <CloneRoadmapDialog source={r} levels={activeLevels} categories={categories} />
                     {r.isPublished && (
                       <Button asChild size="sm" variant="ghost">
                         <NextLink href={`/programs/${r.slug}`} target="_blank" rel="noopener"><ExternalIcon />View live</NextLink>
@@ -159,7 +160,7 @@ export function RoadmapsTable({ roadmaps, levels, programs, showProgram, emptyTe
           <Dialog.Positioner>
             <Dialog.Content>
               <Dialog.Header>
-                <Dialog.Title>Unpublish {confirm ? `${confirm.program}, ${confirm.degree}` : 'this roadmap'}?</Dialog.Title>
+                <Dialog.Title>Unpublish {confirm ? placeLabel(confirm.categoryPath) : 'this roadmap'}?</Dialog.Title>
               </Dialog.Header>
               <Dialog.Body>
                 <Stack gap="2" fontSize="sm">

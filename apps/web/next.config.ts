@@ -45,6 +45,13 @@ const config: NextConfig = {
       { source: '/auth/:path*', destination: `${apiOrigin}/auth/:path*` },
     ]
   },
+  async redirects() {
+    // Programs became categories and kept their ids, so old admin links still land on the same page.
+    return [
+      { source: '/admin/programs', destination: '/admin/categories', permanent: true },
+      { source: '/admin/programs/:id', destination: '/admin/categories/:id', permanent: true },
+    ]
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }]
   },

@@ -19,20 +19,19 @@ const AdminQuery = graphql(`
       abbreviation
       state
     }
-    programs {
+    categories {
       id
-      name
-      abbreviation
+      path
+      depth
       state
     }
     adminRoadmaps {
       id
       slug
       title
-      programId
-      program
+      categoryId
+      categoryPath
       degreeLevel
-      degree
       term
       isPublished
       needsReview
@@ -56,10 +55,10 @@ export default async function AdminPage() {
           <Heading as="h1" fontSize="3xl" fontWeight="bold">Roadmaps</Heading>
           <Flex gap="3">
             <Button variant="outline" disabled>Import from template</Button>
-            <NewRoadmapDialog levels={data.degreeLevels.filter((l) => l.state === 'active')} programs={data.programs.filter((p) => p.state === 'active')} />
+            <NewRoadmapDialog levels={data.degreeLevels.filter((l) => l.state === 'active')} categories={data.categories} />
           </Flex>
         </Flex>
-        <RoadmapsTable roadmaps={data.adminRoadmaps} levels={data.degreeLevels} programs={data.programs} showProgram emptyText="No roadmaps yet. Create one to get started." />
+        <RoadmapsTable roadmaps={data.adminRoadmaps} levels={data.degreeLevels} categories={data.categories} emptyText="No roadmaps yet. Create one to get started." />
     </AdminShell>
   )
 }

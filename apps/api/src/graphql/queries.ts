@@ -1,18 +1,24 @@
 import { builder } from '../builder.ts'
 import { and, asc, eq, sql } from 'drizzle-orm'
-import { db, program, registryEntry, roadmap, roadmapPublished } from '../db.ts'
+import { db, registryEntry, roadmap, roadmapPublished } from '../db.ts'
 import { bucket, bucketVersion } from '../db.ts'
 import { bucketProblems, getOrCreateBucketDraft, listBuckets, publishedBuckets } from '../bucket/index.ts'
 import { bucketsForDoc } from '../buckets.ts'
 import { BucketRef, BucketDraftRef, PublishedBucketRef } from './refs.ts'
-import { listPrograms, programCards, roadmapWithProgram } from '../programs.ts'
+import { categoryPaths, homeCards, listCategories } from '../categories.ts'
 import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.ts'
 import { listDeadlineTypes, listDegreeLevels } from '../terms.ts'
 import { parseRoadmapDoc } from '@purratrix/graph-core'
 import { listUsers } from '../users.ts'
 import { AttributeRef, UserRef } from './refs.ts'
 import { listAttributes } from '../attributes.ts'
-import { ProgramCardRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, ProgramRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.ts'
+import { CategoryCardRef, CategoryRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.ts'
+
+/** Adds each roadmap's category path. */
+async function withPaths<T extends { categoryId: string }>(rows: T[]): Promise<(T & { categoryPath: string[] })[]> {
+  const paths = await categoryPaths()
+  return rows.map((r) => ({ ...r, categoryPath: paths.get(r.categoryId) ?? [] }))
+}
 
 builder.queryFields((t) => ({
   draft: t.field({
@@ -21,7 +27,7 @@ builder.queryFields((t) => ({
     args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
     resolve: async (_root, { roadmapId }) => {
       const id = String(roadmapId)
-      const [found] = await db.select(roadmapWithProgram).from(roadmap).innerJoin(program, eq(program.id, roadmap.programId)).where(eq(roadmap.id, id)).limit(1)
+      const [found] = await db.select().from(roadmap).where(eq(roadmap.id, id)).limit(1)
       if (!found) throw new Error('Roadmap not found')
       const draft = await getOrCreateDraft(id)
       const termDates = (found.termDates ?? {}) as Record<string, string>
@@ -33,8 +39,7 @@ builder.queryFields((t) => ({
         doc: draft.doc,
         issues,
         title: found.title,
-        program: found.program,
-        degree: found.degree,
+        categoryPath: (await categoryPaths()).get(found.categoryId) ?? [],
         degreeLevel: found.degreeLevel,
         term: found.term,
         termDates,
@@ -78,12 +83,11 @@ builder.queryFields((t) => ({
     type: [RoadmapSummaryRef],
     resolve: async () => {
       const rows = await db
-        .select({ roadmap: roadmapWithProgram })
+        .select({ roadmap })
         .from(roadmap)
-        .innerJoin(program, eq(program.id, roadmap.programId))
         .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
         .orderBy(asc(roadmap.title))
-      return rows.map((r) => r.roadmap)
+      return withPaths(rows.map((r) => r.roadmap))
     },
   }),
   roadmap: t.field({
@@ -92,23 +96,24 @@ builder.queryFields((t) => ({
     args: { slug: t.arg.string({ required: true }) },
     resolve: async (_root, { slug }) => {
       const [found] = await db
-        .select({ roadmap: roadmapWithProgram, graph: roadmapPublished.graph })
+        .select({ roadmap, graph: roadmapPublished.graph })
         .from(roadmap)
-        .innerJoin(program, eq(program.id, roadmap.programId))
         .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
         .where(eq(roadmap.slug, slug))
         .limit(1)
-      return found ? { ...found.roadmap, graph: found.graph } : null
+      return found ? { ...found.roadmap, categoryPath: (await categoryPaths()).get(found.roadmap.categoryId) ?? [], graph: found.graph } : null
     },
   }),
-  programCards: t.field({
-    type: [ProgramCardRef],
-    resolve: () => programCards(),
+  /** The home page: a card for each category with published or announced roadmaps (see categoryCards). */
+  categoryCards: t.field({
+    type: [CategoryCardRef],
+    resolve: () => homeCards(),
   }),
-  programs: t.field({
-    type: [ProgramRef],
+  /** The whole category tree, archived categories included, in tree order. */
+  categories: t.field({
+    type: [CategoryRef],
     authScopes: { can: 'content:write' },
-    resolve: () => listPrograms(),
+    resolve: () => listCategories(),
   }),
   degreeLevels: t.field({
     type: [DegreeLevelRef],
@@ -123,7 +128,10 @@ builder.queryFields((t) => ({
   adminRoadmaps: t.field({
     type: [RoadmapSummaryRef],
     authScopes: { can: 'content:write' },
-    resolve: () => db.select(roadmapWithProgram).from(roadmap).innerJoin(program, eq(program.id, roadmap.programId)).orderBy(asc(program.name), asc(roadmap.title)),
+    resolve: async () => {
+      const rows = await withPaths(await db.select().from(roadmap))
+      return rows.sort((a, b) => a.categoryPath.join('\u0000').localeCompare(b.categoryPath.join('\u0000')) || a.title.localeCompare(b.title))
+    },
   }),
 }))
 

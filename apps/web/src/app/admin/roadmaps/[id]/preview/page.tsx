@@ -7,6 +7,7 @@ import { PreviewLive } from '@/components/PreviewLive'
 import { RoadmapPageView } from '@/components/RoadmapPageView'
 import { graphql } from '@/gql'
 import { toAttributes } from '@/lib/attributes'
+import { placeLabel } from '@/lib/categories'
 import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
@@ -21,8 +22,7 @@ const PreviewQuery = graphql(`
       versionId
       doc
       title
-      program
-      degree
+      categoryPath
       termDates
       isPublished
     }
@@ -83,7 +83,7 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
         <Button asChild size="sm" variant="ghost">
           <NextLink href={editorHref}>Roadmaps</NextLink>
         </Button>
-        <Text fontSize="lg" fontWeight="semibold">{draft.program}, {draft.degree}</Text>
+        <Text fontSize="lg" fontWeight="semibold">{placeLabel(draft.categoryPath)}</Text>
         <Badge variant="outline" colorPalette="gray">Draft</Badge>
         <Badge colorPalette="gray" variant="solid">Preview mode</Badge>
         {issues.length > 0 && (
@@ -119,5 +119,5 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
     </>
   )
 
-  return <RoadmapPageView preview top={bar} roadmap={{ title: draft.title, program: draft.program, degree: draft.degree, graph }} registry={registry} />
+  return <RoadmapPageView preview top={bar} roadmap={{ title: draft.title, categoryPath: draft.categoryPath, graph }} registry={registry} />
 }

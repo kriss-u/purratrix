@@ -12,8 +12,7 @@ const RoadmapQuery = graphql(`
       id
       slug
       title
-      program
-      degree
+      categoryPath
       graph
       personal {
         hideInapplicable

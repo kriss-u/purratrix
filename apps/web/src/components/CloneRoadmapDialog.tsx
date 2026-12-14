@@ -6,11 +6,12 @@ import { useMutation } from '@apollo/client/react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { categoryOptions, levelFor, type CategoryOption } from '@/lib/categories'
 import { CloneIcon } from './editor/icons'
 
 const CloneRoadmapMutation = graphql(`
-  mutation CloneRoadmap($roadmapId: PublicID!, $programId: PublicID!, $degreeLevel: String!, $season: String!, $year: Int!) {
-    cloneRoadmap(roadmapId: $roadmapId, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {
+  mutation CloneRoadmap($roadmapId: PublicID!, $categoryId: PublicID!, $degreeLevel: String!, $season: String!, $year: Int!) {
+    cloneRoadmap(roadmapId: $roadmapId, categoryId: $categoryId, degreeLevel: $degreeLevel, season: $season, year: $year) {
       id
     }
   }
@@ -18,21 +19,27 @@ const CloneRoadmapMutation = graphql(`
 
 const SEASON_NAMES: Record<SeasonT, string> = { fall: 'Fall', spring: 'Spring', summer: 'Summer' }
 
-export type CloneSource = { id: string; programId: string; degreeLevel: string | null; term: unknown }
+export type CloneSource = { id: string; categoryId: string; degreeLevel: string | null; term: unknown }
 
 /**
- * The Clone dialog for one roadmap: asks for program, degree level and term (starting from the roadmap's own), copies the roadmap into an
+ * The Clone dialog for one roadmap: asks for category, degree level and term (starting from the roadmap's own), copies the roadmap into an
  * unpublished draft and opens the editor.
  */
-export function CloneRoadmapDialog({ source, levels, programs }: { source: CloneSource; levels: { key: string; name: string }[]; programs: { id: string; name: string }[] }) {
+export function CloneRoadmapDialog({ source, levels, categories }: { source: CloneSource; levels: { key: string; name: string }[]; categories: CategoryOption[] }) {
+  const options = categoryOptions(categories)
   const term = source.term as { season?: SeasonT; year?: number } | null
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [programId, setProgramId] = useState(source.programId)
+  const [categoryId, setCategoryId] = useState(source.categoryId)
   const [degree, setDegree] = useState(source.degreeLevel ?? levels[0]?.key ?? '')
   const [season, setSeason] = useState<SeasonT>(term?.season ?? 'fall')
   const [year, setYear] = useState(String(term?.year ?? new Date().getFullYear()))
   const [create, { loading, error }] = useMutation(CloneRoadmapMutation)
+  const chooseCategory = (id: string) => {
+    setCategoryId(id)
+    const level = levelFor(categories, levels, id)
+    if (level) setDegree(level)
+  }
 
   return (
     <>
@@ -45,7 +52,7 @@ export function CloneRoadmapDialog({ source, levels, programs }: { source: Clone
               as="form"
               onSubmit={async (e: React.FormEvent) => {
                 e.preventDefault()
-                const result = await create({ variables: { roadmapId: source.id, programId, degreeLevel: degree, season, year: Number(year) } }).catch(() => null)
+                const result = await create({ variables: { roadmapId: source.id, categoryId, degreeLevel: degree, season, year: Number(year) } }).catch(() => null)
                 const id = result?.data?.cloneRoadmap.id
                 if (id) router.push(`/admin/roadmaps/${id}`)
               }}
@@ -56,11 +63,11 @@ export function CloneRoadmapDialog({ source, levels, programs }: { source: Clone
               <Dialog.Body>
                 <Stack gap="4">
                   <Field.Root required>
-                    <Field.Label>Program</Field.Label>
+                    <Field.Label>Category</Field.Label>
                     <NativeSelect.Root>
-                      <NativeSelect.Field value={programId} onChange={(e) => setProgramId(e.target.value)} borderColor="gray.400">
-                        {programs.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
+                      <NativeSelect.Field value={categoryId} onChange={(e) => chooseCategory(e.target.value)} borderColor="gray.400">
+                        {options.map((o) => (
+                          <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
                       </NativeSelect.Field>
                       <NativeSelect.Indicator />

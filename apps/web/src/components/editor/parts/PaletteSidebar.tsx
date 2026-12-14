@@ -9,6 +9,7 @@ import { BucketTitleField } from './BucketTitleField'
 import { ImportList, ItemsPanel } from './BucketPalette'
 import type { RoadmapDocT } from '@purratrix/graph-core'
 import { PaletteItem } from './PaletteItem'
+import { placeLabel } from '@/lib/categories'
 import { ConnectorRows, groupedStepTypes, StartEndRows } from '../../Legend'
 
 type Props = {
@@ -26,8 +27,7 @@ type Props = {
   onToggle: (key: string) => void
   onDragStart: (key: string) => void
   // Roadmap header
-  program: string
-  degree: string
+  categoryPath: string[]
   termState: TermState
   onOpenTerm: () => void
   // Block header
@@ -37,7 +37,7 @@ type Props = {
 }
 
 /** The left column: what is being edited (roadmap term or block title) and the palette of things to add to the map. */
-export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketItems, published, armed, chords, onToggle, onDragStart, program, degree, termState, onOpenTerm, bucketTitle, rename, onBanner }: Props) {
+export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketItems, published, armed, chords, onToggle, onDragStart, categoryPath, termState, onOpenTerm, bucketTitle, rename, onBanner }: Props) {
   // Grouped like the legend (main route, tasks under a step, notes and goals, grouping). Shared blocks are added from "Import" below, not placed empty.
   const groups = groupedStepTypes(registry)
     .map((g) => ({ ...g, types: g.types.filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key) && s.key !== BLOCK_TYPE_KEY) }))
@@ -48,7 +48,7 @@ export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketIt
         <BucketTitleField initialTitle={bucketTitle} published={published} rename={rename} onBanner={onBanner} />
       ) : (
         <Box px="5" pt="5" pb="4" borderBottomWidth="1px" borderColor="border.muted">
-          <Text fontSize="lg" fontWeight="semibold" lineHeight="1.3">{program}, {(termState.degreeLevel && registry.degreeLevels?.[termState.degreeLevel]?.name) || degree}</Text>
+          <Text fontSize="lg" fontWeight="semibold" lineHeight="1.3">{placeLabel(categoryPath)}</Text>
           <Flex mt="2" gap="2" align="center" wrap="wrap">
             <Badge variant="outline" colorPalette="gray">{published ? 'Editing draft' : 'Draft'}</Badge>
             <Button size="2xs" variant="outline" onClick={onOpenTerm} title="The term and the dates of its deadlines">

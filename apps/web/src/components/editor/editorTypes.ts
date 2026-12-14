@@ -15,8 +15,8 @@ export type EditorProps = {
   rev: number
   doc: unknown
   title: string
-  program: string
-  degree: string
+  /** Where the roadmap is listed, top of the tree first; empty for a block. */
+  categoryPath: string[]
   slug: string
   isPublished: boolean
   registry: Registry

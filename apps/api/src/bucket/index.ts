@@ -3,7 +3,7 @@ import { GraphQLError } from 'graphql'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion } from '../db.ts'
 import { compileStored, emptyDoc } from '../drafts.ts'
-import { slugify } from '../programs.ts'
+import { slugify } from '../categories.ts'
 import { roadmapTermDates } from '../terms.ts'
 import { bucketsForDoc } from '../buckets.ts'
 

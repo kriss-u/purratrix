@@ -19,8 +19,7 @@ const EditorQuery = graphql(`
       rev
       doc
       title
-      program
-      degree
+      categoryPath
       degreeLevel
       term
       termDates
@@ -68,8 +67,7 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
       rev={data.draft.rev}
       doc={data.draft.doc}
       title={data.draft.title}
-      program={data.draft.program}
-      degree={data.draft.degree}
+      categoryPath={data.draft.categoryPath}
       slug={roadmap.slug}
       isPublished={data.draft.isPublished}
       degreeLevel={data.draft.degreeLevel ?? null}

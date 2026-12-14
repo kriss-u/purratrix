@@ -23,48 +23,47 @@ export const registryEntry = pgTable(
 )
 
 /**
- * A program (Computer Science, Biology, ...). Roadmaps point at one, so a name is typed once and spelled the same everywhere.
+ * A place in the tree readers browse: a school, a department, a program, a degree level, a track. Any organisation names its own levels, so the
+ * table does not know what each level means. The tree is at most four deep and has no loops; a trigger (migration 0021) enforces both, and the API
+ * checks first to give a clear message (categoryTree.ts).
  */
-export const program = pgTable('program', {
-  id: uuid('id').primaryKey().default(sql`uuidv7()`),
-  slug: text('slug').notNull().unique('program_slug_key'),
-  name: text('name').notNull().unique('program_name_key'),
-  /** A short form of the name, such as CSE for Computer Science and Engineering. Empty until an editor sets one; unique when set. */
-  abbreviation: text('abbreviation').unique('program_abbreviation_key'),
-  /** The college that offers it (Engineering, Science, ...), for grouping on the home page. Empty until an editor sets one. */
-  college: text('college'),
-  /**
-   * Whether the home page announces this program as coming soon while it has no published roadmap. Off keeps a program being set up out of sight.
-   * A published roadmap makes the program "available" whatever this says.
-   */
-  comingSoon: boolean('coming_soon').notNull().default(false),
-  state: text('state').notNull().default('active'),
-  createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
-})
-
-/**
- * A degree level an editor has announced as coming soon for a program (CSE Master's, say). The level is coming soon only until a roadmap of that level is
- * published for the program; after that the row is ignored, so nobody has to remember to switch it off.
- */
-export const programComingSoonLevel = pgTable(
-  'program_coming_soon_level',
+export const category = pgTable(
+  'category',
   {
-    programId: uuid('program_id')
-      .notNull()
-      .references(() => program.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
-    /** A degree level key from the registry, such as masters. */
-    degreeLevel: text('degree_level').notNull(),
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    parentId: uuid('parent_id'),
+    name: text('name').notNull(),
+    /** A short form of the name, such as CSE for Computer Science and Engineering. */
+    abbreviation: text('abbreviation'),
+    /** Order among its siblings. */
+    position: integer('position').notNull().default(0),
+    /**
+     * Whether the home page announces this category as coming soon while nothing is published in it. Off keeps a category being set up out of sight;
+     * a published roadmap makes it available whatever this says, so nobody has to remember to switch it off.
+     */
+    comingSoon: boolean('coming_soon').notNull().default(false),
+    state: text('state').notNull().default('active'),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.programId, t.degreeLevel] })],
+  (t) => [
+    foreignKey({ name: 'category_parent_id_fk', columns: [t.parentId], foreignColumns: [t.id] }).onDelete('cascade').onUpdate('cascade'),
+    // Sibling names are unique ignoring case; the top of the tree counts as one parent. Abbreviations may repeat (BS for several bachelor's levels).
+    uniqueIndex('category_sibling_name_key').on(sql`coalesce(${t.parentId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${t.name})`),
+    check('category_name_check', sql`length(${t.name}) between 1 and 80`),
+    check('category_abbreviation_check', sql`length(${t.abbreviation}) between 1 and 12`),
+    check('category_state_check', sql`${t.state} in ('active', 'archived')`),
+    check('category_parent_check', sql`${t.parentId} is distinct from ${t.id}`),
+  ],
 )
 
 export const roadmap = pgTable('roadmap', {
   id: uuid('id').primaryKey().default(sql`uuidv7()`),
   slug: text('slug').notNull().unique('roadmap_slug_key'),
   title: text('title').notNull(),
-  programId: uuid('program_id')
+  /** Where the roadmap is listed. A category that holds roadmaps cannot be deleted. */
+  categoryId: uuid('category_id')
     .notNull()
-    .references(() => program.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    .references(() => category.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
   degree: text('degree').notNull(),
   context: jsonb('context').notNull().default({}),
   /** The degree level (a registry key such as masters). It decides which default deadline rules the roadmap's term uses. */

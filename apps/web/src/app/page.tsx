@@ -1,19 +1,20 @@
 import { Container, Flex, Heading, Text } from '@chakra-ui/react'
-import { ProgramGrid } from '@/components/ProgramGrid'
+import { CategoryGrid } from '@/components/CategoryGrid'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { graphql } from '@/gql'
 import { serverQuery } from '@/lib/server-api'
 
-const ProgramsQuery = graphql(`
-  query HomePrograms {
-    programCards {
+const HomeQuery = graphql(`
+  query HomeCategories {
+    categoryCards {
       id
       name
       abbreviation
-      college
+      context
+      top
       status
-      levels {
+      rows {
         key
         name
         status
@@ -29,10 +30,10 @@ const ProgramsQuery = graphql(`
 export const dynamic = 'force-dynamic'
 
 /**
- * Home page: a short pitch and a card for every program with a roadmap or announced as coming soon.
+ * Home page: a short pitch and a card for every category with a roadmap or announced as coming soon.
  */
 export default async function HomePage() {
-  const { programCards } = await serverQuery(ProgramsQuery)
+  const { categoryCards } = await serverQuery(HomeQuery)
   return (
     <Flex direction="column" minH="100vh">
       <SiteHeader />
@@ -46,7 +47,7 @@ export default async function HomePage() {
         <Heading as="h2" fontSize="2xl" mt="16" mb="5">
           Browse programs
         </Heading>
-        <ProgramGrid programs={programCards} />
+        <CategoryGrid cards={categoryCards} />
       </Container>
       <SiteFooter />
     </Flex>

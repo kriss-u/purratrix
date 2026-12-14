@@ -41,6 +41,44 @@ type BucketDraft {
   versionId: PublicID!
 }
 
+type Category {
+  abbreviation: String
+  canHaveChildren: Boolean!
+  comingSoon: Boolean!
+  depth: Int!
+  id: PublicID!
+  name: String!
+  parentId: PublicID
+  path: [String!]!
+  position: Int!
+  published: Int!
+  roadmaps: Int!
+  state: String!
+  totalRoadmaps: Int!
+}
+
+type CategoryCard {
+  abbreviation: String
+  context: [String!]!
+  id: PublicID!
+  name: String!
+  rows: [CategoryCardRow!]!
+  status: String!
+  top: String
+}
+
+type CategoryCardRoadmap {
+  slug: String!
+  title: String!
+}
+
+type CategoryCardRow {
+  key: PublicID!
+  name: String!
+  roadmaps: [CategoryCardRoadmap!]!
+  status: String!
+}
+
 type DeadlineType {
   inUse: Int!
   key: String!
@@ -63,13 +101,12 @@ type DiscardDraftResult {
 }
 
 type Draft {
+  categoryPath: [String!]!
   deadlinesLocked: Boolean!
-  degree: String!
   degreeLevel: String
   doc: JSON!
   isPublished: Boolean!
   issues: JSON!
-  program: String!
   rev: Int!
   roadmapId: PublicID!
   term: JSON
@@ -84,33 +121,35 @@ type Mutation {
   archiveBucket(bucketId: PublicID!): Boolean!
   archiveDeadlineType(key: String!): DeadlineType
   archiveDegreeLevel(key: String!): DegreeLevel
-  archiveProgram(id: PublicID!): Boolean!
-  cloneProgram(id: PublicID!, name: String!): Program!
-  cloneRoadmap(degreeLevel: String!, programId: PublicID!, roadmapId: PublicID!, season: String!, year: Int!): RoadmapSummary!
+  cloneCategory(id: PublicID!, name: String!): Category!
+  cloneRoadmap(categoryId: PublicID!, degreeLevel: String!, roadmapId: PublicID!, season: String!, year: Int!): RoadmapSummary!
   copyDeadlineRules(fromLevel: String!, key: String!, toLevel: String!): DeadlineType!
   createBucket(title: String!): Bucket!
-  createRoadmap(degreeLevel: String!, programId: PublicID!, season: String!, title: String!, year: Int!): RoadmapSummary!
+  createRoadmap(categoryId: PublicID!, degreeLevel: String!, season: String!, title: String!, year: Int!): RoadmapSummary!
+  deleteCategory(id: PublicID!): Boolean!
   discardDraft(roadmapId: PublicID!): DiscardDraftResult!
   followRoadmap(roadmapId: PublicID!): PersonalRoadmap!
+  moveCategory(id: PublicID!, parentId: PublicID): Category!
   publishBucket(bucketId: PublicID!): PublishBucketResult!
   publishRoadmap(confirmHeldBack: Boolean, roadmapId: PublicID!): PublishResult!
   renameBucket(bucketId: PublicID!, title: String!): Boolean!
   reorderAttributes(ids: [PublicID!]!): Boolean!
+  reorderCategories(ids: [PublicID!]!): Boolean!
   restoreBucket(bucketId: PublicID!): Boolean!
   saveAnswers(answers: JSON!): Viewer!
   saveAttribute(input: JSON!): Attribute!
   saveBucketDraft(baseRev: Int!, bucketId: PublicID!, doc: JSON!): SaveBucketResult!
+  saveCategory(abbreviation: String, comingSoon: Boolean, id: PublicID, name: String!, parentId: PublicID): Category!
   saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
   saveDegreeLevel(abbreviation: String, key: String!, name: String!): DegreeLevel!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: PublicID!): SaveDraftResult!
   saveName(name: String!): Viewer!
   saveNodeType(border: String!, borderWidth: Float!, fill: String!, group: String!, key: String!, meaning: String!, name: String!, order: Int): RegistryEntry!
-  saveProgram(abbreviation: String, id: PublicID, name: String!): Program!
   setAttributeArchived(archived: Boolean!, id: PublicID!): Attribute!
+  setCategoryArchived(archived: Boolean!, id: PublicID!): Category!
   setDeadlinesLocked(locked: Boolean!, roadmapId: PublicID!): TermState!
   setHideInapplicable(hide: Boolean!, roadmapId: PublicID!): PersonalRoadmap!
   setMemberValues(userId: PublicID!, values: JSON!): User!
-  setProgramListing(college: String, comingSoon: Boolean!, id: PublicID!, levels: [String!]!): Program!
   setRoadmapTerm(degreeLevel: String!, roadmapId: PublicID!, season: String!, year: Int!): TermState!
   setStepStatus(nodeId: String!, roadmapId: PublicID!, status: String): PersonalRoadmap!
   setTermDate(date: String, roadmapId: PublicID!, type: String!): TermState!
@@ -129,41 +168,6 @@ type PersonalRoadmap {
   hideInapplicable: Boolean!
   progress: JSON!
   roadmapId: PublicID!
-}
-
-type Program {
-  abbreviation: String
-  college: String
-  comingSoon: Boolean!
-  comingSoonLevels: [String!]!
-  id: PublicID!
-  inUse: Int!
-  name: String!
-  publishedLevels: [String!]!
-  slug: String!
-  state: String!
-}
-
-type ProgramCard {
-  abbreviation: String
-  college: String
-  id: PublicID!
-  levels: [ProgramCardLevel!]!
-  name: String!
-  slug: String!
-  status: String!
-}
-
-type ProgramCardLevel {
-  key: String!
-  name: String!
-  roadmaps: [ProgramCardRoadmap!]!
-  status: String!
-}
-
-type ProgramCardRoadmap {
-  slug: String!
-  title: String!
 }
 
 """
@@ -193,11 +197,10 @@ type PublishedBucket {
 }
 
 type PublishedRoadmap {
-  degree: String!
+  categoryPath: [String!]!
   graph: JSON!
   id: PublicID!
   personal: PersonalRoadmap
-  program: String!
   slug: String!
   title: String!
 }
@@ -208,12 +211,12 @@ type Query {
   attributes: [Attribute!]!
   bucketDraft(bucketId: PublicID!): BucketDraft!
   buckets: [Bucket!]!
+  categories: [Category!]!
+  categoryCards: [CategoryCard!]!
   deadlineTypes: [DeadlineType!]!
   degreeLevels: [DegreeLevel!]!
   draft(roadmapId: PublicID!): Draft!
   health: Boolean!
-  programCards: [ProgramCard!]!
-  programs: [Program!]!
   publishedBuckets: [PublishedBucket!]!
   registry: [RegistryEntry!]!
   roadmap(slug: String!): PublishedRoadmap
@@ -231,13 +234,12 @@ type RegistryEntry {
 }
 
 type RoadmapSummary {
-  degree: String!
+  categoryId: PublicID!
+  categoryPath: [String!]!
   degreeLevel: String
   id: PublicID!
   isPublished: Boolean!
   needsReview: Boolean!
-  program: String!
-  programId: PublicID!
   slug: String!
   term: JSON
   title: String!

@@ -4,8 +4,9 @@ import type { ReactNode } from 'react'
 import { PersonalizedRoadmap, type PersonalViewer } from '@/components/PersonalizedRoadmap'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
+import { placeLabel } from '@/lib/categories'
 
-export type RoadmapView = { id?: string; personal?: { hideInapplicable: boolean; progress?: unknown } | null; title: string; program: string; degree: string; graph: CompiledGraph }
+export type RoadmapView = { id?: string; personal?: { hideInapplicable: boolean; progress?: unknown } | null; title: string; categoryPath: string[]; graph: CompiledGraph }
 
 /**
  * The reader-facing roadmap page: header, legend and the SVG graph with a step drawer.
@@ -22,7 +23,7 @@ export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null, pr
         <PersonalizedRoadmap
           graph={graph}
           registry={reg}
-          title={`${roadmap.program} ${roadmap.degree}`}
+          title={placeLabel(roadmap.categoryPath, ' ')}
           viewer={viewer}
           preview={preview}
           roadmapId={roadmap.id}
@@ -33,7 +34,7 @@ export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null, pr
             {roadmap.title}
           </Heading>
           <Text fontSize="sm" color="gray.600">
-            {roadmap.program} / {roadmap.degree.split(' ')[0]}
+            {placeLabel(roadmap.categoryPath, ' / ')}
           </Text>
         </Flex>
           }

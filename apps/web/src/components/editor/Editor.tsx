@@ -44,6 +44,7 @@ import { getSelection } from './selection'
 import { ShortcutsDialog } from '../ShortcutsDialog'
 import { StartEndDialog } from './StartEndDialog'
 import { TermDialog } from './TermDialog'
+import { placeLabel } from '@/lib/categories'
 import { useEditorBackend } from './useEditorBackend'
 
 export type { EditorProps, LibraryBucket } from './editorTypes'
@@ -397,8 +398,7 @@ function EditorInner(props: EditorProps) {
                     add.setArmed(null)
                     add.startDrag(key)
                   }}
-                  program={props.program}
-                  degree={props.degree}
+                  categoryPath={props.categoryPath}
                   termState={termState}
                   onOpenTerm={() => setTermOpen(true)}
                   bucketTitle={props.bucket?.title ?? ''}
@@ -578,7 +578,7 @@ function EditorInner(props: EditorProps) {
               onPublish={() => void publishing.publish(true)}
             />
             <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} isMac={keys.isMac} mode="editor" />
-            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.bucket?.title ?? `${props.program} ${props.degree}`} />
+            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.bucket?.title ?? placeLabel(props.categoryPath, ' ')} />
             {!isBucket && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
           </NodeActionsProvider>
         </TermProvider>

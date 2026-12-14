@@ -6,10 +6,11 @@ import { useMutation } from '@apollo/client/react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { categoryOptions, levelFor, placeLabel, type CategoryOption } from '@/lib/categories'
 
 const CreateRoadmapMutation = graphql(`
-  mutation CreateRoadmap($title: String!, $programId: PublicID!, $degreeLevel: String!, $season: String!, $year: Int!) {
-    createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {
+  mutation CreateRoadmap($title: String!, $categoryId: PublicID!, $degreeLevel: String!, $season: String!, $year: Int!) {
+    createRoadmap(title: $title, categoryId: $categoryId, degreeLevel: $degreeLevel, season: $season, year: $year) {
       id
     }
   }
@@ -24,20 +25,27 @@ function upcomingFallYear(): number {
 }
 
 /**
- * The New roadmap dialog: asks for program, degree level and term, creates an empty draft and opens the editor.
+ * The New roadmap dialog: asks for the category, degree level and term, creates an empty draft and opens the editor. `initialCategory` starts it in
+ * the category whose page it is on.
  */
-export function NewRoadmapDialog({ levels, programs }: { levels: { key: string; name: string }[]; programs: { id: string; name: string }[] }) {
+export function NewRoadmapDialog({ levels, categories, initialCategory }: { levels: { key: string; name: string }[]; categories: CategoryOption[]; initialCategory?: string }) {
+  const options = categoryOptions(categories)
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [programId, setProgramId] = useState(programs[0]?.id ?? '')
-  const [degree, setDegree] = useState(levels[0]?.key ?? '')
+  const [categoryId, setCategoryId] = useState(initialCategory ?? options[0]?.value ?? '')
+  const [degree, setDegree] = useState(levelFor(categories, levels, categoryId) ?? levels[0]?.key ?? '')
+  const chooseCategory = (id: string) => {
+    setCategoryId(id)
+    const level = levelFor(categories, levels, id)
+    if (level) setDegree(level)
+  }
   const [season, setSeason] = useState<SeasonT>('fall')
   const [year, setYear] = useState(String(upcomingFallYear()))
   const [create, { loading, error }] = useMutation(CreateRoadmapMutation)
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} disabled={levels.length === 0 || programs.length === 0}>
+      <Button onClick={() => setOpen(true)} disabled={levels.length === 0 || options.length === 0}>
         New roadmap
       </Button>
       <Dialog.Root open={open} onOpenChange={(e) => setOpen(e.open)}>
@@ -48,7 +56,7 @@ export function NewRoadmapDialog({ levels, programs }: { levels: { key: string; 
               as="form"
               onSubmit={async (e: React.FormEvent) => {
                 e.preventDefault()
-                const result = await create({ variables: { title: `${programs.find((p) => p.id === programId)?.name ?? ''} roadmap`, programId, degreeLevel: degree, season, year: Number(year) } }).catch(() => null)
+                const result = await create({ variables: { title: `${placeLabel(categories.find((c) => c.id === categoryId)?.path ?? [], ' ')} roadmap`, categoryId, degreeLevel: degree, season, year: Number(year) } }).catch(() => null)
                 const id = result?.data?.createRoadmap.id
                 if (id) router.push(`/admin/roadmaps/${id}`)
               }}
@@ -59,16 +67,16 @@ export function NewRoadmapDialog({ levels, programs }: { levels: { key: string; 
               <Dialog.Body>
                 <Stack gap="4">
                   <Field.Root required>
-                    <Field.Label>Program</Field.Label>
+                    <Field.Label>Category</Field.Label>
                     <NativeSelect.Root>
-                      <NativeSelect.Field value={programId} onChange={(e) => setProgramId(e.target.value)} borderColor="gray.400">
-                        {programs.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
+                      <NativeSelect.Field value={categoryId} onChange={(e) => chooseCategory(e.target.value)} borderColor="gray.400">
+                        {options.map((o) => (
+                          <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
                       </NativeSelect.Field>
                       <NativeSelect.Indicator />
                     </NativeSelect.Root>
-                    {programs.length === 0 && <Field.HelperText>No programs yet. Add one under Programs.</Field.HelperText>}
+                    {options.length === 0 && <Field.HelperText>No categories yet. Add one under Categories.</Field.HelperText>}
                   </Field.Root>
                   <Field.Root required>
                     <Field.Label>Degree level</Field.Label>
