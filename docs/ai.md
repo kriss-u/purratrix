@@ -53,11 +53,26 @@ Purratrix speaks one protocol: OpenAI-style chat completions. Most providers and
 | `AI_TIMEOUT_SECONDS` | 300 | How long to wait for one answer. |
 | `AI_MAX_RUN_TOKENS` | 400000 | All the tokens one run may use. A revision calls the model once per round of edits and sends the whole conversation each time, so its cost grows with every round; at this limit the run stops and keeps what it has done. |
 | `AI_MAX_TOOL_STEPS` | 25 | Rounds of edits one revision may take. |
+| `AI_DRAFT_REVIEW` | true | Checks each draft against its sources once more before offering it: who each step is for, task types, deadlines and citations. It sends the sources again, so a draft costs about twice as much. A review that comes back broken or much shorter is ignored and the first draft is kept. Turn it off to save tokens. |
 | `AI_JSON_MODE` | true | Asks for JSON with `response_format`. Turn it off for a server that refuses the field. |
 | `AI_WORKER` | true | Runs are worked through inside the API process. Set it to false and run `pnpm --filter @purratrix/api worker` (or `node src/worker.ts`) to give them a process of their own. |
 | `AI_CONCURRENCY` | 1 | Runs worked on at once. |
 
 Each roadmap can have up to 20 sources of up to 20 MB each. A roadmap has one run at a time.
+
+## How a draft works
+
+The model gets the site's configuration (task types with their meanings, attributes with their options, kinds of deadline, periods, with any descriptions admins wrote) and the sources, and answers with an outline: steps in order, each with its tasks, who it is for, its deadline and where it came from. The answer is checked like an author's input; a wrong one is sent back once with what is wrong.
+
+- **Review:** a valid draft is then sent back with a checklist (who each step is for, task types, deadlines, coverage, citations) and the model answers with a corrected outline. A review that comes back broken or with far fewer steps is ignored and the first draft is kept; the summary says so. Set `AI_DRAFT_REVIEW=false` to skip it.
+- **Descriptions help:** the model chooses task types, conditions and deadlines from the configuration, so a short description on each kind of deadline, period, schedule and category, and a clear meaning on each node type, make for better drafts.
+- **Measuring:** to see how drafts come out on your own sources, run
+
+  ```
+  pnpm --filter @purratrix/api draft:eval --roadmap <slug> --compare handbook.pdf rules.docx
+  ```
+
+  It drafts twice, without and with the review, and prints for each how many tasks have each type, how many steps and tasks are for some people only, how many steps have a deadline, how many cite a source, and what it proposes. Add `--out draft.json` to keep the outline. Nothing is saved to the site, but each draft spends tokens with the provider.
 
 ## How a revision works
 

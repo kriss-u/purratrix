@@ -16,7 +16,7 @@ import { decodeId, encodeId, mapDocBucketIds } from '../ids.ts'
 import { assistantRun, assistantRunSource, attribute, category, deadlineType, period, registryEntry, roadmap, roadmapSource, schedule, stepSource } from '../tables.ts'
 import { saveDeadlineType } from '../terms/deadlineTypes.ts'
 import { savePeriod } from '../terms/periods.ts'
-import { completedSteps, proposeDraft, Proposals, RunError, type Catalog, type ProposalsT, type RunSource } from './draft.ts'
+import { completedSteps, proposeDraft, Proposals, RunError, type Catalog, type ProposalsT, type ReviewOutcome, type RunSource } from './draft.ts'
 import { readPreview, requestStop, valkeyLog, type RunLog } from './events.ts'
 import { AiError, OpenAICompatible, type Provider } from './llm.ts'
 import { proposeRevision, STOP_NOTES } from './revise.ts'
@@ -206,6 +206,16 @@ function stoppable(log: RunLog) {
   return { signal: abort.signal, done: () => clearInterval(timer) }
 }
 
+/** What the summary says about the review pass, when it didn't simply happen (see `ReviewOutcome`). */
+const REVIEW_NOTES: Record<ReviewOutcome, string | undefined> = {
+  off: undefined,
+  unchanged: undefined,
+  changed: undefined,
+  skipped: 'Not checked against the sources a second time: the sources and the draft together are too long for one request.',
+  rejected: 'The second check against the sources gave an unusable answer, so this is the first draft.',
+  failed: 'The second check against the sources failed, so this is the first draft.',
+}
+
 async function draft(run: RunRow, { catalog, specs, attributes }: Setup, sources: RunSource[], idPrefix: string, log: RunLog) {
   await log.emit({ type: 'status', text: `Reading ${sources.length} source${sources.length > 1 ? 's' : ''} and drafting` })
   // Steps are shown, and drawn, as the model finishes each one. Updates go out in order, one at a time.
@@ -229,15 +239,17 @@ async function draft(run: RunRow, { catalog, specs, attributes }: Setup, sources
       await log.preview(outlineToDoc({ id: idPrefix, steps, goal: { title: '…' } }, specs, attributes))
     })
   }
-  const onRetry = () => {
+  const startOver = (status: string) => () => {
     text = ''
     shown = 0
-    later(() => log.emit({ type: 'status', text: 'Fixing problems in the answer' }))
+    later(() => log.emit({ type: 'status', text: status }))
   }
+  const onRetry = startOver('Fixing problems in the answer')
+  const onReview = startOver('Checking the draft against the sources')
   const stop = stoppable(log)
   let result
   try {
-    result = await proposeDraft({ provider: currentProvider(), catalog, sources, instruction: run.instruction, maxContextTokens: env.AI_MAX_CONTEXT_TOKENS, maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS, onText, onRetry, signal: stop.signal })
+    result = await proposeDraft({ provider: currentProvider(), catalog, sources, instruction: run.instruction, maxContextTokens: env.AI_MAX_CONTEXT_TOKENS, maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS, onText, onRetry, review: env.AI_DRAFT_REVIEW, onReview, signal: stop.signal })
   } finally {
     stop.done()
     await updates
@@ -253,7 +265,7 @@ async function draft(run: RunRow, { catalog, specs, attributes }: Setup, sources
       proposalDoc: doc,
       proposedConfig: result.proposals,
       citations: outlineCitations(outline).map((c) => ({ nodeId: c.nodeId, ...c.cite })),
-      summary: [result.summary, ...result.notes.map((n) => `Left out: ${n}`)].filter(Boolean).join('\n').slice(0, 4000) || null,
+      summary: [result.summary, ...result.notes.map((n) => `Left out: ${n}`), REVIEW_NOTES[result.review]].filter(Boolean).join('\n').slice(0, 4000) || null,
       tokensIn: result.usage.input,
       tokensOut: result.usage.output,
       finishedAt: new Date(),
