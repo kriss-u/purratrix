@@ -39,7 +39,15 @@ On the first run, load the node types, connectors and step statuses every instal
 pnpm --filter @purratrix/api db:seed
 ```
 
-To try things out with an example (fall, spring and summer periods, admissions deadlines and a schedule per degree level), also run `pnpm --filter @purratrix/api db:seed:example`. A real install defines its own periods and schedules under **Admin, Schedules** instead.
+To try things out with an example, also run `pnpm --filter @purratrix/api db:seed:example`. It sets up Whisker Wood Cat Rescue, a made-up shelter, with four published roadmaps that use every part of Purratrix:
+
+- categories, some marked "coming soon";
+- a schedule of adoption drives that both adoption roadmaps inherit from their category;
+- steps that change with questions readers answer about their home and other pets;
+- a handbook that only people an admin has marked as volunteers can open;
+- a bucket of home checks that two roadmaps share.
+
+It only adds what is missing and never changes what is already there, so it can also run on a database that has content of its own: the example's categories and roadmaps appear next to yours. A real install sets up its own categories, schedules and attributes under **Admin** instead.
 
 Then open http://localhost:3000, choose **Create account**, and use the email you put in `BOOTSTRAP_ADMIN_EMAILS`. The verification email arrives in Mailpit at http://localhost:8025. After verifying, you are signed in as an admin. Keycloak's console is at http://localhost:8080/admin. `pnpm dev:down` stops the services; data stays in Docker volumes.
 
