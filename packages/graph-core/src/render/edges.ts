@@ -1,11 +1,12 @@
 import type { CompiledEdge, CompiledNode } from '../compile.ts'
 import { axisOfSide, orthogonalize, pathHits, routeAround } from '../route.ts'
 import { type ConnectorSpec } from './types.ts'
+import type { Box, Point, Side } from '../geometry.ts'
 
 /**
  * Builds an SVG path through the given points with rounded corners of the given radius.
  */
-export function roundedPath(points: { x: number; y: number }[], radius: number): string {
+export function roundedPath(points: Pt[], radius: number): string {
   if (points.length < 2) return ''
   let d = `M${points[0]!.x} ${points[0]!.y}`
   for (let i = 1; i < points.length - 1; i++) {
@@ -25,16 +26,35 @@ export function roundedPath(points: { x: number; y: number }[], radius: number):
   return `${d}L${last.x} ${last.y}`
 }
 
-export type Side = 'top' | 'right' | 'bottom' | 'left'
+export type { Side }
 
-type Box = { x: number; y: number; w: number; h: number }
+/** The fields of a connector that decide its path: the sides it was fixed to, and its corners. */
+export type EdgeRouting = {
+  /** The side of the source it leaves from, when fixed. */
+  sourceHandle?: string | null
+  /** The side of the target it arrives at, when fixed. */
+  targetHandle?: string | null
+  /** Its corners, in canvas pixels. */
+  via?: Pt[]
+}
+
+/** The nearest spot on a path to a point (see `projectOnPolyline`). */
+export type PolylineSpot = {
+  /** How far along the path it is, from 0 at the start to 1 at the end. */
+  t: number
+  /** The spot itself. */
+  point: Pt
+  /** Its distance from the point, in pixels. */
+  dist: number
+}
+
 
 const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 
 /**
  * Returns the midpoint of one side of a node.
  */
-export function sidePoint(node: Box, side: Side): { x: number; y: number } {
+export function sidePoint(node: Box, side: Side): Pt {
   switch (side) {
     case 'top':
       return { x: node.x + node.w / 2, y: node.y }
@@ -69,7 +89,7 @@ function asSide(handle: string | undefined, fallback: Side): Side {
  * sides facing the other node, or the first and last waypoint, are used. The editor and the renderer share this.
  */
 export function edgeSides(
-  edge: { sourceHandle?: string | null; targetHandle?: string | null; via?: { x: number; y: number }[] },
+  edge: EdgeRouting,
   a: Box,
   b: Box,
 ): [Side, Side] {
@@ -80,7 +100,8 @@ export function edgeSides(
   return [asSide(edge.sourceHandle ?? undefined, facingSide(a, towardA)), asSide(edge.targetHandle ?? undefined, facingSide(b, towardB))]
 }
 
-export type Pt = { x: number; y: number }
+/** A point on the canvas (see `Point`), under the short name the routing code uses. */
+export type Pt = Point
 
 /**
  * The corner points of an edge with no saved bend points: straight across, with one or two right-angle bends, the way
@@ -108,7 +129,7 @@ export function defaultPolyline(from: Pt, fromSide: Side, to: Pt, toSide: Side):
 /**
  * The corner points of an edge between two nodes, from its bend points when it has them and otherwise from its route.
  */
-export function connectorPolyline(edge: { sourceHandle?: string | null; targetHandle?: string | null; via?: Pt[] }, a: Box, b: Box): Pt[] {
+export function connectorPolyline(edge: EdgeRouting, a: Box, b: Box): Pt[] {
   const [ss, ts] = edgeSides(edge, a, b)
   const from = sidePoint(a, ss)
   const to = sidePoint(b, ts)
@@ -148,7 +169,7 @@ export function pointAlong(pts: Pt[], t: number): Pt {
 /**
  * The closest point on a polyline to a given point: how far along it is (0 to 1), where it is, and how far away.
  */
-export function projectOnPolyline(pts: Pt[], p: Pt): { t: number; point: Pt; dist: number } {
+export function projectOnPolyline(pts: Pt[], p: Pt): PolylineSpot {
   const lens = pts.slice(1).map((q, i) => Math.hypot(q.x - pts[i]!.x, q.y - pts[i]!.y))
   const total = lens.reduce((a, b) => a + b, 0) || 1
   let best = { t: 0, point: pts[0] ?? { x: 0, y: 0 }, dist: Infinity }
@@ -185,7 +206,7 @@ export function edgePath(edge: CompiledEdge, a: CompiledNode, b: CompiledNode): 
  * The marker at the far end of a start or end line, so the two can be told apart. They are the usual pair from activity diagrams: a solid dot
  * for where the route begins and a bullseye (a ring with a dot in it) for where it finishes. Neither depends on which way the line points.
  */
-export function leadMarker(kind: 'start' | 'end', p: { x: number; y: number }, color: string, _side?: 'top' | 'right' | 'bottom' | 'left'): string {
+export function leadMarker(kind: 'start' | 'end', p: Pt, color: string, _side?: Side): string {
   if (kind === 'start') return `<circle cx="${p.x}" cy="${p.y}" r="6" fill="${color}"/>`
   return `<circle cx="${p.x}" cy="${p.y}" r="7" fill="#fff" stroke="${color}" stroke-width="2.4"/><circle cx="${p.x}" cy="${p.y}" r="3" fill="${color}"/>`
 }

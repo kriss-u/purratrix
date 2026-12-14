@@ -1,26 +1,59 @@
 import { itemMembers } from './links.ts'
-import { INHERITED_EDGE_FIELDS, INHERITED_NODE_FIELDS, type DocNodeT, type RoadmapDocT } from './schema.ts'
+import type { Point } from './geometry.ts'
+import { INHERITED_EDGE_FIELDS, INHERITED_NODE_FIELDS, type DocEdgeT, type DocNodeT, type RoadmapDocT } from './schema.ts'
 
-type Inline = Extract<DocNodeT, { source: 'inline' }>
-type Edge = RoadmapDocT['edges'][number]
-const isInline = (n: DocNodeT): n is Inline => n.source === 'inline'
+const isInline = (n: DocNodeT): n is DocNodeT => n.source === 'inline'
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const LAYOUT_NODE = ['x', 'y', 'w', 'h'] as const
 const LAYOUT_EDGE = ['sourceHandle', 'targetHandle', 'via', 'viaAuto'] as const
 
 const CONTENT = new Set(['title', 'details', 'links', 'checkedOn', 'condition', 'deadline', 'conditionText'])
 /** The value of an inheritable field of a step, wherever it is kept. */
-export const nodeField = (n: Inline, f: string): unknown => (CONTENT.has(f) ? (n.content as Record<string, unknown>)[f] : (n as Record<string, unknown>)[f])
+export const nodeField = (n: DocNodeT, f: string): unknown => (CONTENT.has(f) ? (n.content as Record<string, unknown>)[f] : (n as Record<string, unknown>)[f])
 
 /** Where each imported step goes: the root where the author drops it, the rest at the master's offsets from the root. */
-export type ImportResult = { nodes: Inline[]; edges: Edge[]; rootId: string }
+export type ImportResult = {
+  /** The new steps, placed. */
+  nodes: DocNodeT[]
+  /** The connectors between them. */
+  edges: DocEdgeT[]
+  /** The id of the step the item is anchored at. */
+  rootId: string
+}
+
+/** What `importItem` needs: which item to import, from which bucket, and where. */
+export type ImportArgs = {
+  /** The bucket the item is in. */
+  bucketId: string
+  /** The bucket's published document. */
+  master: RoadmapDocT
+  /** The item's id in the bucket. */
+  itemId: string
+  /** Where the author drops it: the root's top left corner. */
+  at: Point
+  /** The group to put it in, if any. */
+  parentId?: string
+  /** Makes an id no node of the roadmap has yet. */
+  newId: () => string
+}
+
+/** A step (`node`) or a connector (`edge`), by id. */
+export type LinkTarget =
+  | {
+      /** A step's id. */
+      node: string
+    }
+  | {
+      /** A connector's id. */
+      edge: string
+    }
 
 /**
  * Imports an item from a bucket: one step in the roadmap for every member of the item, each linked to its master, and one connector for every connector
  * between members, linked the same way. `master` is the bucket's document with its own links read (`resolveRefs`), so the copies start with current values.
  * Nothing is overridden yet. The root is placed at `at` inside `parentId` (if any); the other steps keep their places relative to the root.
  */
-export function importItem(args: { bucketId: string; master: RoadmapDocT; itemId: string; at: { x: number; y: number }; parentId?: string; newId: () => string }): ImportResult | null {
+export function importItem(args: ImportArgs): ImportResult | null {
   const { bucketId, master, itemId, at, parentId, newId } = args
   const item = master.items?.find((i) => i.id === itemId)
   const root = item && master.nodes.find((n) => n.id === item.rootId)
@@ -29,8 +62,8 @@ export function importItem(args: { bucketId: string; master: RoadmapDocT; itemId
   const ids = new Map<string, string>([[item.rootId, rootId]])
   const members = itemMembers(master, item.rootId, item.memberIds).filter((id) => master.nodes.some((n) => n.id === id && isInline(n)))
   for (const id of members) if (!ids.has(id)) ids.set(id, `${rootId}/${id}`)
-  const nodes: Inline[] = members.map((id) => {
-    const m = master.nodes.find((n) => n.id === id) as Inline
+  const nodes: DocNodeT[] = members.map((id) => {
+    const m = master.nodes.find((n) => n.id === id) as DocNodeT
     const isRoot = id === item.rootId
     const owner = m.parentId ? ids.get(m.parentId) : undefined
     return {
@@ -44,17 +77,17 @@ export function importItem(args: { bucketId: string; master: RoadmapDocT; itemId
       overrides: [],
     }
   })
-  const edges: Edge[] = master.edges
+  const edges: DocEdgeT[] = master.edges
     .filter((e) => ids.has(e.source) && ids.has(e.target))
     .map((e) => ({ ...e, id: `${rootId}/${e.id}`, source: ids.get(e.source)!, target: ids.get(e.target)!, via: e.via?.map((p) => ({ x: p.x + at.x - root.x, y: p.y + at.y - root.y })), ref: { bucketId, edgeId: e.id }, overrides: [] }))
   return { nodes, edges, rootId }
 }
 
 /** The steps of an imported item in a roadmap: its root and the steps linked to it. */
-const itemOf = (doc: RoadmapDocT, anchorId: string) => doc.nodes.filter((n): n is Inline => isInline(n) && (n.id === anchorId || n.ref?.anchorId === anchorId))
+const itemOf = (doc: RoadmapDocT, anchorId: string) => doc.nodes.filter((n): n is DocNodeT => isInline(n) && (n.id === anchorId || n.ref?.anchorId === anchorId))
 
 /** The root of the item a step belongs to (the step itself when it is the root or is on its own). */
-export const anchorOf = (n: Inline): string => n.ref?.anchorId ?? n.id
+export const anchorOf = (n: DocNodeT): string => n.ref?.anchorId ?? n.id
 
 const addAll = (own: string[] | undefined, fields: readonly string[]) => [...new Set([...(own ?? []), ...fields])]
 
@@ -111,14 +144,14 @@ export function ownLayout(doc: RoadmapDocT, anchorId: string): RoadmapDocT {
 }
 
 /** Takes a field back from the master: it is no longer overridden, and is read from the master the next time the document is read. */
-export function resetField(doc: RoadmapDocT, target: { node: string } | { edge: string }, field: string): RoadmapDocT {
+export function resetField(doc: RoadmapDocT, target: LinkTarget, field: string): RoadmapDocT {
   return 'node' in target
     ? { ...doc, nodes: doc.nodes.map((n) => (isInline(n) && n.id === target.node && n.overrides ? { ...n, overrides: n.overrides.filter((f) => f !== field) } : n)) }
     : { ...doc, edges: doc.edges.map((e) => (e.id === target.edge && e.overrides ? { ...e, overrides: e.overrides.filter((f) => f !== field) } : e)) }
 }
 
 /** Takes every field of a step or connector back from its master. */
-export function resetAll(doc: RoadmapDocT, target: { node: string } | { edge: string }): RoadmapDocT {
+export function resetAll(doc: RoadmapDocT, target: LinkTarget): RoadmapDocT {
   return 'node' in target
     ? { ...doc, nodes: doc.nodes.map((n) => (isInline(n) && n.id === target.node && n.ref ? { ...n, overrides: [] } : n)) }
     : { ...doc, edges: doc.edges.map((e) => (e.id === target.edge && e.ref ? { ...e, overrides: [] } : e)) }
@@ -140,7 +173,7 @@ export function detach(doc: RoadmapDocT, resolved: RoadmapDocT, nodeId: string):
   }
   return {
     ...doc,
-    nodes: doc.nodes.map((n) => (cut.has(n.id) && isInline(n) ? strip(((values.get(n.id) as Inline | undefined) ?? n) as Inline) : n)),
+    nodes: doc.nodes.map((n) => (cut.has(n.id) && isInline(n) ? strip(((values.get(n.id) as DocNodeT | undefined) ?? n) as DocNodeT) : n)),
     edges: doc.edges.map((e) => (e.ref && cut.has(e.source) && cut.has(e.target) ? strip(valuesE.get(e.id) ?? e) : e)),
   }
 }
@@ -158,7 +191,7 @@ export function hideMember(doc: RoadmapDocT, nodeId: string): RoadmapDocT {
 }
 
 /** The fields of a step that are the roadmap's own, for showing "overridden" badges. */
-export const overriddenFields = (n: { overrides?: string[] } | undefined): string[] => n?.overrides ?? []
+export const overriddenFields = (n: Pick<DocNodeT, 'overrides'> | undefined): string[] => n?.overrides ?? []
 
 /**
  * Makes an item out of the steps selected in a bucket. The root is the selected step that is not inside another selected step (the first one, if there

@@ -8,17 +8,23 @@ import { shortDate, type ResolvedDeadline } from './terms.ts'
  * when they finished another step. The roadmap stores only the rule. A reader who says when they started, and marks steps done, sees real dates.
  */
 export const DUE_UNITS = ['days', 'weeks', 'months', 'years'] as const
+/** A unit a relative deadline is counted in. */
 export type DueUnit = (typeof DUE_UNITS)[number]
 
+/** The Zod schema of a relative deadline as a document stores it in a step's `content.due`. */
 export const RelativeDue = z
   .object({
+    /** How many units: 1 to 120. */
     amount: z.number().int().min(1).max(120),
+    /** What the amount counts: days, weeks, months or years. */
     unit: z.enum(DUE_UNITS),
     /** Counted from when the person started (`start`) or from when they finished `step`, a step of the same roadmap. */
     after: z.enum(['start', 'step']),
+    /** The id of the step it counts from, when `after` is `step`. */
     step: z.string().max(64).optional(),
   })
   .refine((d) => (d.after === 'step') === !!d.step, { message: 'A due date after a step names the step; one after the start names none', path: ['step'] })
+/** A relative deadline: so long after the person started, or after they finished another step. */
 export type RelativeDueT = z.infer<typeof RelativeDue>
 
 const SHORT: Record<DueUnit, [string, string]> = { days: ['day', 'days'], weeks: ['wk', 'wks'], months: ['mo', 'mo'], years: ['yr', 'yrs'] }
@@ -53,7 +59,12 @@ export function addToDate(iso: string, amount: number, unit: DueUnit): string {
 }
 
 /** What a reader has told us that relative deadlines count from: when they started, and when they finished each step (by step id). */
-export type PersonalDates = { startedOn?: string | null; doneOn?: ReadonlyMap<string, string> }
+export type PersonalDates = {
+  /** When they started on the roadmap, as an ISO date. */
+  startedOn?: string | null
+  /** The day they finished each step, by step id, as ISO dates. */
+  doneOn?: ReadonlyMap<string, string>
+}
 
 /**
  * Each relative deadline that can be worked out for this reader, as a dated deadline like any other. One that counts from a step they haven't finished

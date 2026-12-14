@@ -75,6 +75,7 @@ export function fitNodeWidth(title: string, spec: NodeSpec | undefined, minW: nu
 /** Space above a group's title, and the line height the title is drawn with (the same as any node's text). */
 export const CONTAINER_TITLE_TOP = 10
 
+/** The line height of a container's title, in pixels: the same as a step's. */
 export const CONTAINER_TITLE_LINE = NODE_LINE
 
 /**

@@ -1,7 +1,7 @@
 import { edgeSides } from '../../render/edges.ts'
 import type { Registry } from '../../render/types.ts'
 import type { RoadmapDocT } from '../../schema.ts'
-import { CONTAINER_TYPES, type StepData, type FlowNode, type FlowEdge } from './types.ts'
+import { CONTAINER_TYPES, type StepData, type FlowNode, type FlowEdge, type FlowGraph } from './types.ts'
 import { stageCorner } from './stage.ts'
 import { makeFlowEdge } from './edges.ts'
 
@@ -9,7 +9,7 @@ import { makeFlowEdge } from './edges.ts'
  * Turns a saved roadmap document into React Flow nodes and edges. Children of a container get
  * positions relative to it and containers are listed first, as React Flow requires.
  */
-export function docToFlow(doc: RoadmapDocT, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function docToFlow(doc: RoadmapDocT, registry: Registry): FlowGraph {
   const byId = new Map(doc.nodes.map((n) => [n.id, n]))
 // Parents before the nodes inside them, however deep.
   const ordered: typeof doc.nodes = []

@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import type { DocEdgeT } from './schema.ts'
+import type { NodeSpecs } from './render/types.ts'
 import { ConditionClause, conditionPill, type Attributes, type ConditionClauseT } from './conditions.ts'
 import { importItem } from './linkOps.ts'
 import { fitNodeWidth, minNodeHeight } from './render/nodeMetrics.ts'
@@ -11,24 +13,39 @@ import { DUE_UNITS, dueLabel, type RelativeDueT } from './due.ts'
  * known. Kept beside the document, never in it; see `outlineCitations`.
  */
 export const OutlineCite = z.object({
+  /** The source's number in the list, from 1. */
   source: z.number().int().min(1),
+  /** The page it is on, from 1, when the source has pages. */
   page: z.number().int().min(1).optional(),
+  /** A short exact quote that supports the step, so an editor can find it. */
   quote: z.string().max(300).optional(),
 })
+/** A citation in an outline (see `OutlineCite`). */
 export type OutlineCiteT = z.infer<typeof OutlineCite>
 
-const Link = z.object({ label: z.string().min(1).max(120), url: z.string().url().max(2000) })
+const Link = z.object({
+  /** The text shown for the link. */
+  label: z.string().min(1).max(120),
+  /** Where it goes: a full URL. */
+  url: z.string().url().max(2000),
+})
 const Title = z.string().trim().min(1).max(120)
 const Details = z.string().max(2000).optional()
 
 /** A task hanging off a step, inside the step's task group. `type` is a node type key, such as mandatory or optional. */
 export const TaskOutline = z.object({
+  /** What the task is called. */
   title: Title,
+  /** Its node type key, such as `mandatory` or `optional`. */
   type: z.string().min(1).max(64),
+  /** Markdown for the task's drawer. */
   details: Details,
+  /** Who the task is for: every clause must hold. Left out, everyone. */
   when: z.array(ConditionClause).max(8).optional(),
+  /** Where it came from. */
   sources: z.array(OutlineCite).max(8).optional(),
 })
+/** A task in an outline (see `TaskOutline`). */
 export type TaskOutline = z.infer<typeof TaskOutline>
 
 /**
@@ -36,11 +53,16 @@ export type TaskOutline = z.infer<typeof TaskOutline>
  * (1 is the first step).
  */
 export const OutlineDue = z.object({
+  /** How many units: 1 to 120. */
   amount: z.number().int().min(1).max(120),
+  /** What the amount counts. */
   unit: z.enum(DUE_UNITS),
+  /** Counted from the person's start, or from finishing `step`. */
   after: z.enum(['start', 'step']),
+  /** The number of the step it counts from, when `after` is `step`. */
   step: z.number().int().min(1).max(60).optional(),
 })
+/** A relative deadline in an outline (see `OutlineDue`). */
 export type OutlineDueT = z.infer<typeof OutlineDue>
 
 /**
@@ -48,14 +70,23 @@ export type OutlineDueT = z.infer<typeof OutlineDue>
  * `due` is a deadline that depends on the person. A step has one or the other.
  */
 export const StepOutline = z.object({
+  /** What the step is called. */
   title: Title,
+  /** Markdown for the step's drawer. */
   details: Details,
+  /** Links for the step's drawer. */
   links: z.array(Link).max(10).optional(),
+  /** Who the step is for: every clause must hold. Left out, everyone. */
   when: z.array(ConditionClause).max(8).optional(),
+  /** The key of a kind of deadline: the same date for everyone in a term. */
   deadline: z.string().max(64).optional(),
+  /** A deadline that depends on the person. */
   due: OutlineDue.optional(),
+  /** The name of a stage that starts at this step. */
   stage: z.string().trim().min(1).max(120).optional(),
+  /** The tasks under this step, in order. */
   tasks: z.array(TaskOutline).max(20).optional(),
+  /** Where it came from. */
   sources: z.array(OutlineCite).max(8).optional(),
 })
 
@@ -64,20 +95,63 @@ export const StepOutline = z.object({
  * before anything is placed. Unknown fields are dropped when parsing, so a model's answer cannot slip anything else into a document.
  */
 export const RoadmapOutline = z.object({
+  /** The steps of the route, from first to last: 1 to 60. */
   steps: z.array(StepOutline).min(1).max(60),
-  goal: z.object({ title: Title, details: Details }),
+  /** Where the route ends: what the reader has achieved. */
+  goal: z.object({
+    /** What the goal is called. */
+    title: Title,
+    /** Markdown for the goal's drawer. */
+    details: Details,
+  }),
 })
 
 /** An item of a bucket that a step's task group comes from, instead of tasks of its own. Only code sets it, never a parsed outline. */
-export type Imported = { bucketId: string; master: RoadmapDocT; itemId: string }
-export type StepOutline = z.infer<typeof StepOutline> & { imported?: Imported }
+export type Imported = {
+  /** The bucket the item is in. */
+  bucketId: string
+  /** The bucket's published document. */
+  master: RoadmapDocT
+  /** The item's id in the bucket. */
+  itemId: string
+}
+/** A step in an outline (see `StepOutline`), plus a bucket item for its tasks when code builds it. */
+export type StepOutline = z.infer<typeof StepOutline> & {
+  /** A bucket item to use as the step's task group, instead of `tasks`. */
+  imported?: Imported
+}
 /** `id` prefixes every node id the outline becomes, so two roadmaps (or two runs) never share ids. */
-export type RoadmapOutline = Omit<z.infer<typeof RoadmapOutline>, 'steps'> & { id: string; steps: StepOutline[] }
+export type RoadmapOutline = Omit<z.infer<typeof RoadmapOutline>, 'steps'> & {
+  /** The prefix of every node id the outline becomes. */
+  id: string
+  /** The steps of the route, from first to last. */
+  steps: StepOutline[]
+}
+
+/** A link for a step's drawer. */
+export type LinkFields = {
+  /** The text shown for the link. */
+  label: string
+  /** Where it goes. */
+  url: string
+}
+
+/** What a step or task says, besides its title, as `sized` takes it. */
+export type ContentFields = {
+  /** Markdown for its drawer. */
+  details?: string
+  /** Links for its drawer. */
+  links?: LinkFields[]
+  /** Who it is for. */
+  when?: ConditionClauseT[]
+  /** The key of a kind of deadline. */
+  deadline?: string
+  /** A deadline that depends on the person. Ignored when `deadline` is given. */
+  due?: RelativeDueT
+}
 
 type Node = RoadmapDocT['nodes'][number]
-type Edge = RoadmapDocT['edges'][number]
 type Stage = RoadmapDocT['stages'][number]
-type Specs = Record<string, NodeSpec>
 
 /** Room inside a task group around its tasks, and between two tasks. */
 const GROUP_PAD = 16
@@ -85,7 +159,7 @@ const TASK_GAP = 18
 /** Space between two items of a bucket. */
 const ITEM_GAP = 72
 
-const content = (title: string, o: { details?: string; links?: { label: string; url: string }[]; when?: ConditionClauseT[]; deadline?: string; due?: RelativeDueT }) => ({
+const content = (title: string, o: ContentFields) => ({
   title,
   details: o.details ?? '',
   links: o.links ?? [],
@@ -95,7 +169,7 @@ const content = (title: string, o: { details?: string; links?: { label: string; 
 })
 
 /** A step sized the way the editor sizes one: as wide as its title on one line, and tall enough for its condition and deadline. */
-export function sized(id: string, typeKey: string, title: string, o: Parameters<typeof content>[1], specs: Specs, attributes: Attributes, minW = 112) {
+export function sized(id: string, typeKey: string, title: string, o: ContentFields, specs: NodeSpecs, attributes: Attributes, minW = 112): Node {
   const c = content(title, o)
   const deco = { conditionText: conditionPill(c, attributes), deadlineLabel: o.deadline ? 'Sep 30' : o.due ? dueLabel(o.due, 'x'.repeat(18)) : undefined }
   const w = fitNodeWidth(title, specs[typeKey], minW, deco)
@@ -104,7 +178,7 @@ export function sized(id: string, typeKey: string, title: string, o: Parameters<
 }
 
 /** A task group holding `tasks` one under another, with its top left corner at (x, y). Returns the group first, then its tasks. */
-export function taskGroup(id: string, tasks: TaskOutline[], x: number, y: number, specs: Specs, attributes: Attributes): Node[] {
+export function taskGroup(id: string, tasks: TaskOutline[], x: number, y: number, specs: NodeSpecs, attributes: Attributes): Node[] {
   const sizedTasks = tasks.map((t, i) => sized(`${id}-t${i + 1}`, t.type, t.title, t, specs, attributes, 120))
   let cy = y + GROUP_PAD
   const placed = sizedTasks.map((t) => {
@@ -118,8 +192,18 @@ export function taskGroup(id: string, tasks: TaskOutline[], x: number, y: number
   return [group, ...placed]
 }
 
+/** An item of a bucket, as `bucketDoc` builds it: a named list of tasks. */
+export type BucketItemOutline = {
+  /** The item's id, which prefixes the ids of its nodes. */
+  id: string
+  /** The item's name, as editors pick it. */
+  name: string
+  /** Its tasks, in order. */
+  tasks: TaskOutline[]
+}
+
 /** A bucket's document: each item is a named task group, laid out one under another. */
-export function bucketDoc(items: { id: string; name: string; tasks: TaskOutline[] }[], specs: Specs, attributes: Attributes): RoadmapDocT {
+export function bucketDoc(items: BucketItemOutline[], specs: NodeSpecs, attributes: Attributes): RoadmapDocT {
   const nodes: Node[] = []
   let y = 0
   for (const item of items) {
@@ -149,7 +233,7 @@ const TURN_OUT = 40
  * roadmap stays readable when it is fitted to the screen. Each step's task group hangs under it on a dotted connector. The route starts with a line into
  * the first step and turns down at the end of each row; a stage sits where its row begins, on the start line or on that turn.
  */
-export function outlineToDoc(outline: RoadmapOutline, specs: Specs, attributes: Attributes): RoadmapDocT {
+export function outlineToDoc(outline: RoadmapOutline, specs: NodeSpecs, attributes: Attributes): RoadmapDocT {
   const p = outline.id
   // A due date counted from another step names it by number here; in the document it names the step's id. One naming no other step is dropped.
   const due = (d: OutlineDueT | undefined, i: number): RelativeDueT | undefined => {
@@ -162,7 +246,7 @@ export function outlineToDoc(outline: RoadmapOutline, specs: Specs, attributes: 
   const route: { node: Node; step?: StepOutline }[] = [...steps.map((node, i) => ({ node: node as Node, step: outline.steps[i] })), { node: goal as Node }]
 
   // Each step's task group, laid out at the origin for now: it moves with its step below.
-  const groups = new Map<string, { nodes: Node[]; edges: Edge[]; id: string }>()
+  const groups = new Map<string, { nodes: Node[]; edges: DocEdgeT[]; id: string }>()
   route.forEach(({ node, step }, i) => {
     if (!step?.tasks?.length && !step?.imported) return
     const id = `${p}-g${i + 1}`
@@ -182,7 +266,7 @@ export function outlineToDoc(outline: RoadmapOutline, specs: Specs, attributes: 
   route.forEach((r, i) => (i === 0 || r.step?.stage ? rows.push([r]) : rows.at(-1)!.push(r)))
 
   const nodes: Node[] = []
-  const edges: Edge[] = []
+  const edges: DocEdgeT[] = []
   const stages: Stage[] = []
   const shift = (n: Node, dx: number, dy: number) => ({ ...n, x: Math.round(n.x + dx), y: Math.round(n.y + dy) })
   let top = 0
@@ -242,11 +326,19 @@ export function outlineToDoc(outline: RoadmapOutline, specs: Specs, attributes: 
   return { schemaVersion: 1, density: 'balanced', snap: true, rootNodeId: steps[0]!.id, stages, nodes, edges }
 }
 
+/** A citation of a node of a document built from an outline. */
+export type NodeCitation = {
+  /** The node's id in the document. */
+  nodeId: string
+  /** What it cites. */
+  cite: OutlineCiteT
+}
+
 /**
  * The sources each step and task of an outline cites, by the node ids `outlineToDoc` gives them. Tasks that come from a bucket are the bucket's own and
  * cite nothing here.
  */
-export function outlineCitations(outline: RoadmapOutline): { nodeId: string; cite: OutlineCiteT }[] {
+export function outlineCitations(outline: RoadmapOutline): NodeCitation[] {
   const p = outline.id
   return outline.steps.flatMap((s, i) => [
     ...(s.sources ?? []).map((cite) => ({ nodeId: `${p}-s${i + 1}`, cite })),

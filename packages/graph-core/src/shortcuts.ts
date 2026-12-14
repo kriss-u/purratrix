@@ -15,6 +15,7 @@ export const LINE_LEADER = 'L'
 
 /** One way of triggering something: a sequence of key presses (a single press for most shortcuts). */
 export type Binding = {
+  /** The shortcut's id, such as `undo`. */
   id: string
   /** Where it applies. Bindings only clash within one zone: the editor canvas, a text field, the viewer, and so on. */
   zone: string
@@ -24,7 +25,15 @@ export type Binding = {
   leaderOf?: string
 }
 
-export type Conflict = { a: string; b: string; why: 'same' | 'prefix' }
+/** Two bindings that can't both work (see the shortcut checks). */
+export type Conflict = {
+  /** One binding's id. */
+  a: string
+  /** The other's id. */
+  b: string
+  /** They are the same keys (`same`), or one starts the other (`prefix`), so the shorter would always win. */
+  why: 'same' | 'prefix'
+}
 
 /**
  * Every pair of bindings in one zone that cannot both work: they are the same presses, or one is the start of the other (so the shorter would fire

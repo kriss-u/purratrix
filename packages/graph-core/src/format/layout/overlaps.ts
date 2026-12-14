@@ -1,4 +1,5 @@
 import { nodeExtent } from '../../render/nodeRender.ts'
+import type { Sides } from '../../geometry.ts'
 import { type FlowNode, type StepData } from '../convert/index.ts'
 import { type Rect } from './types.ts'
 import { isContainer, absBox, parentOffset } from './geometry.ts'
@@ -6,7 +7,7 @@ import { isContainer, absBox, parentOffset } from './geometry.ts'
 /**
  * How far a step's drawing reaches beyond its own box (its start and end lines), which counts when deciding whether it overlaps another step.
  */
-export function reach(n: FlowNode): { top: number; right: number; bottom: number; left: number } {
+export function reach(n: FlowNode): Sides {
   const d = n.data as StepData
   return nodeExtent({ w: d.w, h: d.h, startLine: d.startLine, endLine: d.endLine })
 }
@@ -21,7 +22,8 @@ export function fullBox(n: FlowNode, byId: Map<string, FlowNode>): Rect {
 /** The space kept between two steps that were pushed apart. */
 const OVERLAP_GAP = 10
 
-export const touches = (a: Rect, b: Rect, gap: number) => a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
+/** Whether two boxes overlap, or come within `gap` pixels of each other. */
+export const touches = (a: Rect, b: Rect, gap: number): boolean => a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
 
 /**
  * Moves each of the given steps, groups included, to the closest spot where it does not overlap another one beside it. Steps in a

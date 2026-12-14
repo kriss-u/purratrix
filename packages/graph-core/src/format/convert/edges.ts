@@ -1,8 +1,19 @@
 import type { ConnectorSpec, Registry } from '../../render/types.ts'
+import type { RoadmapDocT } from '../../schema.ts'
 import { type FlowEdge } from './types.ts'
 
 /** How a connector's line is stroked, in the shape of the matching CSS properties, so the editor can pass it to React Flow as an edge's style. */
-export type StrokeStyle = { stroke: string; strokeWidth: number; strokeDasharray?: string; strokeLinecap?: 'round' }
+/** How a connector is stroked, as SVG presentation attributes in React style. */
+export type StrokeStyle = {
+  /** The line colour. */
+  stroke: string
+  /** The line width, in pixels. */
+  strokeWidth: number
+  /** The dash pattern, when the line is dashed or dotted. */
+  strokeDasharray?: string
+  /** Round line ends, for dotted lines. */
+  strokeLinecap?: 'round'
+}
 
 /**
  * Converts a connector registry spec into the stroke style React Flow draws for an edge.
@@ -17,13 +28,19 @@ export function edgeStyle(spec: ConnectorSpec | undefined): StrokeStyle {
   }
 }
 
+/** A canvas connector with the stroke React Flow draws it with. */
+export type StyledFlowEdge = FlowEdge & {
+  /** How React Flow strokes it. */
+  style: StrokeStyle
+}
+
 /**
  * Builds a React Flow edge from a document edge and the connector registry.
  */
 export function makeFlowEdge(
-  edge: { id: string; source: string; target: string; sourceHandle?: string; targetHandle?: string; connectorKey: string; via?: { x: number; y: number }[]; viaAuto?: boolean; ref?: { bucketId: string; edgeId: string }; overrides?: string[] },
+  edge: RoadmapDocT['edges'][number],
   registry: Registry,
-): FlowEdge & { style: StrokeStyle } {
+): StyledFlowEdge {
   return {
     id: edge.id,
     source: edge.source,

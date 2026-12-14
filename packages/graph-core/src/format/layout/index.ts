@@ -1,4 +1,4 @@
-export type { Pt, Rect } from './types.ts'
+export type { Box, Pt, Rect } from './types.ts'
 export { absBox, gluePath, parentOffset, runsSideways } from './geometry.ts'
 export { decoOf } from './decorations.ts'
 export * from './stages.ts'
