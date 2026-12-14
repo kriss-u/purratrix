@@ -1,5 +1,4 @@
-import type { ConditionClauseT } from '@purratrix/graph-core'
-import type { Imported, RoadmapOutline, TaskOutline } from './layout.ts'
+import type { ConditionClauseT, Imported, RoadmapOutline, TaskOutline } from '@purratrix/graph-core'
 
 /**
  * The example: Whisker Wood Cat Rescue, a made-up shelter. Its roadmaps use every part of Purratrix (categories, a schedule passed down a category,
