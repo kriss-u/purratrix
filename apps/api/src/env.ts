@@ -58,8 +58,15 @@ const EnvSchema = z.object({
   OIDC_CLIENT_ID: z.string().default('purratrix'),
   OIDC_CLIENT_SECRET: secret('OIDC_CLIENT_SECRET', 'dev-only-oidc-client-secret-0123456789abcdef'),
   OIDC_SCOPES: z.string().default('openid email profile'),
-  /** A claim in the ID token holding role names, such as `roles`. Roles found there are granted on top of the ones given in Purratrix. */
-  OIDC_ROLES_CLAIM: z.string().optional(),
+  /**
+   * A claim in the ID token holding role names. Roles found there are granted on top of the ones given in Purratrix. Defaults to `roles`, the
+   * claim the bundled Keycloak realm sends, so a missing line in .env doesn't quietly ignore them. Set it to `none` to manage roles only in
+   * Purratrix (an empty value means unset here, so it can't be the off switch).
+   */
+  OIDC_ROLES_CLAIM: z
+    .string()
+    .default('roles')
+    .transform((v) => (v === 'none' ? undefined : v)),
   /**
    * Treat the provider's email addresses as verified even without `email_verified: true`. Only for providers that never send the claim but do
    * own the addresses (a company directory). Keycloak sends it, so leave this off with the bundled setup.
