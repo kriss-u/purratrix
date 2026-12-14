@@ -14,7 +14,8 @@
     "schema:watch": "node --watch src/print-schema.ts",
     "db:generate": "drizzle-kit generate",
     "db:deploy": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "worker": "node src/worker.ts"
   },
   "devDependencies": {
     "@types/html-to-text": "^9.0.4",
@@ -33,6 +34,7 @@
     "@pothos/core": "^4.18.1",
     "@pothos/plugin-scope-auth": "^4.6.0",
     "@purratrix/graph-core": "workspace:*",
+    "bullmq": "^6.7.14",
     "dotenv": "^18.0.9",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.7",

@@ -97,6 +97,10 @@ const EnvSchema = z.object({
   AI_MAX_RUNS_PER_DAY: z.coerce.number().int().min(0).default(50),
   /** Seconds to wait for one answer. Local models on a small machine can be slow. */
   AI_TIMEOUT_SECONDS: z.coerce.number().int().min(10).default(300),
+  /** Work through queued runs inside the API process. Turn it off when `node src/worker.ts` runs them in a process of its own. */
+  AI_WORKER: z.stringbool().default(true),
+  /** Runs worked on at once. A free tier or a local model answers one request at a time. */
+  AI_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
 }).refine((e) => !e.AI_BASE_URL === !e.AI_MODEL, { message: 'Set AI_BASE_URL and AI_MODEL together, or neither', path: ['AI_MODEL'] })
 
 // An empty line in .env (`SMTP_USER=`) means unset, as it does to Docker Compose's `${VAR:-default}`, so both pick the same default.

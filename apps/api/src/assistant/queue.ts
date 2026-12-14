@@ -1,0 +1,27 @@
+import { Queue, Worker } from 'bullmq'
+import { env } from '../env.ts'
+import { newRedis } from '../redis.ts'
+import { processRun } from './runs.ts'
+
+/**
+ * Runs wait in a queue in Valkey, so a slow model never holds up a request and a restart doesn't lose them. One run at a time by default: a free tier or
+ * a local model answers one request at once anyway.
+ */
+const QUEUE = 'assistant'
+let queue: Queue | null = null
+
+export async function enqueueRun(runId: string): Promise<void> {
+  queue ??= new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }) })
+  // A run that fails is stored as failed by processRun, so the job itself is never retried (that would spend tokens twice).
+  await queue.add('draft', { runId }, { jobId: runId, attempts: 1, removeOnComplete: 1000, removeOnFail: 1000 })
+}
+
+/** Starts working through the queue in this process. Returns a function that stops it, letting the current run finish. */
+export function startAssistantWorker(): () => Promise<void> {
+  const worker = new Worker(QUEUE, async (job) => processRun(String(job.data.runId)), { connection: newRedis({ maxRetriesPerRequest: null }), concurrency: env.AI_CONCURRENCY })
+  worker.on('error', (e) => console.error('assistant worker', e.message))
+  return async () => {
+    await worker.close()
+    await queue?.close()
+  }
+}
