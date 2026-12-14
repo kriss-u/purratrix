@@ -1,5 +1,6 @@
 type AssistantRun {
   baseRev: Int
+  changes: RunChanges
   citations: [Citation!]!
   createdAt: String!
   errorCode: String
@@ -14,6 +15,19 @@ type AssistantRun {
   summary: String
   tokensIn: Int!
   tokensOut: Int!
+}
+
+type AssistantRunEvent {
+  id: String!
+  n: Int
+  ok: Boolean
+  text: String
+  type: String!
+}
+
+type AssistantRunEvents {
+  cursor: String
+  events: [AssistantRunEvent!]!
 }
 
 type AssistantStatus {
@@ -200,6 +214,8 @@ type Mutation {
   signOut: String!
   signOutEverywhere: String!
   startAssistantDraft(instruction: String, roadmapId: PublicID!): AssistantRun!
+  startAssistantRevise(instruction: String!, roadmapId: PublicID!): AssistantRun!
+  stopAssistantRun(id: PublicID!): AssistantRun!
   unpublishRoadmap(roadmapId: PublicID!): Boolean!
   updateUserAccess(disabled: Boolean, roles: [String!], userId: PublicID!): User!
 }
@@ -272,6 +288,8 @@ type Query {
   adminAttributes: [Attribute!]!
   adminRoadmaps: [RoadmapSummary!]!
   assistantRun(id: PublicID!): AssistantRun!
+  assistantRunEvents(after: String, id: PublicID!): AssistantRunEvents!
+  assistantRunPreview(id: PublicID!): JSON
   assistantRuns(roadmapId: PublicID!): [AssistantRun!]!
   assistantStatus: AssistantStatus!
   attributes: [Attribute!]!
@@ -303,6 +321,11 @@ type RegistryEntry {
   state: String!
 }
 
+type RemovedItem {
+  nodeId: String!
+  title: String!
+}
+
 type RoadmapAccess {
   access: String!
   accessCondition: JSON!
@@ -329,6 +352,12 @@ type RoadmapSummary {
   slug: String!
   term: JSON
   title: String!
+}
+
+type RunChanges {
+  added: [String!]!
+  changed: [String!]!
+  removed: [RemovedItem!]!
 }
 
 type SaveBucketResult {

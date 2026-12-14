@@ -1,0 +1,1 @@
+ALTER TABLE "assistant_run" ADD COLUMN "changes" jsonb;

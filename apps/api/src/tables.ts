@@ -525,6 +525,8 @@ export const assistantRun = pgTable(
     proposedConfig: jsonb('proposed_config'),
     /** Node ids and what they cite, by the source's number in assistant_run_source. */
     citations: jsonb('citations'),
+    /** For a revision: the steps and tasks it adds, changes and removes, worked out when it finished, so the review still shows them after the draft moves on. */
+    changes: jsonb('changes'),
     summary: text('summary'),
     tokensIn: integer('tokens_in').notNull().default(0),
     tokensOut: integer('tokens_out').notNull().default(0),

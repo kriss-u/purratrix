@@ -11,7 +11,16 @@ export type ChatMessage =
   | { role: 'tool'; toolCallId: string; content: string }
 /** A tool the model may call, with its arguments as a JSON Schema. */
 export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> }
-export type ChatRequest = { messages: ChatMessage[]; tools?: ToolSpec[]; json?: boolean; maxTokens: number }
+export type ChatRequest = {
+  messages: ChatMessage[]
+  tools?: ToolSpec[]
+  json?: boolean
+  maxTokens: number
+  /** Called with each piece of the answer's text as it arrives. When given, the answer is streamed. */
+  onText?: (delta: string) => void
+  /** Ends the request early: the person pressed Stop. */
+  signal?: AbortSignal
+}
 export type ChatResult = { content: string | null; toolCalls: ToolCall[]; finish: string; usage: { input: number; output: number } }
 
 export interface Provider {
@@ -22,7 +31,7 @@ export interface Provider {
  * What can go wrong, as codes the API can pass on. The provider's own error text is never passed on: it can hold the request (and so the sources) or
  * details of the account.
  */
-export type AiErrorCode = 'AI_RATE_LIMITED' | 'AI_UNAVAILABLE' | 'AI_REJECTED' | 'AI_BAD_RESPONSE' | 'AI_TIMEOUT'
+export type AiErrorCode = 'AI_RATE_LIMITED' | 'AI_UNAVAILABLE' | 'AI_REJECTED' | 'AI_BAD_RESPONSE' | 'AI_TIMEOUT' | 'AI_CANCELLED'
 export class AiError extends Error {
   code: AiErrorCode
   status?: number
@@ -78,6 +87,7 @@ export class OpenAICompatible implements Provider {
       temperature: 0.2,
       ...(request.tools?.length && { tools: request.tools.map((t) => ({ type: 'function', function: t })), tool_choice: 'auto' }),
       ...(request.json && jsonMode && !request.tools?.length && { response_format: { type: 'json_object' } }),
+      ...(request.onText && { stream: true }),
     })
     for (let attempt = 0; ; attempt++) {
       let res: Response
@@ -86,10 +96,11 @@ export class OpenAICompatible implements Provider {
           method: 'POST',
           headers: { 'content-type': 'application/json', ...(apiKey && { authorization: `Bearer ${apiKey}` }) },
           body,
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: request.signal ? AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
           redirect: 'error',
         })
       } catch (e) {
+        if (request.signal?.aborted) throw new AiError('AI_CANCELLED')
         const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
         if (attempt < retries && !timedOut) {
           await sleep(backoff(attempt))
@@ -109,6 +120,7 @@ export class OpenAICompatible implements Provider {
         await res.body?.cancel()
         throw new AiError('AI_REJECTED', res.status)
       }
+      if (request.onText) return readStream(res, request)
       const parsed = Answer.safeParse(await res.json().catch(() => null))
       if (!parsed.success) throw new AiError('AI_BAD_RESPONSE')
       const choice = parsed.data.choices[0]!
@@ -123,6 +135,92 @@ export class OpenAICompatible implements Provider {
         usage: { input: parsed.data.usage?.prompt_tokens ?? 0, output: parsed.data.usage?.completion_tokens ?? 0 },
       }
     }
+  }
+}
+
+const Chunk = z.object({
+  choices: z
+    .array(
+      z.object({
+        delta: z
+          .object({
+            content: z.string().nullish(),
+            tool_calls: z
+              .array(z.object({ index: z.number().optional(), id: z.string().nullish(), function: z.object({ name: z.string().nullish(), arguments: z.string().nullish() }).nullish() }))
+              .nullish(),
+          })
+          .nullish(),
+        finish_reason: z.string().nullish(),
+      }),
+    )
+    .nullish(),
+  usage: z.object({ prompt_tokens: z.number().nullish(), completion_tokens: z.number().nullish() }).nullish(),
+})
+
+/**
+ * Reads a streamed answer (server-sent events, one JSON chunk per `data:` line) into the same result a plain answer gives, passing the text on as it
+ * comes. Tool calls arrive in pieces by index and are put back together. A server that doesn't report usage when streaming is estimated from the text.
+ */
+async function readStream(res: Response, request: ChatRequest): Promise<ChatResult> {
+  if (!res.body) throw new AiError('AI_BAD_RESPONSE')
+  let content = ''
+  let finish = 'stop'
+  let usage: ChatResult['usage'] | null = null
+  const calls: { id?: string; name: string; arguments: string }[] = []
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let done = false
+  const take = (line: string) => {
+    if (!line.startsWith('data:')) return
+    const data = line.slice(5).trim()
+    if (data === '[DONE]') return void (done = true)
+    let json: unknown
+    try {
+      json = JSON.parse(data)
+    } catch {
+      throw new AiError('AI_BAD_RESPONSE')
+    }
+    const chunk = Chunk.safeParse(json)
+    if (!chunk.success) throw new AiError('AI_BAD_RESPONSE')
+    if (chunk.data.usage?.prompt_tokens != null) usage = { input: chunk.data.usage.prompt_tokens, output: chunk.data.usage.completion_tokens ?? 0 }
+    for (const choice of chunk.data.choices ?? []) {
+      if (choice.finish_reason) finish = choice.finish_reason
+      const text = choice.delta?.content
+      if (text) {
+        content += text
+        request.onText!(text)
+      }
+      for (const [i, c] of (choice.delta?.tool_calls ?? []).entries()) {
+        const at = c.index ?? i
+        const call = (calls[at] ??= { name: '', arguments: '' })
+        if (c.id) call.id = c.id
+        if (c.function?.name) call.name += c.function.name
+        if (c.function?.arguments) call.arguments += c.function.arguments
+      }
+    }
+  }
+  try {
+    for await (const piece of res.body as unknown as AsyncIterable<Uint8Array>) {
+      buffer += decoder.decode(piece, { stream: true })
+      let nl: number
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        take(buffer.slice(0, nl).replace(/\r$/, ''))
+        buffer = buffer.slice(nl + 1)
+      }
+      if (done) break
+    }
+    if (buffer.trim()) take(buffer.trim())
+  } catch (e) {
+    if (e instanceof AiError) throw e
+    if (request.signal?.aborted) throw new AiError('AI_CANCELLED')
+    throw new AiError(e instanceof Error && e.name === 'TimeoutError' ? 'AI_TIMEOUT' : 'AI_UNAVAILABLE')
+  }
+  const sent = request.messages.reduce((n, m) => n + estimateTokens(m.content ?? '') + ('toolCalls' in m ? estimateTokens(JSON.stringify(m.toolCalls ?? [])) : 0), 0)
+  return {
+    content: content || null,
+    toolCalls: calls.filter((c) => c?.name).map((c, i) => ({ id: c.id ?? `call_${i}`, name: c.name, arguments: c.arguments || '{}' })),
+    finish,
+    usage: usage ?? { input: sent, output: estimateTokens(content + calls.map((c) => c?.arguments ?? '').join('')) },
   }
 }
 
@@ -145,10 +243,13 @@ export class FakeProvider implements Provider {
   }
 
   async chat(request: ChatRequest): Promise<ChatResult> {
-    this.requests.push(structuredClone(request))
+    const { onText: _t, signal: _s, ...data } = request
+    this.requests.push(structuredClone(data))
     const next = this.script.shift()
     if (!next) throw new AiError('AI_UNAVAILABLE')
     const r = typeof next === 'function' ? next(request) : next
+    if (request.signal?.aborted) throw new AiError('AI_CANCELLED')
+    if (request.onText && r.content) for (let i = 0; i < r.content.length; i += 40) request.onText(r.content.slice(i, i + 40))
     return { content: r.content ?? null, toolCalls: r.toolCalls ?? [], finish: r.finish ?? 'stop', usage: r.usage ?? { input: 100, output: 50 } }
   }
 }

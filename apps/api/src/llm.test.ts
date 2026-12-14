@@ -98,3 +98,45 @@ test('a server that does not answer in time is a timeout', async () => {
     s.close()
   }
 })
+
+/** A streamed reply: one server-sent event per chunk, then [DONE]. */
+const sse = (chunks: unknown[]) => (_: IncomingMessage, __: unknown, res: ServerResponse) => {
+  res.writeHead(200, { 'content-type': 'text/event-stream' })
+  for (const c of chunks) res.write(`data: ${JSON.stringify(c)}\n\n`)
+  res.end('data: [DONE]\n\n')
+}
+
+test('a streamed answer passes its text on as it comes and puts tool calls back together', async () => {
+  const s = await stub([
+    sse([
+      { choices: [{ delta: { content: 'Adding ' } }] },
+      { choices: [{ delta: { content: 'a step.' } }] },
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'add_step', arguments: '{"after":"s1",' } }] } }] },
+      { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"title":"Pay"}' } }] }, finish_reason: 'tool_calls' }] },
+      { choices: [], usage: { prompt_tokens: 40, completion_tokens: 9 } },
+    ]),
+  ])
+  try {
+    const pieces: string[] = []
+    const r = await client(s.url).chat({ messages: [{ role: 'user', content: 'hi' }], maxTokens: 100, tools: [{ name: 'add_step', description: 'x', parameters: {} }], onText: (t) => pieces.push(t) })
+    assert.deepEqual(pieces, ['Adding ', 'a step.'])
+    assert.equal(r.content, 'Adding a step.')
+    assert.deepEqual(r.toolCalls, [{ id: 'c1', name: 'add_step', arguments: '{"after":"s1","title":"Pay"}' }])
+    assert.equal(r.finish, 'tool_calls')
+    assert.deepEqual(r.usage, { input: 40, output: 9 })
+    assert.equal(s.seen[0]!.body.stream, true)
+  } finally {
+    await s.close()
+  }
+})
+
+test('Stop ends a request that is still waiting, as AI_CANCELLED', async () => {
+  const s = await stub([() => {}])
+  try {
+    const abort = new AbortController()
+    setTimeout(() => abort.abort(), 50)
+    await assert.rejects(client(s.url).chat({ messages: [{ role: 'user', content: 'hi' }], maxTokens: 100, onText: () => {}, signal: abort.signal }), (e: unknown) => e instanceof AiError && e.code === 'AI_CANCELLED')
+  } finally {
+    s.close()
+  }
+})
