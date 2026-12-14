@@ -1,7 +1,7 @@
 import type { RoadmapDocT } from '@purratrix/graph-core'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { flowToDoc, type FlowEdge, type FlowNode } from '../convert'
+import { flowToDoc, type FlowEdge, type FlowNode } from '../flow'
 import { HISTORY_LIMIT, HISTORY_MERGE_MS } from '../editorConstants'
 import type { Snapshot } from '../editorTypes'
 import { isTypingTarget } from '../editorUtils'

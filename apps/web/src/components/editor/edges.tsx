@@ -3,7 +3,7 @@
 import { BaseEdge, getSmoothStepPath, useReactFlow, type EdgeProps } from '@xyflow/react'
 import { axisOfSide, defaultPolyline, orthogonalize, roundedPath, type Side } from '@purratrix/graph-core'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import type { FlowEdge, FlowNode } from './convert'
+import type { FlowEdge, FlowNode } from './flow'
 
 type Pt = { x: number; y: number }
 

@@ -1,6 +1,6 @@
 import { useReactFlow, type Node, type NodeProps } from '@xyflow/react'
 import { useState } from 'react'
-import type { StageData } from '../convert'
+import type { StageData } from '../flow'
 import { fontStyle, type DrawnFont } from './drawnText'
 import { InlineEdit } from './InlineEdit'
 import { useNodeActions } from './NodeActions'

@@ -3,7 +3,7 @@ import type { ConnectorChoice } from './useEditorKeys'
 import type { Registry } from '@purratrix/graph-core'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
-import { makeFlowEdge, type FlowEdge, type FlowNode, type StepData } from '../convert'
+import { makeFlowEdge, type FlowEdge, type FlowNode, type StepData } from '../flow'
 import type { Side } from '../editorTypes'
 import { newId, pinned, sameLink } from '../editorUtils'
 

@@ -1,9 +1,10 @@
-import { defaultPolyline, pathHits, ROUTE_MARGIN, routedPolyline, sidePoint, type Side } from '@purratrix/graph-core'
-import { type FlowEdge, type FlowNode } from '../convert'
-import { type Pt, type Rect } from './types'
-import { absBox, polylineOf } from './geometry'
-import { isManual } from './connectors'
-import { BoxIndex } from './spatial'
+import { defaultPolyline, routedPolyline, sidePoint, type Side } from '../../render/edges.ts'
+import { pathHits, ROUTE_MARGIN } from '../../route.ts'
+import { type FlowEdge, type FlowNode } from '../convert/index.ts'
+import { type Pt, type Rect } from './types.ts'
+import { absBox, polylineOf } from './geometry.ts'
+import { isManual } from './connectors.ts'
+import { BoxIndex } from './spatial.ts'
 
 /** Whether a path leaves its first side and arrives at its last side straight on: along the direction the side faces, not along the step's edge. */
 export function meetsSquare(path: Pt[], from: Side, to: Side): boolean {

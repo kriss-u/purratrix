@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Flex, Stack, Text } from '@chakra-ui/react'
-import type { FlowNode, StepData } from '../convert'
+import type { FlowNode, StepData } from '../flow'
 
 const FIELD_NAMES: Record<string, string> = {
   title: 'title', details: 'details', links: 'links', checkedOn: 'last checked', condition: 'who it is for', deadline: 'deadline', conditionText: 'note',

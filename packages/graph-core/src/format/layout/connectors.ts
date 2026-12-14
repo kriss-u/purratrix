@@ -1,7 +1,8 @@
-import { axisOfSide, defaultPolyline, orthogonalize, routedPolyline, sidePoint, type Side } from '@purratrix/graph-core'
-import { type FlowEdge, type FlowNode } from '../convert'
-import { type Pt, type Rect } from './types'
-import { absBox } from './geometry'
+import { axisOfSide, orthogonalize } from '../../route.ts'
+import { defaultPolyline, routedPolyline, sidePoint, type Side } from '../../render/edges.ts'
+import { type FlowEdge, type FlowNode } from '../convert/index.ts'
+import { type Pt, type Rect } from './types.ts'
+import { absBox } from './geometry.ts'
 
 /**
  * What a connector between two steps has to keep clear of: every other step and every group, except the groups the two steps are in (the

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
+import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../flow'
 
 /** The nodes and edges as drawn: flagged steps, the group a dragged step would join, raised selections, and the connector a stage would glue to. */
 export function useDisplayGraph({ nodes, edges, held, groupHint, glueHint }: { nodes: FlowNode[]; edges: FlowEdge[]; held: Set<string>; groupHint: string | null; glueHint: { connectorId: string; point: { x: number; y: number } } | null }) {

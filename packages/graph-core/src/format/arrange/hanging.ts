@@ -1,6 +1,6 @@
-import type { FlowNode, StepData } from '../convert'
-import type { ArrangeContext } from './context'
-import type { Box } from './shared'
+import type { FlowNode, StepData } from '../convert/index.ts'
+import type { ArrangeContext } from './context.ts'
+import type { Box } from './shared.ts'
 
 /** Puts what hangs on a group beside it, on the side away from the route. */
 export function placeSatellites(ctx: ArrangeContext, groupId: string, dir: 1 | -1): void {

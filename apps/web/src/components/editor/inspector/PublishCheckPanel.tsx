@@ -1,6 +1,6 @@
 import { Box, Button, Flex, Heading, Stack, Text } from '@chakra-ui/react'
 import { leadMarker, type CompileIssue, type Registry } from '@purratrix/graph-core'
-import type { FlowNode } from '../convert'
+import type { FlowNode } from '../flow'
 import type { LineKind } from '../editorTypes'
 import { SidePicker } from '../SidePicker'
 import { IssueList } from './IssueList'

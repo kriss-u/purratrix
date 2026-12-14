@@ -1,7 +1,9 @@
-import { edgeSides, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
-import { CONTAINER_TYPES, type StepData, type FlowNode, type FlowEdge } from './types'
-import { stageCorner } from './stage'
-import { makeFlowEdge } from './edges'
+import { edgeSides } from '../../render/edges.ts'
+import type { Registry } from '../../render/types.ts'
+import type { RoadmapDocT } from '../../schema.ts'
+import { CONTAINER_TYPES, type StepData, type FlowNode, type FlowEdge } from './types.ts'
+import { stageCorner } from './stage.ts'
+import { makeFlowEdge } from './edges.ts'
 
 /**
  * Turns a saved roadmap document into React Flow nodes and edges. Children of a container get

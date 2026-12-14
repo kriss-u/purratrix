@@ -1,4 +1,4 @@
-import type { FlowEdge, FlowNode } from './convert'
+import type { FlowEdge, FlowNode } from './flow'
 
 /**
  * What is selected on the canvas. With several nodes selected there is nothing single to inspect. Box-selecting a node also selects its

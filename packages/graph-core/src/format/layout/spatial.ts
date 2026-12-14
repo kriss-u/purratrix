@@ -1,4 +1,4 @@
-import { type Rect } from './types'
+import { type Rect } from './types.ts'
 
 /** An obstacle: a step or group's id and its box in canvas coordinates. */
 export type Obstacle = { id: string; box: Rect }
@@ -9,11 +9,10 @@ export type Obstacle = { id: string; box: Rect }
  */
 export class BoxIndex {
   private cells = new Map<number, Obstacle[]>()
+  private cell: number
 
-  constructor(
-    items: Obstacle[],
-    private cell = 240,
-  ) {
+  constructor(items: Obstacle[], cell = 240) {
+    this.cell = cell
     for (const o of items) {
       const [c0, r0, c1, r1] = this.span(o.box.x, o.box.y, o.box.x + o.box.w, o.box.y + o.box.h)
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) this.push(c, r, o)

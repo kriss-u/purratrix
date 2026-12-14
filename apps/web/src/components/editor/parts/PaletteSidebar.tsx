@@ -1,6 +1,6 @@
 import { Badge, Box, Button, Flex, Stack, Text } from '@chakra-ui/react'
 import { LEGACY_MARKER_TYPES, BLOCK_TYPE_KEY, NODE_LEADER, termLabel, type Registry } from '@purratrix/graph-core'
-import { OVERLAY_TYPES } from '../convert'
+import { OVERLAY_TYPES } from '../flow'
 import { STAGE_KEY } from '../editorConstants'
 import type { Banner, LibraryBucket } from '../editorTypes'
 import { PaletteSwatch } from '../PaletteSwatch'

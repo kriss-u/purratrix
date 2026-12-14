@@ -1,8 +1,7 @@
 import { useEdgesState, useNodesState } from '@xyflow/react'
 import { hasLinks, migrateMarkers, parseRoadmapDoc, resolveRefs, RoadmapDoc, trackOverrides, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Density } from '../arrange'
-import { docToFlow, flowToDoc, type FlowEdge, type FlowNode } from '../convert'
+import { type Density, docToFlow, flowToDoc, type FlowEdge, type FlowNode } from '../flow'
 import type { EditorProps } from '../editorTypes'
 
 /**

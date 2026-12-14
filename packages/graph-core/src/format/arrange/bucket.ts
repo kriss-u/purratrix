@@ -1,7 +1,9 @@
-import { minNodeHeight, tightNodeWidth, type Density, type Registry } from '@purratrix/graph-core'
-import { decoOf } from '../layout'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
-import { distributeGroupItems, shrinkGroups } from './groups'
+import { minNodeHeight, tightNodeWidth } from '../../render/nodeMetrics.ts'
+import type { Density } from '../../density.ts'
+import type { Registry } from '../../render/types.ts'
+import { decoOf } from '../layout/index.ts'
+import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert/index.ts'
+import { distributeGroupItems, shrinkGroups } from './groups.ts'
 
 /** What auto format does besides placing the route. Each part can be switched off on its own. */
 export type FormatOptions = { shrinkNodes: boolean; spread: boolean; shrinkGroups: boolean }

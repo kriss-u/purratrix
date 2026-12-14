@@ -1,5 +1,5 @@
 import { leadAnchor, leadEnd, leadMarker } from '@purratrix/graph-core'
-import type { StepData } from '../convert'
+import type { StepData } from '../flow'
 import type { LineKind } from '../editorTypes'
 import type { NodeActions } from './NodeActions'
 

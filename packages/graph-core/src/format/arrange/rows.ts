@@ -1,6 +1,6 @@
-import type { ArrangeContext } from './context'
-import { hangUnder, placeBeside, placeSatellites } from './hanging'
-import { ROW_WIDTH } from './shared'
+import type { ArrangeContext } from './context.ts'
+import { hangUnder, placeBeside, placeSatellites } from './hanging.ts'
+import { ROW_WIDTH } from './shared.ts'
 
 /** Splits the route into rows: as many steps as fit in the width. */
 function splitRows(ctx: ArrangeContext): string[][] {

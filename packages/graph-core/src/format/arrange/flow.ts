@@ -1,9 +1,10 @@
-import { type Density, type Registry } from '@purratrix/graph-core'
-import { autoRoute, autoSides, clearStages, fitGroups, nearestConnector, placeStages, pushForLabels, resolveOverlaps, squareUpBends } from '../layout'
-import { type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
-import { fitHeights } from './fit'
-import { arrangeLayout } from './layout'
-import { formatNodes, type FormatOptions } from './bucket'
+import type { Density } from '../../density.ts'
+import type { Registry } from '../../render/types.ts'
+import { autoRoute, autoSides, clearStages, fitGroups, makeRoomFor, nearestConnector, placeStages, pushForLabels, resolveOverlaps, squareUpBends } from '../layout/index.ts'
+import { type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert/index.ts'
+import { fitHeights } from './fit.ts'
+import { arrangeLayout } from './layout.ts'
+import { formatNodes, type FormatOptions } from './bucket.ts'
 
 /**
  * Runs the whole auto-arrange on a canvas: formats (as asked: nodes shrunk to their text, steps spread evenly in their groups, groups shrunk to hold them), fits the heights, places the route (see arrangeLayout), glues stages to the
@@ -54,4 +55,19 @@ export function settleFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Regis
   const routed = squareUpBends(next, autoRoute(next, autoSides(next, edges)))
   next = placeStages(clearStages(next, routed), routed)
   return { nodes: next, edges: routed }
+}
+
+/**
+ * What the editor does when steps are dropped on the canvas: they stay where they were put, their neighbours give way, the groups holding them grow and push
+ * their own neighbours in turn, and then the canvas settles (see `settleFlow`). The server uses it to place steps it adds without moving the rest of a
+ * roadmap that an editor laid out by hand.
+ */
+export function placeFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Registry, ids: string[]): { nodes: FlowNode[]; edges: FlowEdge[] } {
+  let next = fitGroups(pushForLabels(placeStages(nodes, edges), registry), registry)
+  next = fitGroups(makeRoomFor(next, ids), registry)
+  const holders = new Set<string>()
+  const byId = new Map(next.map((n) => [n.id, n]))
+  for (const id of ids) for (let p = byId.get(id)?.parentId; p && !holders.has(p); p = byId.get(p)?.parentId) holders.add(p)
+  if (holders.size) next = fitGroups(makeRoomFor(next, [...holders]), registry)
+  return settleFlow(next, edges, registry)
 }

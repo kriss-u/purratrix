@@ -1,7 +1,7 @@
 import { RoadmapDoc, type CompileIssue, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { docToFlow, type FlowEdge, type FlowNode } from '../convert'
+import { docToFlow, type FlowEdge, type FlowNode } from '../flow'
 import { AUTOSAVE_DELAY_MS } from '../editorConstants'
 import type { SaveStatus } from '../editorTypes'
 import type { useEditorBackend } from '../useEditorBackend'
