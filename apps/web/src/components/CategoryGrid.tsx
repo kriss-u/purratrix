@@ -3,6 +3,7 @@
 import { Badge, Box, Button, Flex, Grid, Text } from '@chakra-ui/react'
 import NextLink from 'next/link'
 import { useMemo, useState } from 'react'
+import type { Labels } from '@purratrix/graph-core'
 import { CopyToIcon } from '@/components/editor/icons'
 
 export type CategoryCard = {
@@ -37,10 +38,10 @@ function Filter({ label, options, value, onChange }: { label: string; options: s
 
 /**
  * The home page's browse section (hi-fi HOME-C1): a card for each category with roadmaps (see categoryCards in the API), filtered by the kind of row
- * (degree level) and by the top-level category it is under (college). A card has no status badge of its own: each row says for itself, with a link
+ * (a degree level, say) and by the top-level category it is under (a college), each filter named by its label. A card has no status badge of its own: each row says for itself, with a link
  * to its roadmap when it is available or a "Coming soon" tag when it is not. A card's own roadmaps are listed by title.
  */
-export function CategoryGrid({ cards }: { cards: CategoryCard[] }) {
+export function CategoryGrid({ cards, labels }: { cards: CategoryCard[]; labels: Pick<Labels, 'filterTop' | 'filterRows'> }) {
   const [level, setLevel] = useState('')
   const [top, setTop] = useState('')
   const families = useMemo(() => [...new Set(cards.flatMap((p) => p.rows.filter((l) => l.key !== p.id).map((l) => family(l.name))))], [cards])
@@ -50,14 +51,14 @@ export function CategoryGrid({ cards }: { cards: CategoryCard[] }) {
   return (
     <Box>
       <Flex justify="space-between" align="center" wrap="wrap" gap="3" mb="4">
-        <Filter label="Degree:" options={families} value={level} onChange={setLevel} />
-        <Filter label="College:" options={tops} value={top} onChange={setTop} />
+        <Filter label={`${labels.filterRows}:`} options={families} value={level} onChange={setLevel} />
+        <Filter label={`${labels.filterTop}:`} options={tops} value={top} onChange={setTop} />
       </Flex>
       <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }} gap="5">
         {shown.map((p) => (
             <Box key={p.id} borderWidth="1px" borderColor="gray.200" borderRadius="lg" p="6" bg="white">
               <Text fontSize="xl" fontWeight="semibold">{p.name}</Text>
-              {/* The short form (CSE, CHE) is what students say, so it sits with where the card is, set apart by a thin divider. */}
+              {/* The short form (CSE, CHE) is what readers say, so it sits with where the card is, set apart by a thin divider. */}
               {(p.abbreviation || p.context.length > 0) && (
                 <Flex align="center" gap="2" fontSize="sm" color="gray.600">
                   {p.abbreviation && <Text as="span" fontWeight="bold" letterSpacing="0.04em" color="gray.800" aria-label={`Short name ${p.abbreviation}`}>{p.abbreviation}</Text>}
@@ -74,7 +75,7 @@ export function CategoryGrid({ cards }: { cards: CategoryCard[] }) {
                       l.roadmaps.map((r) => (
                         <Flex key={r.slug} justify="space-between" align="center" gap="3" fontSize="sm">
                           <Text>{l.roadmaps.length > 1 || l.key === p.id ? r.title : l.name}</Text>
-                          <NextLink href={`/programs/${r.slug}`} aria-label={`View roadmap: ${p.name}, ${l.name}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 500, textDecoration: 'underline', whiteSpace: 'nowrap' }}>
+                          <NextLink href={`/roadmaps/${r.slug}`} aria-label={`View roadmap: ${p.name}, ${l.name}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 500, textDecoration: 'underline', whiteSpace: 'nowrap' }}>
                             View roadmap
                             <CopyToIcon />
                           </NextLink>

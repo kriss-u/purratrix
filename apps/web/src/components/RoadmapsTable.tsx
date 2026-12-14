@@ -147,7 +147,7 @@ export function RoadmapsTable({ roadmaps, periods, categories, within, emptyText
                     <CloneRoadmapDialog source={r} periods={periods} categories={categories} />
                     {r.isPublished && (
                       <Button asChild size="sm" variant="ghost">
-                        <NextLink href={`/programs/${r.slug}`} target="_blank" rel="noopener"><ExternalIcon />View live</NextLink>
+                        <NextLink href={`/roadmaps/${r.slug}`} target="_blank" rel="noopener"><ExternalIcon />View live</NextLink>
                       </Button>
                     )}
                     {r.isPublished && (
@@ -174,7 +174,7 @@ export function RoadmapsTable({ roadmaps, periods, categories, within, emptyText
               <Dialog.Body>
                 <Stack gap="2" fontSize="sm">
                   <Text>The roadmap leaves the public site and the home page right away, and anyone with its link sees a page that does not exist.</Text>
-                  <Text>Nothing is deleted. Your draft stays as it is, students keep their answers and progress, and publishing again brings it all back.</Text>
+                  <Text>Nothing is deleted. Your draft stays as it is, people who follow it keep their answers and progress, and publishing again brings it all back.</Text>
                   {failure && <Text role="alert" color="fg.error">{failure}</Text>}
                 </Stack>
               </Dialog.Body>

@@ -176,6 +176,13 @@
       "when": 1797219687007,
       "tag": "0024_bucket_links",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797219993345,
+      "tag": "0025_site_labels",
+      "breakpoints": true
     }
   ]
 }

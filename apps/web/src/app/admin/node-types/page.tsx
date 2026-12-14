@@ -38,7 +38,7 @@ export default async function NodeTypesPage() {
       <Flex direction="column" gap="1" mb="6">
         <Heading as="h1" fontSize="3xl" fontWeight="bold">Node types</Heading>
         <Text color="gray.700" maxW="720px">
-          The kinds of step a roadmap is drawn with. Students see each one in the legend, under its group, with what it means, so keep the names and meanings in plain words. A change here shows on every roadmap.
+          The kinds of step a roadmap is drawn with. Readers see each one in the legend, under its group, with what it means, so keep the names and meanings in plain words. A change here shows on every roadmap.
         </Text>
       </Flex>
       <NodeTypesAdmin registry={buildRegistry(data.registry)} />

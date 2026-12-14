@@ -149,6 +149,7 @@ type Mutation {
   setCategorySchedule(id: PublicID!, scheduleId: PublicID): Category!
   setDeadlinesLocked(locked: Boolean!, roadmapId: PublicID!): TermState!
   setHideInapplicable(hide: Boolean!, roadmapId: PublicID!): PersonalRoadmap!
+  setLabels(labels: JSON!): JSON!
   setMemberValues(userId: PublicID!, values: JSON!): User!
   setPeriodArchived(archived: Boolean!, key: String!): Period!
   setRoadmapAccess(access: String!, condition: JSON, roadmapId: PublicID!): RoadmapAccess!
@@ -227,6 +228,7 @@ type Query {
   deadlineTypes: [DeadlineType!]!
   draft(roadmapId: PublicID!): Draft!
   health: Boolean!
+  labels: JSON!
   periods: [Period!]!
   publishedBuckets: [PublishedBucket!]!
   registry: [RegistryEntry!]!

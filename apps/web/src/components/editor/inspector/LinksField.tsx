@@ -8,7 +8,7 @@ export function LinksField({ links, onChange }: { links: Link[]; onChange: (link
   return (
     <Box>
       <Text fontSize="sm" fontWeight="medium">Official links</Text>
-      <Text fontSize="xs" color="fg.muted" mb="2">Pages students should visit for this step.</Text>
+      <Text fontSize="xs" color="fg.muted" mb="2">Pages readers should visit for this step.</Text>
       <Stack gap="2">
         {links.map((l, i) => (
           <LinkRow

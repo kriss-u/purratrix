@@ -11,6 +11,7 @@ import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket
 import { BucketRef, SaveBucketResultRef, PublishBucketResultRef } from './refs.ts'
 import { deleteCategory, listCategories, moveCategory, reorderCategories, saveCategory, setCategoryArchived } from '../categories.ts'
 import { cloneCategory, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.ts'
+import { setLabels } from '../labels.ts'
 import { archiveDeadlineType, archivePeriod, copySchedule, deleteSchedule, reorderPeriods, saveDeadlineType, savePeriod, saveSchedule, setCategorySchedule, setDeadlinesLocked, setRoadmapTerm, setScheduleRule, setTermDate } from '../terms.ts'
 import { ensurePersonal, setStepStatus } from '../personal.ts'
 import { requireOpen, setRoadmapAccess } from '../access.ts'
@@ -139,6 +140,13 @@ builder.mutationFields((t) => ({
       await deleteCategory(String(id))
       return true
     },
+  }),
+  /** Changes the words readers see (see LABELS in graph-core). An empty value puts the default back. */
+  setLabels: t.field({
+    type: 'JSON',
+    authScopes: { can: 'content:write' },
+    args: { labels: t.arg({ type: 'JSON', required: true }) },
+    resolve: (_root, { labels }) => setLabels(labels),
   }),
   /** Archives a kind of deadline (refused while steps follow it), or restores it with archived: false. */
   archiveDeadlineType: t.field({

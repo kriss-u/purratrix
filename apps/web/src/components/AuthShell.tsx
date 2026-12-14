@@ -4,10 +4,10 @@ import type { ReactNode } from 'react'
 import { Logo } from '@/components/Logo'
 
 const GLANCE = [
-  ['Choose a program', 'Your degree'],
-  ['Apply with the Common App', 'Dec 1 priority'],
-  ['Check the test score rule', 'GPA under 3.5'],
-  ['Plan your step after campus', 'Career'],
+  ['Find your roadmap', 'Where you are going'],
+  ['See the steps in order', 'What comes first'],
+  ['Keep to the deadlines', 'Dates for your term'],
+  ['Mark what is done', 'Your progress'],
 ]
 
 /**

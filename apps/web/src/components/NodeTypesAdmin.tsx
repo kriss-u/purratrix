@@ -160,7 +160,7 @@ function NodeTypeDialog({ draft, setDraft, error, saving, onSubmit }: { draft: D
                   <Field.Root required>
                     <Field.Label>What it means</Field.Label>
                     <Textarea value={draft.meaning} maxLength={200} rows={2} onChange={(e) => setDraft({ ...draft, meaning: e.target.value })} borderColor="gray.400" />
-                    <Field.HelperText fontSize="xs">One plain sentence for a student reading the legend. Say what they do with it, not how it is drawn.</Field.HelperText>
+                    <Field.HelperText fontSize="xs">One plain sentence for someone reading the legend. Say what they do with it, not how it is drawn.</Field.HelperText>
                   </Field.Root>
                   <HStack gap="4" align="flex-start">
                       <Field.Root flex="1">

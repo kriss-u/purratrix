@@ -275,6 +275,16 @@ export const bucketVersionLink = pgTable(
   ],
 )
 
+/** The words readers see that each organisation names differently (see LABELS in graph-core). A key with no row shows its default. */
+export const siteLabel = pgTable(
+  'site_label',
+  {
+    key: text('key').primaryKey(),
+    value: text('value').notNull(),
+  },
+  (t) => [check('site_label_value_check', sql`char_length(${t.value}) between 1 and 40`)],
+)
+
 /**
  * Everyone who has signed in. Identity lives with the OpenID Connect provider; this row holds what Purratrix itself knows about the person.
  * Their attribute values (what they said about themselves, or what an admin or the provider set) are in `member_attribute`.

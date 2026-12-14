@@ -8,6 +8,7 @@ import { BucketRef, BucketDraftRef, PublishedBucketRef } from './refs.ts'
 import { categoryPaths, homeCards, listCategories } from '../categories.ts'
 import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.ts'
 import { listDeadlineTypes, listPeriods, listSchedules, loadTerm } from '../terms.ts'
+import { loadLabels } from '../labels.ts'
 import { deadlineType, period } from '../db.ts'
 import { parseRoadmapDoc } from '@purratrix/graph-core'
 import { listUsers } from '../users.ts'
@@ -138,6 +139,8 @@ builder.queryFields((t) => ({
     authScopes: { can: 'content:write' },
     resolve: () => listCategories(),
   }),
+  /** The words readers see that each organisation names itself (see LABELS in graph-core): public, since every page shows them. */
+  labels: t.field({ type: 'JSON', resolve: () => loadLabels() }),
   /** The periods terms can be in, archived ones included, in order. */
   periods: t.field({
     type: [PeriodRef],

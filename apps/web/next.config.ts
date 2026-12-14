@@ -51,6 +51,8 @@ const config: NextConfig = {
       { source: '/admin/programs', destination: '/admin/categories', permanent: true },
       { source: '/admin/programs/:id', destination: '/admin/categories/:id', permanent: true },
       { source: '/admin/deadlines', destination: '/admin/schedules', permanent: true },
+      // Roadmaps were at /programs/<slug> while Purratrix was only for universities; old links and bookmarks still work.
+      { source: '/programs/:slug', destination: '/roadmaps/:slug', permanent: true },
     ]
   },
   async headers() {

@@ -1,4 +1,5 @@
 import { Container, Flex, Heading, Text } from '@chakra-ui/react'
+import { labelsWith } from '@purratrix/graph-core'
 import { CategoryGrid } from '@/components/CategoryGrid'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
@@ -7,6 +8,7 @@ import { serverQuery } from '@/lib/server-api'
 
 const HomeQuery = graphql(`
   query HomeCategories {
+    labels
     categoryCards {
       id
       name
@@ -33,7 +35,8 @@ export const dynamic = 'force-dynamic'
  * Home page: a short pitch and a card for every category with a roadmap or announced as coming soon.
  */
 export default async function HomePage() {
-  const { categoryCards } = await serverQuery(HomeQuery)
+  const { categoryCards, labels: stored } = await serverQuery(HomeQuery)
+  const labels = labelsWith(stored as Record<string, unknown>)
   return (
     <Flex direction="column" minH="100vh">
       <SiteHeader />
@@ -45,9 +48,9 @@ export default async function HomePage() {
           Every step of a process as one ordered map, with deadlines and official links in one place.
         </Text>
         <Heading as="h2" fontSize="2xl" mt="16" mb="5">
-          Browse programs
+          {labels.browse}
         </Heading>
-        <CategoryGrid cards={categoryCards} />
+        <CategoryGrid cards={categoryCards} labels={labels} />
       </Container>
       <SiteFooter />
     </Flex>

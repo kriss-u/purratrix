@@ -122,3 +122,20 @@ Older versions had one editor account in `.env` and local reader passwords. Afte
 2. Readers create their account again in Keycloak with the same email. Once the address is verified, it links to their existing progress. The old password hashes are dropped by migration 0018; they could not be moved to Keycloak.
 3. Put the old editor's email in `BOOTSTRAP_ADMIN_EMAILS`.
 4. If the database user or Compose project name was different (`ecm`, `edu-career-map-prod`), set `POSTGRES_USER`, `POSTGRES_DB` and `COMPOSE_PROJECT_NAME` to the old values so the existing volume is used.
+
+## Upgrading an install from the university-only versions
+
+Versions before the generic data model knew only colleges, programs, degree levels and fall, spring and summer terms. Migrations 0020 to 0025 move
+that data into the new model the first time the new version starts, without changing any roadmap's steps, layout, conditions or anyone's progress:
+
+- Colleges, programs and degree levels become a category tree (college, program, degree level). Roadmaps keep their web addresses, which now start
+  with `/roadmaps/`; links to `/programs/...` redirect there.
+- Each degree level becomes a schedule with the same deadline rules, set on the categories its roadmaps are in. Fall, spring and summer become
+  periods, and each roadmap's term and dates carry over. Manage them under **Admin → Schedules**.
+- The residency and GPA questions become attributes with the same keys and wording (**Admin → Attributes**), so every step's condition and every
+  reader's answers mean what they did.
+- The home page keeps saying "Browse programs", "College" and "Degree"; change these under **Admin → Labels**.
+- Links between roadmaps and buckets move out of the documents into tables, so a bucket that anything links to can no longer be deleted.
+
+Take a backup first (see below), as for any upgrade that changes data.
+

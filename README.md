@@ -68,8 +68,8 @@ Work in progress on the way to 1.0:
 - [x] Identity through Keycloak or any OIDC provider (SAML, LDAP and social logins brokered by Keycloak), server-side sessions, role-based access control
 - [x] Hardening: rate limits, CSRF protection, security headers, GraphQL depth and cost limits, post-quantum hybrid TLS at the edge
 - [x] Docker Compose deployment with a guide
-- [ ] Generic domain model: a category tree in place of college, program and degree level; schedules and admin-defined periods in place of fixed terms; labels each organisation can rename
-- [ ] Editor-defined attributes and cohorts in place of built-in conditions, including cohorts mapped from the identity provider
+- [x] Generic domain model: a category tree in place of college, program and degree level; schedules and admin-defined periods in place of fixed terms; labels each organisation can rename
+- [x] Editor-defined attributes and cohorts in place of built-in conditions, including cohorts mapped from the identity provider
 - [ ] Background jobs (BullMQ on Valkey) once there is work to run, such as deadline reminders
 - [ ] Helm chart, then AWS and GCP guides
 

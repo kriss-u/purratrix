@@ -1,10 +1,11 @@
 /**
- * The university example: fall, spring and summer periods, the usual kinds of admissions deadline, and a schedule per degree level, with dates for
- * Bachelor's (freshman). Run it to try Purratrix out (`pnpm --filter @purratrix/api db:seed:example`); a real install defines its own under Admin,
- * Schedules. It only adds what is missing, so it never overwrites an edit. Check the dates against a real calendar before relying on them.
+ * The university example: fall, spring and summer periods, the usual kinds of admissions deadline, a schedule per degree level (with dates for
+ * Bachelor's (freshman)) and a university's words for the home page. Run it to try Purratrix out (`pnpm --filter @purratrix/api db:seed:example`);
+ * a real install sets up its own under Admin, Schedules and Labels. It only adds what is missing, so it never overwrites an edit. Check the dates
+ * against a real calendar before relying on them.
  */
 import { eq, sql } from 'drizzle-orm'
-import { db, deadlineRule, deadlineType, period, schedule } from './db.ts'
+import { db, deadlineRule, deadlineType, period, schedule, siteLabel } from './db.ts'
 
 const PERIODS = [
   { key: 'fall', name: 'Fall' },
@@ -53,5 +54,9 @@ for (const s of SCHEDULES) {
       await db.insert(deadlineRule).values({ scheduleId: row.id, deadlineTypeKey: type, periodKey, ...rule }).onConflictDoNothing()
     }
   }
+}
+// The words a university's readers expect, unless an admin has already chosen others.
+for (const [key, value] of Object.entries({ browse: 'Browse programs', filterTop: 'College', filterRows: 'Degree' })) {
+  await db.insert(siteLabel).values({ key, value }).onConflictDoNothing()
 }
 await db.$client.end()
