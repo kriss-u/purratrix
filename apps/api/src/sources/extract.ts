@@ -1,3 +1,10 @@
+/**
+ * Reading text out of PDF, Word, HTML and plain-text sources, page by page, with size limits. The file type is decided from the bytes, not trusted
+ * from the name.
+ *
+ * @module
+ */
+
 import { convert } from 'html-to-text'
 import mammoth from 'mammoth'
 

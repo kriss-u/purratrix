@@ -1,3 +1,9 @@
+/**
+ * The queue assistant runs wait in (BullMQ on Valkey), so a slow model never holds up a request and a restart doesn't lose a run.
+ *
+ * @module
+ */
+
 import { Queue, Worker } from 'bullmq'
 import { env } from '../env.ts'
 import { newRedis } from '../redis.ts'

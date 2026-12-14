@@ -1,3 +1,9 @@
+/**
+ * Kinds of deadline (Applications close, Final submission): listing, saving and archiving them.
+ *
+ * @module
+ */
+
 import { asc, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { db, deadlineType } from '../db.ts'

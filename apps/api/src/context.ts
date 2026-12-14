@@ -1,3 +1,9 @@
+/**
+ * The GraphQL context: who is asking, read from the session on every request.
+ *
+ * @module
+ */
+
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { readSession } from './auth/session.ts'
 import { findUser, type User } from './users.ts'

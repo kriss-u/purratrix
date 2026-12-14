@@ -1,3 +1,14 @@
+/**
+ * Revising a draft: the model is given the draft as an outline (ids, no coordinates), the site's configuration and the sources, and changes a working
+ * copy through tools, one edit at a time, until it calls `finish`. Every edit goes through the same operations an author's would (graph-core's
+ * revise.ts) and is laid out by the editor's own code. Nothing here reads or writes the database: the caller stores the result as a proposal.
+ *
+ * There is deliberately no tool to publish, archive, delete a roadmap, change who can open it, or create configuration: new attributes, periods and
+ * kinds of deadline are only proposed, for a person to accept when applying.
+ *
+ * @module
+ */
+
 import {
   addStep,
   DUE_UNITS,
@@ -25,15 +36,6 @@ import { z } from 'zod'
 import { describe, fenceSources, Proposals, type Catalog, type ProposalsT, type RunSource } from './draft.ts'
 import { textStream, type RunLog } from './events.ts'
 import { AiError, estimateTokens, type AiErrorCode, type ChatMessage, type Provider, type TokenCount, type ToolSpec } from './llm.ts'
-
-/**
- * Revising a draft: the model is given the draft as an outline (ids, no coordinates), the site's configuration and the sources, and changes a working
- * copy through tools, one edit at a time, until it calls `finish`. Every edit goes through the same operations an author's would (graph-core's
- * revise.ts) and is laid out by the editor's own code. Nothing here reads or writes the database: the caller stores the result as a proposal.
- *
- * There is deliberately no tool to publish, archive, delete a roadmap, change who can open it, or create configuration: new attributes, periods and
- * kinds of deadline are only proposed, for a person to accept when applying.
- */
 
 const Key = z.string().max(64)
 const Title = z.string().trim().min(1).max(120)

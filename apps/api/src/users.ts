@@ -1,3 +1,10 @@
+/**
+ * Accounts: made or updated at each sign-in from what the provider says, and changed by admins (roles, disabled). What a person can do is worked out
+ * from their roles here.
+ *
+ * @module
+ */
+
 import { asc, eq } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'

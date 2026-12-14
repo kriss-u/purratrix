@@ -1,15 +1,37 @@
+/**
+ * Attributes and their options: what admins define about people, and each person's values. Steps and access conditions refer to them by key.
+ *
+ * @module
+ */
+
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { cleanAnswers, type Answers, type AttributeSource, type Attributes } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
-import { attribute, attributeOption, db, memberAttribute } from './db.ts'
+import { attribute, attributeOption, db, memberAttribute, type Assert, type Same } from './db.ts'
 
 const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 
 /** An attribute as the `attribute` table holds it. */
 export type AttributeRow = typeof attribute.$inferSelect
 /** An option as the `attribute_option` table holds it. */
-export type OptionRow = typeof attributeOption.$inferSelect
+export interface OptionRow {
+  /** The option's id. */
+  id: string
+  /** The attribute it is an option of. */
+  attributeId: string
+  /** Its key, which step conditions refer to. */
+  key: string
+  /** Its name. */
+  label: string
+  /** How a person says it about themselves. */
+  statement: string | null
+  /** For an `idp` attribute: the claim value that selects it. */
+  idpValue: string | null
+  /** Order among the attribute's options. */
+  position: number
+}
+type OptionRowMatchesTable = Assert<Same<OptionRow, typeof attributeOption.$inferSelect>>
 
 /** An attribute as editors manage it, with its options in order. */
 export type AttributeRecord = AttributeRow & {

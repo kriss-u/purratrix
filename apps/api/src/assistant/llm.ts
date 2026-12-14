@@ -1,11 +1,11 @@
-import { z } from 'zod'
-
 /**
  * The one protocol the assistant speaks: OpenAI-style chat completions with tool calls. Gemini, OpenRouter, Ollama, LM Studio and vLLM all offer it, so
  * an install picks a model by URL and name, and no provider SDK is needed.
  *
  * @module
  */
+
+import { z } from 'zod'
 
 /** A tool the model called, and the arguments it gave. */
 export type ToolCall = {

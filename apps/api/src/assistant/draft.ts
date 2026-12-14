@@ -1,3 +1,10 @@
+/**
+ * Drafting a roadmap from sources: one request asks the model for an outline, which is checked like an editor's input and sent back once with the
+ * problems if it is wrong. Keys the outline needs that the site lacks become proposals.
+ *
+ * @module
+ */
+
 import { RoadmapOutline } from '@purratrix/graph-core'
 import { z } from 'zod'
 import { estimateTokens, type ChatMessage, type Provider } from './llm.ts'

@@ -1,3 +1,9 @@
+/**
+ * What drafts and publishing share: the empty document, the active node types, and compiling a stored document against the site's configuration.
+ *
+ * @module
+ */
+
 import { compileRoadmap, type BucketInput, type CompileIssue, type CompileResult, type RoadmapDocT } from '@purratrix/graph-core'
 import { and, eq } from 'drizzle-orm'
 import { db, registryEntry, roadmap } from '../db.ts'

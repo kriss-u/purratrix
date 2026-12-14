@@ -1,3 +1,10 @@
+/**
+ * Bucket links, kept out of documents: on save the bucket ids are taken out of a document into a link table, and on read they are merged back in, so
+ * no database id is stored in JSON.
+ *
+ * @module
+ */
+
 import { GraphQLError } from 'graphql'
 import { eq, inArray } from 'drizzle-orm'
 import { bucket, bucketVersionLink, db, roadmapVersionLink } from './db.ts'
@@ -30,7 +37,8 @@ export type VersionRow = {
   doc: unknown
 }
 
-type Executor = Pick<typeof db, 'select' | 'insert' | 'delete'>
+/** The database, or a transaction on it: the parts these functions use, so a caller can pass either. */
+export type Executor = Pick<typeof db, 'select' | 'insert' | 'delete'>
 type Element = { id?: unknown; ref?: Record<string, unknown> & { bucketId?: unknown } }
 type Doc = { nodes?: Element[]; edges?: Element[] }
 

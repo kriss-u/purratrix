@@ -1,3 +1,9 @@
+/**
+ * The words readers see that each organisation names its own way, stored over graph-core's defaults.
+ *
+ * @module
+ */
+
 import { GraphQLError } from 'graphql'
 import { inArray } from 'drizzle-orm'
 import { LabelsInput, labelsWith, type Labels } from '@purratrix/graph-core'

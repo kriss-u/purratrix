@@ -1,9 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto'
-import type { FastifyReply, FastifyRequest } from 'fastify'
-import { z } from 'zod'
-import { env } from '../env.ts'
-import { redis } from '../redis.ts'
-
 /**
  * Server-side sessions. The cookie holds 32 random bytes and nothing else; Valkey holds the session under the SHA-256 of that value, so neither a
  * leaked cookie jar nor a leaked Valkey dump is enough on its own to rebuild the other. Only symmetric primitives are involved, which keeps the
@@ -11,7 +5,15 @@ import { redis } from '../redis.ts'
  *
  * A session ends after SESSION_IDLE_TTL seconds unused, after SESSION_ABSOLUTE_TTL seconds in total, on sign-out, or when the identity provider
  * sends a back-channel logout for its `sid`.
+ *
+ * @module
  */
+
+import { createHash, randomBytes } from 'node:crypto'
+import type { FastifyReply, FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import { env } from '../env.ts'
+import { redis } from '../redis.ts'
 
 /** With HTTPS the `__Host-` prefix pins the cookie to this exact host and path, so a sibling subdomain cannot set or shadow it. */
 export const SESSION_COOKIE = env.COOKIE_SECURE ? '__Host-purratrix_session' : 'purratrix_session'

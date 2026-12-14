@@ -3,6 +3,8 @@
  *
  * Shortcuts stored with a node type or a connector are one capital letter or digit, pressed after a leader key (see `NODE_LEADER`). The leader is a
  * shortcut in its own right, so a stored shortcut can never clash with a built-in one except through the leader itself, and `findConflicts` is how that is checked.
+ *
+ * @module
  */
 
 /** The shape of a stored shortcut. The same pattern is in the database's check constraint (migration 0011), and a test keeps the two equal. */

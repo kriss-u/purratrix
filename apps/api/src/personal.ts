@@ -1,3 +1,9 @@
+/**
+ * A reader's own copy of a roadmap: their settings, start date and progress on each step.
+ *
+ * @module
+ */
+
 import { and, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'

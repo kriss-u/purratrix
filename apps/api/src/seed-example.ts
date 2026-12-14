@@ -5,7 +5,10 @@
  * It goes through the same functions as the admin and the editor, so everything it makes passes the same checks. It only adds what is missing: a
  * period, kind of deadline, attribute, schedule, category or bucket that already exists is left as it is, a category that already has a roadmap gets no
  * other, and a label an admin has set is kept. So running it again, or on a database with content of its own, never changes what is already there.
+ *
+ * @module
  */
+
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { bucketDoc, outlineToDoc, type NodeSpec } from '@purratrix/graph-core'
 import { attribute, bucket, category, db, deadlineType, period, registryEntry, roadmap, schedule, siteLabel } from './db.ts'

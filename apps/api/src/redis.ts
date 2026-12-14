@@ -1,3 +1,9 @@
+/**
+ * Connections to Valkey, which holds sessions, rate limits, the job queue and run events.
+ *
+ * @module
+ */
+
 import { Redis } from 'ioredis'
 import { env } from './env.ts'
 

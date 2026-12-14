@@ -1,3 +1,9 @@
+/**
+ * The Pothos schema builder every GraphQL module adds to, with the authorization scopes and the `PublicID` and `JSON` scalars.
+ *
+ * @module
+ */
+
 import SchemaBuilder from '@pothos/core'
 import ScopeAuthPlugin from '@pothos/plugin-scope-auth'
 import { GraphQLError, Kind } from 'graphql'

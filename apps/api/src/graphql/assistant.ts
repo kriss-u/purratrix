@@ -1,3 +1,10 @@
+/**
+ * The assistant's part of the GraphQL schema: sources, runs, their live events, and applying a proposal. Each field needs `assistant:run` or
+ * `content:write`.
+ *
+ * @module
+ */
+
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
 import { readEvents, type RunEvent } from '../assistant/events.ts'

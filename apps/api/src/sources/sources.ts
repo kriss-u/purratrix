@@ -1,3 +1,9 @@
+/**
+ * A roadmap's sources: the files and pages editors give the assistant. Only their text is kept, page by page, with a hash of what was read.
+ *
+ * @module
+ */
+
 import { createHash } from 'node:crypto'
 import { and, asc, count, eq } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'

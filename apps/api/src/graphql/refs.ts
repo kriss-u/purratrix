@@ -1,3 +1,9 @@
+/**
+ * The GraphQL object types: what each one exposes and to whom.
+ *
+ * @module
+ */
+
 import { encodeId, mapDocBucketIds } from '../ids.ts'
 import type { User } from '../users.ts'
 import { memberValues, type AttributeRecord, type MemberValues } from '../attributes.ts'

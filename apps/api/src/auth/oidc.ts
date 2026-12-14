@@ -1,14 +1,16 @@
-import * as client from 'openid-client'
-import { createRemoteJWKSet, jwtVerify } from 'jose'
-import { env } from '../env.ts'
-
 /**
  * The OpenID Connect relying party. Purratrix is a confidential client using the authorization code flow with PKCE (S256), state and nonce;
  * tokens never reach the browser. Any standard provider works; the bundled one is Keycloak, which brokers SAML, LDAP and social logins in turn.
  *
  * When the API reaches the provider at a different address than browsers do (inside Docker), OIDC_INTERNAL_ISSUER is used for the HTTP calls
  * only. The issuer the tokens are checked against is always OIDC_ISSUER.
+ *
+ * @module
  */
+
+import * as client from 'openid-client'
+import { createRemoteJWKSet, jwtVerify } from 'jose'
+import { env } from '../env.ts'
 
 const publicIssuer = env.OIDC_ISSUER.replace(/\/+$/, '')
 const internalIssuer = env.OIDC_INTERNAL_ISSUER?.replace(/\/+$/, '')

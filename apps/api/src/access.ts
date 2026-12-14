@@ -1,3 +1,10 @@
+/**
+ * Who can open a published roadmap. Every read of a roadmap goes through `canOpen` (via `openable` and `requireOpen`), which fails closed: an
+ * unknown mode, a damaged condition or a value the person gave themselves never lets anyone in.
+ *
+ * @module
+ */
+
 import { eq } from 'drizzle-orm'
 import { ConditionClause, clauseMatches, type Answers, type AttributeSource, type Attributes, type ConditionClauseT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'

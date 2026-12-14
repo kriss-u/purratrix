@@ -2,7 +2,10 @@
  * Role-based access control. A user's roles decide their permissions; the API checks permissions, never role names, so a new role is one line here.
  *
  * Everyone who signs in is a member: they can personalize roadmaps and track progress. Roles add to that.
+ *
+ * @module
  */
+
 /** The roles an account can have, on top of being a member. */
 export const ROLES = ['editor', 'admin'] as const
 /** One of `ROLES`. */

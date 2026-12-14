@@ -1,3 +1,9 @@
+/**
+ * Descriptions of configuration (periods, kinds of deadline, schedules, categories): plain text for editors and the assistant, checked here.
+ *
+ * @module
+ */
+
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
 

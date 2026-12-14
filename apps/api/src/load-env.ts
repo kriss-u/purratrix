@@ -1,3 +1,9 @@
+/**
+ * Loads the root .env for local runs. env.ts imports it first, so the settings are in place before they are read.
+ *
+ * @module
+ */
+
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 

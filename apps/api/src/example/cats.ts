@@ -1,10 +1,12 @@
-import type { AttributeSource, ConditionClauseT, Imported, Labels, RoadmapOutline, ScheduleRules, TaskOutline } from '@purratrix/graph-core'
-
 /**
  * The example: Whisker Wood Cat Rescue, a made-up shelter. Its roadmaps use every part of Purratrix (categories, a schedule passed down a category,
  * periods, deadlines, attributes the reader answers and one an admin sets, a roadmap only one cohort can open, and a bucket two roadmaps share), so a
  * new install has something to look at. The advice is general; the links go to well-known cat welfare charities.
+ *
+ * @module
  */
+
+import type { AttributeSource, ConditionClauseT, Imported, Labels, RoadmapOutline, ScheduleRules, TaskOutline } from '@purratrix/graph-core'
 
 /** A period or a kind of deadline the example sets up. */
 export type ExampleEntry = {

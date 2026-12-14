@@ -1,3 +1,9 @@
+/**
+ * Creating and copying roadmaps, and copying a category with everything in it.
+ *
+ * @module
+ */
+
 import { defaultTermDates, parseRoadmapDoc, type RoadmapDocT, type TermT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { asc, desc, eq, inArray } from 'drizzle-orm'
