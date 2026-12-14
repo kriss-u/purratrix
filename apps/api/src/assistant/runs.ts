@@ -1,15 +1,18 @@
-import { outlineCitations, outlineToDoc, type NodeSpec, type RoadmapDocT } from '@purratrix/graph-core'
+import { docChanges, outlineCitations, outlineToDoc, StepOutline, type Attributes, type ConnectorSpec, type NodeSpec, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
 import { and, asc, count, desc, eq, gte, inArray } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { loadAttributes, saveAttribute } from '../attributes.ts'
 import { db } from '../db.ts'
 import { getOrCreateDraft, saveDraft } from '../drafts/draft.ts'
 import { env } from '../env.ts'
+import { decodeId, encodeId, mapDocBucketIds } from '../ids.ts'
 import { assistantRun, assistantRunSource, attribute, category, deadlineType, period, registryEntry, roadmap, roadmapSource, schedule, stepSource } from '../tables.ts'
 import { saveDeadlineType } from '../terms/deadlineTypes.ts'
 import { savePeriod } from '../terms/periods.ts'
-import { proposeDraft, Proposals, RunError, type Catalog, type ProposalsT } from './draft.ts'
+import { completedSteps, proposeDraft, Proposals, RunError, type Catalog, type ProposalsT, type RunSource } from './draft.ts'
+import { readPreview, requestStop, valkeyLog, type RunLog } from './events.ts'
 import { AiError, OpenAICompatible, type Provider } from './llm.ts'
+import { proposeRevision, STOP_NOTES } from './revise.ts'
 
 /** The assistant is on when a model is configured. */
 export const assistantEnabled = () => !!(env.AI_BASE_URL && env.AI_MODEL)
@@ -36,7 +39,10 @@ export const RUN_ERRORS: Record<string, string> = {
   AI_SOURCES_TOO_LONG: 'The sources are too long for the model. Remove some, or raise AI_MAX_CONTEXT_TOKENS if the model takes more.',
   AI_BAD_ANSWER: 'The model did not answer with a roadmap. Try again, or try a stronger model.',
   AI_NO_SOURCES: 'Add a file or a web page first.',
-  AI_INTERNAL: 'Something went wrong while drafting.',
+  AI_DRAFT_MOVED: 'The draft changed while the assistant was working on it. Ask again, so it works from the draft as it is now.',
+  AI_CANCELLED: 'Stopped before the assistant had anything to show.',
+  AI_NO_CHANGES: 'The assistant finished without changing anything. Try saying more exactly what to change.',
+  AI_INTERNAL: 'Something went wrong while the assistant was working.',
 }
 
 /** Where a run's message comes from, by code: one of the above, with the numbers for a budget. */
@@ -47,7 +53,7 @@ export function runErrorMessage(code: string | null, detail?: { tokens: number; 
 }
 
 /** The site's configuration and the roadmap's place in it, described for the model. */
-export async function buildCatalog(roadmapId: string): Promise<{ catalog: Catalog; specs: Record<string, NodeSpec> }> {
+export async function buildCatalog(roadmapId: string): Promise<{ catalog: Catalog; specs: Record<string, NodeSpec>; registry: Registry; attributes: Attributes }> {
   const [r] = await db.select().from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
   if (!r) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
   const cats = await db.select({ id: category.id, parentId: category.parentId, name: category.name, description: category.description, scheduleId: category.scheduleId }).from(category)
@@ -61,9 +67,12 @@ export async function buildCatalog(roadmapId: string): Promise<{ catalog: Catalo
   const attributes = await loadAttributes()
   const periods = await db.select().from(period).where(eq(period.state, 'active')).orderBy(asc(period.position))
   const deadlines = await db.select().from(deadlineType).where(eq(deadlineType.state, 'active')).orderBy(asc(deadlineType.position))
+  const connectors = await db.select().from(registryEntry).where(and(eq(registryEntry.kind, 'connector'), eq(registryEntry.state, 'active')))
   const leaf = chain.at(-1)
   return {
     specs,
+    attributes,
+    registry: { nodes: specs, connectors: Object.fromEntries(connectors.map((c) => [c.key, c.spec as ConnectorSpec])), attributes },
     catalog: {
       roadmap: { title: r.title, category: chain.map((c) => c.name).join(' / '), categoryDescription: leaf?.description, schedule: sched ?? null },
       taskTypes: nodes
@@ -93,67 +102,199 @@ export async function assistantStatus() {
  * Queues a run that drafts the roadmap from its sources. It only records the request: `processRun` does the work, from the queue. The sources are
  * numbered in the order they were added, which is how the model and the citations refer to them.
  */
-export async function startDraftRun(roadmapId: string, userId: string, instruction: string | null, enqueue: (runId: string) => Promise<void>) {
+export const startDraftRun = (roadmapId: string, userId: string, instruction: string | null, enqueue: (runId: string) => Promise<void>) => startRun('draft', roadmapId, userId, instruction, enqueue)
+
+/** Queues a run that changes the current draft as the editor asks, using the sources if there are any. */
+export const startReviseRun = (roadmapId: string, userId: string, instruction: string, enqueue: (runId: string) => Promise<void>) => startRun('revise', roadmapId, userId, instruction, enqueue)
+
+async function startRun(kind: 'draft' | 'revise', roadmapId: string, userId: string, instruction: string | null, enqueue: (runId: string) => Promise<void>) {
   if (!assistantEnabled()) throw new GraphQLError('The assistant is not set up on this site', { extensions: { code: 'AI_DISABLED' } })
   const text = instruction?.trim().slice(0, 2000) || null
+  if (kind === 'revise' && !text) throw new GraphQLError('Say what to change.', { extensions: { code: 'BAD_USER_INPUT' } })
   if ((await runsToday()) >= env.AI_MAX_RUNS_PER_DAY) throw new GraphQLError('The assistant has done all the runs it may today. Try again tomorrow.', { extensions: { code: 'AI_DAILY_LIMIT' } })
   const sources = await db.select({ id: roadmapSource.id }).from(roadmapSource).where(eq(roadmapSource.roadmapId, roadmapId)).orderBy(asc(roadmapSource.createdAt))
-  if (!sources.length) throw new GraphQLError(RUN_ERRORS.AI_NO_SOURCES!, { extensions: { code: 'AI_NO_SOURCES' } })
+  if (kind === 'draft' && !sources.length) throw new GraphQLError(RUN_ERRORS.AI_NO_SOURCES!, { extensions: { code: 'AI_NO_SOURCES' } })
   const busy = await db.select({ id: assistantRun.id }).from(assistantRun).where(and(eq(assistantRun.roadmapId, roadmapId), inArray(assistantRun.status, ['queued', 'running']))).limit(1)
   if (busy.length) throw new GraphQLError('The assistant is already working on this roadmap.', { extensions: { code: 'AI_BUSY' } })
   const draft = await getOrCreateDraft(roadmapId)
   const run = await db.transaction(async (tx) => {
-    const [row] = await tx.insert(assistantRun).values({ roadmapId, kind: 'draft', instruction: text, baseRev: draft.rev, createdBy: userId }).returning()
-    await tx.insert(assistantRunSource).values(sources.map((s, i) => ({ runId: row!.id, number: i + 1, sourceId: s.id })))
+    const [row] = await tx.insert(assistantRun).values({ roadmapId, kind, instruction: text, baseRev: draft.rev, createdBy: userId }).returning()
+    if (sources.length) await tx.insert(assistantRunSource).values(sources.map((s, i) => ({ runId: row!.id, number: i + 1, sourceId: s.id })))
     return row!
   })
   await enqueue(run.id)
   return run
 }
 
-/** Drafts a queued run and stores the proposal. A failure is stored as a code on the run; nothing else changes either way. */
+/** Where a run's log goes. Tests replace it with a memory log. */
+let logFor: (runId: string) => RunLog = valkeyLog
+export const useRunLog = (f: ((runId: string) => RunLog) | null) => {
+  logFor = f ?? valkeyLog
+}
+
+/**
+ * Works through a queued run and stores the proposal. A failure is stored as a code on the run; nothing else changes either way. What happens along
+ * the way is reported to the run's log for the editor's panel.
+ */
 export async function processRun(runId: string): Promise<void> {
   const [run] = await db.update(assistantRun).set({ status: 'running' }).where(and(eq(assistantRun.id, runId), eq(assistantRun.status, 'queued'))).returning()
   if (!run) return
+  const log = logFor(runId)
   try {
-    const { catalog, specs } = await buildCatalog(run.roadmapId)
+    const setup = await buildCatalog(run.roadmapId)
     const numbered = await db
       .select({ number: assistantRunSource.number, name: roadmapSource.name, pages: roadmapSource.textPages })
       .from(assistantRunSource)
       .innerJoin(roadmapSource, eq(roadmapSource.id, assistantRunSource.sourceId))
       .where(eq(assistantRunSource.runId, runId))
       .orderBy(asc(assistantRunSource.number))
-    const result = await proposeDraft({
-      provider: currentProvider(),
-      catalog,
-      sources: numbered.map((s) => ({ number: s.number, name: s.name, pages: s.pages as string[] })),
-      instruction: run.instruction,
-      maxContextTokens: env.AI_MAX_CONTEXT_TOKENS,
-      maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
-    })
-    // Node ids get the random end of the run's id, so two runs never share ids.
-    const outline = { id: `a${runId.replaceAll('-', '').slice(-8)}`, ...result.outline }
-    const doc = outlineToDoc(outline, specs, await loadAttributes())
-    const citations = outlineCitations(outline).map((c) => ({ nodeId: c.nodeId, ...c.cite }))
-    await db
-      .update(assistantRun)
-      .set({
-        status: 'ready',
-        proposalDoc: doc,
-        proposedConfig: result.proposals,
-        citations,
-        summary: [result.summary, ...result.notes.map((n) => `Left out: ${n}`)].filter(Boolean).join('\n').slice(0, 4000) || null,
-        tokensIn: result.usage.input,
-        tokensOut: result.usage.output,
-        finishedAt: new Date(),
-      })
-      .where(eq(assistantRun.id, runId))
+    const sources: RunSource[] = numbered.map((s) => ({ number: s.number, name: s.name, pages: s.pages as string[] }))
+    // Ids get the random end of the run's id, so two runs never share ids.
+    const idPrefix = `a${runId.replaceAll('-', '').slice(-8)}`
+    if (run.kind === 'revise') await revise(run, setup, sources, idPrefix, log)
+    else await draft(run, setup, sources, idPrefix, log)
+    await log.emit({ type: 'done' }).catch(() => {})
   } catch (e) {
     const code = e instanceof AiError || e instanceof RunError ? e.code : 'AI_INTERNAL'
     const detail = e instanceof RunError && e.detail ? `${e.detail.tokens}/${e.detail.limit}` : null
     if (code === 'AI_INTERNAL') console.error('assistant run failed', runId, e)
     await db.update(assistantRun).set({ status: 'failed', errorCode: code, summary: detail, finishedAt: new Date() }).where(eq(assistantRun.id, runId))
+    await log.emit({ type: 'failed', text: runErrorMessage(code) ?? undefined }).catch(() => {})
   }
+}
+
+type Setup = Awaited<ReturnType<typeof buildCatalog>>
+
+/** A run whose model call can be stopped: the stop flag is looked at every second while waiting for the answer. */
+function stoppable(log: RunLog) {
+  const abort = new AbortController()
+  const timer = setInterval(() => void log.stopRequested().then((s) => s && abort.abort()).catch(() => {}), 1000)
+  return { signal: abort.signal, done: () => clearInterval(timer) }
+}
+
+async function draft(run: RunRow, { catalog, specs, attributes }: Setup, sources: RunSource[], idPrefix: string, log: RunLog) {
+  await log.emit({ type: 'status', text: `Reading ${sources.length} source${sources.length > 1 ? 's' : ''} and drafting` })
+  // Steps are shown, and drawn, as the model finishes each one. Updates go out in order, one at a time.
+  let text = ''
+  let shown = 0
+  let updates: Promise<void> = Promise.resolve()
+  const later = (f: () => Promise<void>) => void (updates = updates.then(f).catch(() => {}))
+  const onText = (delta: string) => {
+    text += delta
+    if (!delta.includes('}')) return
+    const steps = completedSteps(text).flatMap((x) => {
+      const p = StepOutline.safeParse(x)
+      return p.success ? [p.data] : []
+    })
+    if (steps.length <= shown) return
+    const fresh = steps.slice(shown)
+    const from = shown
+    shown = steps.length
+    later(async () => {
+      for (const [i, st] of fresh.entries()) await log.emit({ type: 'step', text: `${from + i + 1}. ${st.title}`, n: from + i + 1 })
+      await log.preview(outlineToDoc({ id: idPrefix, steps, goal: { title: '…' } }, specs, attributes))
+    })
+  }
+  const onRetry = () => {
+    text = ''
+    shown = 0
+    later(() => log.emit({ type: 'status', text: 'Fixing problems in the answer' }))
+  }
+  const stop = stoppable(log)
+  let result
+  try {
+    result = await proposeDraft({ provider: currentProvider(), catalog, sources, instruction: run.instruction, maxContextTokens: env.AI_MAX_CONTEXT_TOKENS, maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS, onText, onRetry, signal: stop.signal })
+  } finally {
+    stop.done()
+    await updates
+  }
+  const outline = { id: idPrefix, ...result.outline }
+  const doc = outlineToDoc(outline, specs, attributes)
+  await log.preview(doc)
+  await log.emit({ type: 'usage', n: result.usage.input + result.usage.output })
+  await db
+    .update(assistantRun)
+    .set({
+      status: 'ready',
+      proposalDoc: doc,
+      proposedConfig: result.proposals,
+      citations: outlineCitations(outline).map((c) => ({ nodeId: c.nodeId, ...c.cite })),
+      summary: [result.summary, ...result.notes.map((n) => `Left out: ${n}`)].filter(Boolean).join('\n').slice(0, 4000) || null,
+      tokensIn: result.usage.input,
+      tokensOut: result.usage.output,
+      finishedAt: new Date(),
+    })
+    .where(eq(assistantRun.id, run.id))
+}
+
+async function revise(run: RunRow, { catalog, specs, attributes, registry }: Setup, sources: RunSource[], idPrefix: string, log: RunLog) {
+  const current = await getOrCreateDraft(run.roadmapId)
+  // The run works on the draft as it was when it was asked for; applying checks that the draft is still at that rev.
+  if (current.rev !== run.baseRev) throw new RunError('AI_DRAFT_MOVED')
+  // Bucket links carry database ids inside the document; the proposal is stored (and shown) with public ids instead, and turned back when applied.
+  const base = mapDocBucketIds(current.doc, encodeId) as RoadmapDocT
+  const result = await proposeRevision({
+    provider: currentProvider(),
+    catalog,
+    sources,
+    instruction: run.instruction ?? '',
+    doc: base,
+    registry,
+    specs,
+    attributes,
+    idPrefix,
+    log,
+    limits: { maxContextTokens: env.AI_MAX_CONTEXT_TOKENS, maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS, maxRunTokens: env.AI_MAX_RUN_TOKENS, maxSteps: env.AI_MAX_TOOL_STEPS },
+  })
+  const changes = docChanges(base, result.doc)
+  const proposed = result.proposals.attributes.length + result.proposals.periods.length + result.proposals.deadlineKinds.length
+  const nothing = !changes.added.length && !changes.changed.length && !changes.removed.length && !proposed
+  if (nothing) throw new RunError(result.stopped === 'stop' ? 'AI_CANCELLED' : 'AI_NO_CHANGES')
+  await db
+    .update(assistantRun)
+    .set({
+      status: 'ready',
+      proposalDoc: result.doc,
+      proposedConfig: result.proposals,
+      citations: result.citations,
+      changes,
+      summary: [result.summary, result.stopped ? STOP_NOTES[result.stopped] : '', result.error ? runErrorMessage(result.error) : ''].filter(Boolean).join('\n').slice(0, 4000) || null,
+      tokensIn: result.usage.input,
+      tokensOut: result.usage.output,
+      finishedAt: new Date(),
+    })
+    .where(eq(assistantRun.id, run.id))
+}
+
+/**
+ * Asks a run to stop. A queued one is simply discarded; a running one finishes its current edit and keeps what it has proposed so far, for review.
+ */
+export async function stopRun(runId: string): Promise<RunRow> {
+  const [dropped] = await db.update(assistantRun).set({ status: 'discarded', finishedAt: new Date() }).where(and(eq(assistantRun.id, runId), eq(assistantRun.status, 'queued'))).returning()
+  if (dropped) return dropped
+  const run = await getRun(runId)
+  if (!run) throw notFound()
+  if (run.status === 'running') await requestStop(runId)
+  return run
+}
+
+/**
+ * The proposal as it stands, for the canvas: the working copy while the run is live (from its log), the stored proposal after. Changes are worked out
+ * against the draft the run started from.
+ */
+export async function runPreview(run: RunRow): Promise<{ doc: RoadmapDocT; added: string[]; changed: string[] } | null> {
+  const live = run.status === 'queued' || run.status === 'running'
+  const doc = live ? await readPreview(run.id) : ((run.proposalDoc as RoadmapDocT | null) ?? null)
+  if (!doc) return null
+  // A draft replaces everything, so nothing is marked. A finished revision has its changes stored; a live one is compared with the draft it started from.
+  if (run.kind !== 'revise') return { doc, added: [], changed: [] }
+  if (!live && run.changes) {
+    const c = run.changes as { added: string[]; changed: string[] }
+    return { doc, added: c.added, changed: c.changed }
+  }
+  const current = await getOrCreateDraft(run.roadmapId)
+  const c = docChanges(mapDocBucketIds(current.doc, encodeId) as RoadmapDocT, doc)
+  return { doc, added: c.added, changed: c.changed }
 }
 
 export type RunRow = typeof assistantRun.$inferSelect
@@ -211,6 +352,8 @@ export async function applyRun(runId: string, accept: string[], baseRev: number)
   if (run.status !== 'ready' || !run.proposalDoc) throw new GraphQLError('Only a run waiting for review can be applied', { extensions: { code: 'BAD_USER_INPUT' } })
   const draft = await getOrCreateDraft(run.roadmapId)
   if (draft.rev !== baseRev) throw new GraphQLError('The draft changed since you loaded it', { extensions: { code: 'CONFLICT' } })
+  // A revision was made from the draft at baseRev: applying it over later edits would undo them.
+  if (run.kind === 'revise' && run.baseRev !== draft.rev) throw new GraphQLError(RUN_ERRORS.AI_DRAFT_MOVED!, { extensions: { code: 'AI_DRAFT_MOVED' } })
 
   const proposals: ProposalsT = Proposals.parse(run.proposedConfig ?? {})
   const wanted = new Set(accept)
@@ -244,13 +387,21 @@ export async function applyRun(runId: string, accept: string[], baseRev: number)
     created.push(`period:${p.key}`)
   }
 
-  const doc = withoutRefs(run.proposalDoc as RoadmapDocT, skippedFacets, skippedDeadlines)
+  const doc = withoutRefs(mapDocBucketIds(run.proposalDoc, bucketIdOf) as RoadmapDocT, skippedFacets, skippedDeadlines)
   const saved = await saveDraft(run.roadmapId, doc, baseRev)
   const numbers = new Map((await db.select().from(assistantRunSource).where(eq(assistantRunSource.runId, runId))).map((s) => [s.number, s.sourceId]))
   const cites = ((run.citations ?? []) as { nodeId: string; source: number; page?: number; quote?: string }[]).filter((c) => numbers.has(c.source))
+  const removed = ((run.changes as { removed?: { id: string }[] } | null)?.removed ?? []).map((r) => r.id)
+  if (removed.length) await db.delete(stepSource).where(and(eq(stepSource.roadmapId, run.roadmapId), inArray(stepSource.nodeId, removed)))
   if (cites.length) await db.insert(stepSource).values(cites.map((c) => ({ roadmapId: run.roadmapId, nodeId: c.nodeId, sourceId: numbers.get(c.source)!, page: c.page ?? null, quote: c.quote?.slice(0, 300) ?? null })))
   await db.update(assistantRun).set({ status: 'applied' }).where(eq(assistantRun.id, runId))
   return { rev: saved.rev, created }
+}
+
+function bucketIdOf(publicId: string): string {
+  const id = decodeId(publicId)
+  if (!id) throw new GraphQLError('The proposal links to a bucket that can no longer be found. Ask the assistant again.', { extensions: { code: 'BAD_USER_INPUT' } })
+  return id
 }
 
 /** Where each step of a roadmap's draft came from, for the editor. */

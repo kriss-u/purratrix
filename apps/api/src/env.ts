@@ -97,6 +97,9 @@ const EnvSchema = z.object({
   AI_MAX_RUNS_PER_DAY: z.coerce.number().int().min(0).default(50),
   /** Seconds to wait for one answer. Local models on a small machine can be slow. */
   AI_TIMEOUT_SECONDS: z.coerce.number().int().min(10).default(300),
+  // A revision calls the model again after each round of edits, sending the whole conversation each time: these cap one run's total and its rounds.
+  AI_MAX_RUN_TOKENS: z.coerce.number().int().min(2000).default(400_000),
+  AI_MAX_TOOL_STEPS: z.coerce.number().int().min(1).max(100).default(25),
   /** Work through queued runs inside the API process. Turn it off when `node src/worker.ts` runs them in a process of its own. */
   AI_WORKER: z.stringbool().default(true),
   /** Runs worked on at once. A free tier or a local model answers one request at a time. */

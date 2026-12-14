@@ -37,7 +37,8 @@ import { ArmedGhost, CanvasNotice, FLASH_MS, NOTICE_MS, ClickConnectLine, DropHi
 import { CanvasToolbar } from './parts/CanvasToolbar'
 import { DiscardDraftDialog, PublishHeldBackDialog } from './parts/EditorDialogs'
 import { EditorBanner, EditorHeader } from './parts/EditorHeader'
-import { AssistantPanel, AssistantStatusQuery } from './parts/AssistantPanel'
+import { AssistantPanel, AssistantStatusQuery, type CanvasRun } from './parts/AssistantPanel'
+import { ProposalOverlay } from './parts/ProposalOverlay'
 import { GuideLines } from './parts/GuideLines'
 import { PaletteSidebar } from './parts/PaletteSidebar'
 import { RegistryProvider, TermProvider, type TermState } from './RegistryContext'
@@ -186,6 +187,9 @@ function EditorInner(props: EditorProps) {
   const assistant = useQuery(AssistantStatusQuery, { skip: isBucket, errorPolicy: 'all' })
   const assistantOn = !isBucket && !!assistant.data?.assistantStatus?.enabled
   const [assistantOpen, setAssistantOpen] = useState(false)
+  // The assistant's proposal shown over the canvas, if any.
+  const [canvasRun, setCanvasRun] = useState<CanvasRun>(null)
+  const showOnCanvas = useCallback((run: CanvasRun) => setCanvasRun((old) => (old?.id === run?.id && old?.live === run?.live && old?.replaces === run?.replaces ? old : run)), [])
   const publishing = usePublishing({ props, isBucket, backend, save: autosave.save, revRef: autosave.revRef, queue: autosave.queue, discarding: autosave.discarding, setTermState })
   const lines = useRouteLines({ doc, setNodes, setEdges, selectedCount: selection.selectedCount, selectedEdgeCount: selection.selectedEdgeCount, publish: publishing.publish })
 
@@ -486,6 +490,17 @@ function EditorInner(props: EditorProps) {
                   >
                     <Background gap={10} size={1.4} color="#c9c9d1" />
                   </ReactFlow>
+                  {canvasRun && (
+                    <ProposalOverlay
+                      runId={canvasRun.id}
+                      live={canvasRun.live}
+                      replaces={canvasRun.replaces}
+                      registry={registry}
+                      termDates={termState.termDates}
+                      buckets={d.buckets}
+                      onHide={() => setCanvasRun(null)}
+                    />
+                  )}
                   {clickFrom && <ClickConnectLine nodes={nodes} from={clickFrom} overId={hoverId} style={drawStyle} />}
                   {leader && (
                     <LeaderHint
@@ -600,6 +615,8 @@ function EditorInner(props: EditorProps) {
                   return autosave.revRef.current
                 }}
                 onApplied={() => window.location.reload()}
+                onShowOnCanvas={showOnCanvas}
+                canvasRunId={canvasRun?.id ?? null}
               />
             )}
             {!isBucket && <AccessDialog open={accessOpen} onClose={() => setAccessOpen(false)} roadmapId={props.roadmapId} registry={registry} value={access} onChange={setAccess} />}

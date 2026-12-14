@@ -9,4 +9,4 @@ export { NODE_LINE, hasDrawnIcon, minNodeHeight, tightNodeWidth, DEADLINE_COLOR,
 export type { Decorations } from './nodeMetrics.ts'
 export { nodeExtent, renderNode, fitTitle } from './nodeRender.ts'
 export { footerMarkup, footerHeight, footerMinWidth } from './nodeFooter.ts'
-export { renderRoadmapSvg } from './roadmapSvg.ts'
+export { renderRoadmapSvg, MARK_COLORS, type ChangeMark } from './roadmapSvg.ts'

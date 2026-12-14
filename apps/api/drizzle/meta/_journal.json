@@ -197,6 +197,13 @@
       "when": 1797230063883,
       "tag": "0027_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797266990524,
+      "tag": "0028_assistant_changes",
+      "breakpoints": true
     }
   ]
 }

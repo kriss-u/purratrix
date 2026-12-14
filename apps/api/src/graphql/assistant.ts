@@ -1,11 +1,11 @@
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
-import { applyRun, assistantStatus, discardRun, getRun, listRuns, runErrorMessage, runSources, startDraftRun, stepSources, type RunRow } from '../assistant/runs.ts'
+import { readEvents, type RunEvent } from '../assistant/events.ts'
+import { applyRun, assistantStatus, discardRun, getRun, listRuns, runErrorMessage, runPreview, runSources, startDraftRun, startReviseRun, stepSources, stopRun, type RunRow } from '../assistant/runs.ts'
 import { Proposals } from '../assistant/draft.ts'
 import { enqueueRun } from '../assistant/queue.ts'
 import { builder } from '../builder.ts'
 import type { Context } from '../context.ts'
-import { encodeId, mapDocBucketIds } from '../ids.ts'
 import { addUrlSource, listSources, removeSource, sourceGraphQLError, type SourceSummary } from '../sources/sources.ts'
 
 const AssistantStatusRef = builder.objectRef<{ enabled: boolean; model: string | null; maxRunsPerDay: number; runsToday: number }>('AssistantStatus')
@@ -70,6 +70,47 @@ function proposedItems(row: RunRow): ProposedItem[] {
   ]
 }
 
+type Changes = { added: string[]; changed: string[]; removed: { id: string; title: string }[] }
+const RemovedItemRef = builder.objectRef<{ id: string; title: string }>('RemovedItem')
+RemovedItemRef.implement({ fields: (t) => ({ nodeId: t.exposeString('id'), title: t.exposeString('title') }) })
+const RunChangesRef = builder.objectRef<Changes>('RunChanges')
+RunChangesRef.implement({
+  fields: (t) => ({
+    added: t.exposeStringList('added'),
+    changed: t.exposeStringList('changed'),
+    removed: t.field({ type: [RemovedItemRef], resolve: (c) => c.removed }),
+  }),
+})
+
+const RunEventRef = builder.objectRef<RunEvent & { id: string }>('AssistantRunEvent')
+RunEventRef.implement({
+  fields: (t) => ({
+    id: t.exposeString('id'),
+    type: t.exposeString('type'),
+    /** Written by our code or, for `text`, by the model: show it as text, never as markup. */
+    text: t.string({ nullable: true, resolve: (e) => e.text ?? null }),
+    ok: t.boolean({ nullable: true, resolve: (e) => e.ok ?? null }),
+    n: t.int({ nullable: true, resolve: (e) => e.n ?? null }),
+  }),
+})
+const RunEventsRef = builder.objectRef<{ events: (RunEvent & { id: string })[]; cursor: string | null }>('AssistantRunEvents')
+RunEventsRef.implement({
+  fields: (t) => ({
+    events: t.field({ type: [RunEventRef], resolve: (r) => r.events }),
+    /** Pass back as `after` to get only newer events. */
+    cursor: t.exposeString('cursor', { nullable: true }),
+  }),
+})
+
+const RunPreviewRef = builder.objectRef<{ doc: unknown; added: string[]; changed: string[] }>('AssistantRunPreview')
+RunPreviewRef.implement({
+  fields: (t) => ({
+    doc: t.field({ type: 'JSON', resolve: (p) => p.doc }),
+    added: t.exposeStringList('added'),
+    changed: t.exposeStringList('changed'),
+  }),
+})
+
 const AssistantRunRef = builder.objectRef<RunRow>('AssistantRun')
 AssistantRunRef.implement({
   fields: (t) => ({
@@ -88,9 +129,11 @@ AssistantRunRef.implement({
         return runErrorMessage(r.errorCode, m ? { tokens: Number(m[1]), limit: Number(m[2]) } : null)
       },
     }),
-    /** The proposed document, with bucket links as public ids like any document the API hands out. */
-    proposalDoc: t.field({ type: 'JSON', nullable: true, resolve: (r) => (r.proposalDoc ? mapDocBucketIds(r.proposalDoc, encodeId) : null) }),
+    /** The proposed document. It is stored with bucket links as public ids already (see runs.ts), so it goes out as it is. */
+    proposalDoc: t.field({ type: 'JSON', nullable: true, resolve: (r) => r.proposalDoc ?? null }),
     proposedConfig: t.field({ type: [ProposedItemRef], resolve: proposedItems }),
+    /** For a revision: what it adds, changes and removes, by node id. Null for a draft, which replaces everything. */
+    changes: t.field({ type: RunChangesRef, nullable: true, resolve: (r) => (r.changes as Changes | null) ?? null }),
     citations: t.field({
       type: [CitationRef],
       resolve: async (r) => {
@@ -150,6 +193,26 @@ builder.queryFields((t) => ({
     args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
     resolve: (_r, args, ctx) => (needsContent(ctx), listRuns(String(args.roadmapId))),
   }),
+  /** What a run has been doing, oldest first: poll with the last `cursor` as `after` while it runs. */
+  assistantRunEvents: t.field({
+    type: RunEventsRef,
+    authScopes: { can: 'assistant:run' },
+    args: { id: t.arg({ type: 'PublicID', required: true }), after: t.arg.string({ required: false }) },
+    resolve: async (_r, args, ctx) => {
+      needsContent(ctx)
+      const run = await runOf(String(args.id))
+      const after = args.after && /^\d{1,20}-\d{1,10}$/.test(args.after) ? args.after : null
+      return readEvents(run.id, after)
+    },
+  }),
+  /** The proposal as it stands: the working copy while the run is live, then what it proposed, with what a revision adds and changes. */
+  assistantRunPreview: t.field({
+    type: RunPreviewRef,
+    nullable: true,
+    authScopes: { can: 'assistant:run' },
+    args: { id: t.arg({ type: 'PublicID', required: true }) },
+    resolve: async (_r, args, ctx) => (needsContent(ctx), runPreview(await runOf(String(args.id)))),
+  }),
   assistantRun: t.field({
     type: AssistantRunRef,
     authScopes: { can: 'assistant:run' },
@@ -187,6 +250,20 @@ builder.mutationFields((t) => ({
     authScopes: { can: 'assistant:run' },
     args: { roadmapId: t.arg({ type: 'PublicID', required: true }), instruction: t.arg.string({ required: false }) },
     resolve: (_r, args, ctx) => (needsContent(ctx), startDraftRun(String(args.roadmapId), ctx.viewer!.id, args.instruction ?? null, enqueueRun)),
+  }),
+  /** Asks the assistant to change the current draft as `instruction` says, using the sources if there are any. Like a draft run, it only proposes. */
+  startAssistantRevise: t.field({
+    type: AssistantRunRef,
+    authScopes: { can: 'assistant:run' },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }), instruction: t.arg.string({ required: true }) },
+    resolve: (_r, args, ctx) => (needsContent(ctx), startReviseRun(String(args.roadmapId), ctx.viewer!.id, args.instruction, enqueueRun)),
+  }),
+  /** Stops a queued or running run. A running revision keeps what it proposed so far, for review. */
+  stopAssistantRun: t.field({
+    type: AssistantRunRef,
+    authScopes: { can: 'assistant:run' },
+    args: { id: t.arg({ type: 'PublicID', required: true }) },
+    resolve: (_r, args, ctx) => (needsContent(ctx), stopRun(String(args.id))),
   }),
   /**
    * Puts a run's proposal into the draft (replacing it) and creates the accepted configuration (`accept`: ids of ProposedConfigItem). Fails with
