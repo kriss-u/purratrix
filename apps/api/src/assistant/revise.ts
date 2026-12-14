@@ -22,7 +22,7 @@ import { formatDoc } from '@purratrix/graph-core/format'
 import { z } from 'zod'
 import { describe, fenceSources, Proposals, type Catalog, type ProposalsT, type RunSource } from './draft.ts'
 import { textStream, type RunLog } from './events.ts'
-import { AiError, estimateTokens, type ChatMessage, type Provider, type ToolSpec } from './llm.ts'
+import { AiError, estimateTokens, type AiErrorCode, type ChatMessage, type Provider, type ToolSpec } from './llm.ts'
 
 /**
  * Revising a draft: the model is given the draft as an outline (ids, no coordinates), the site's configuration and the sources, and changes a working
@@ -117,13 +117,15 @@ export type ReviseResult = {
   proposals: ProposalsT
   citations: { nodeId: string; source: number; page?: number; quote?: string }[]
   summary: string
-  /** Why the run ended before the model finished, if it did. */
-  stopped: 'stop' | 'budget' | 'steps' | null
+  /** Why the run ended before the model finished, if it did. `error` is the model failing after edits were made: they are kept, and `error` says why. */
+  stopped: 'stop' | 'budget' | 'steps' | 'error' | null
+  error?: AiErrorCode
   usage: { input: number; output: number }
 }
 
 export const STOP_NOTES: Record<NonNullable<ReviseResult['stopped']>, string> = {
   stop: 'Stopped by the editor before the assistant finished.',
+  error: 'Stopped early: the model stopped answering. What it did before that is kept.',
   budget: 'Stopped: the run used up its token budget (AI_MAX_RUN_TOKENS).',
   steps: 'Stopped: the run reached its limit of model calls.',
 }
@@ -138,6 +140,7 @@ export async function proposeRevision(input: ReviseInput): Promise<ReviseResult>
   const usage = { input: 0, output: 0 }
   let summary = ''
   let stopped: ReviseResult['stopped'] = null
+  let error: AiErrorCode | undefined
   let edits = 0
 
   const title = (id: string) => doc.nodes.find((n) => n.id === id)?.content.title ?? id
@@ -291,6 +294,12 @@ export async function proposeRevision(input: ReviseInput): Promise<ReviseResult>
         stopped = 'stop'
         break
       }
+      // A model that times out or goes away after some edits shouldn't cost them: they become the proposal, with a note. With none, the run fails.
+      if (e instanceof AiError && (edits > 0 || proposals.attributes.length + proposals.periods.length + proposals.deadlineKinds.length > 0)) {
+        stopped = 'error'
+        error = e.code
+        break
+      }
       throw e
     } finally {
       clearInterval(watch)
@@ -324,6 +333,7 @@ export async function proposeRevision(input: ReviseInput): Promise<ReviseResult>
     citations: [...cites].filter(([id]) => left.has(id)).flatMap(([nodeId, list]) => list.map((c) => ({ nodeId, ...c }))),
     summary: summary.slice(0, 1500),
     stopped,
+    ...(error && { error }),
     usage,
   }
 }

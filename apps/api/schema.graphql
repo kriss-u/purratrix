@@ -30,6 +30,12 @@ type AssistantRunEvents {
   events: [AssistantRunEvent!]!
 }
 
+type AssistantRunPreview {
+  added: [String!]!
+  changed: [String!]!
+  doc: JSON!
+}
+
 type AssistantStatus {
   enabled: Boolean!
   maxRunsPerDay: Int!
@@ -289,7 +295,7 @@ type Query {
   adminRoadmaps: [RoadmapSummary!]!
   assistantRun(id: PublicID!): AssistantRun!
   assistantRunEvents(after: String, id: PublicID!): AssistantRunEvents!
-  assistantRunPreview(id: PublicID!): JSON
+  assistantRunPreview(id: PublicID!): AssistantRunPreview
   assistantRuns(roadmapId: PublicID!): [AssistantRun!]!
   assistantStatus: AssistantStatus!
   attributes: [Attribute!]!

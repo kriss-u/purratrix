@@ -258,7 +258,7 @@ async function revise(run: RunRow, { catalog, specs, attributes, registry }: Set
       proposedConfig: result.proposals,
       citations: result.citations,
       changes,
-      summary: [result.summary, result.stopped ? STOP_NOTES[result.stopped] : ''].filter(Boolean).join('\n').slice(0, 4000) || null,
+      summary: [result.summary, result.stopped ? STOP_NOTES[result.stopped] : '', result.error ? runErrorMessage(result.error) : ''].filter(Boolean).join('\n').slice(0, 4000) || null,
       tokensIn: result.usage.input,
       tokensOut: result.usage.output,
       finishedAt: new Date(),
@@ -282,9 +282,19 @@ export async function stopRun(runId: string): Promise<RunRow> {
  * The proposal as it stands, for the canvas: the working copy while the run is live (from its log), the stored proposal after. Changes are worked out
  * against the draft the run started from.
  */
-export async function runPreview(run: RunRow): Promise<RoadmapDocT | null> {
-  if (run.status === 'queued' || run.status === 'running') return readPreview(run.id)
-  return (run.proposalDoc as RoadmapDocT | null) ?? null
+export async function runPreview(run: RunRow): Promise<{ doc: RoadmapDocT; added: string[]; changed: string[] } | null> {
+  const live = run.status === 'queued' || run.status === 'running'
+  const doc = live ? await readPreview(run.id) : ((run.proposalDoc as RoadmapDocT | null) ?? null)
+  if (!doc) return null
+  // A draft replaces everything, so nothing is marked. A finished revision has its changes stored; a live one is compared with the draft it started from.
+  if (run.kind !== 'revise') return { doc, added: [], changed: [] }
+  if (!live && run.changes) {
+    const c = run.changes as { added: string[]; changed: string[] }
+    return { doc, added: c.added, changed: c.changed }
+  }
+  const current = await getOrCreateDraft(run.roadmapId)
+  const c = docChanges(mapDocBucketIds(current.doc, encodeId) as RoadmapDocT, doc)
+  return { doc, added: c.added, changed: c.changed }
 }
 
 export type RunRow = typeof assistantRun.$inferSelect

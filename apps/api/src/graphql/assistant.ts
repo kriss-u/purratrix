@@ -102,6 +102,15 @@ RunEventsRef.implement({
   }),
 })
 
+const RunPreviewRef = builder.objectRef<{ doc: unknown; added: string[]; changed: string[] }>('AssistantRunPreview')
+RunPreviewRef.implement({
+  fields: (t) => ({
+    doc: t.field({ type: 'JSON', resolve: (p) => p.doc }),
+    added: t.exposeStringList('added'),
+    changed: t.exposeStringList('changed'),
+  }),
+})
+
 const AssistantRunRef = builder.objectRef<RunRow>('AssistantRun')
 AssistantRunRef.implement({
   fields: (t) => ({
@@ -196,9 +205,9 @@ builder.queryFields((t) => ({
       return readEvents(run.id, after)
     },
   }),
-  /** The proposal as it stands: the working copy while the run is live, then what it proposed. */
+  /** The proposal as it stands: the working copy while the run is live, then what it proposed, with what a revision adds and changes. */
   assistantRunPreview: t.field({
-    type: 'JSON',
+    type: RunPreviewRef,
     nullable: true,
     authScopes: { can: 'assistant:run' },
     args: { id: t.arg({ type: 'PublicID', required: true }) },

@@ -107,6 +107,15 @@ test('Stop and the step limit end the run and keep what was done', async () => {
   assert.equal(limited.stopped, 'steps')
 })
 
+test('a model that fails after some edits leaves them as the proposal; one that fails before any fails the run', async () => {
+  const edit = { toolCalls: calls(['add_task', { step: 'p-s2', title: 'Book the exam room', type: 'mandatory' }]) }
+  const partial = await run(new FakeProvider([edit])).result
+  assert.equal(partial.stopped, 'error')
+  assert.equal(partial.error, 'AI_UNAVAILABLE')
+  assert.ok(partial.doc.nodes.some((n) => n.content.title === 'Book the exam room'))
+  await assert.rejects(run(new FakeProvider([])).result, (e: unknown) => (e as { code?: string }).code === 'AI_UNAVAILABLE')
+})
+
 test('tool parameters are plain JSON Schema any OpenAI-compatible server accepts', () => {
   const text = JSON.stringify(toolSpecs())
   for (const word of ['$schema', 'additionalProperties', 'pattern', 'anyOf', '$ref', 'default']) assert.ok(!text.includes(`"${word}"`), `no ${word}`)
