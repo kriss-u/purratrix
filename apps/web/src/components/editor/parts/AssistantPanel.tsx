@@ -7,6 +7,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { graphql } from '@/gql'
 import { useRegistry } from '../RegistryContext'
 
+/**
+ * Whether the assistant is set up, and how many runs are left today. The editor asks it to decide whether to show the Assistant button.
+ *
+ * @internal
+ */
 export const AssistantStatusQuery = graphql(`
   query AssistantStatus {
     assistantStatus {
@@ -153,20 +158,33 @@ const MAX_SOURCE_BYTES = 20 * 1024 * 1024
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
 
-type Props = {
+/** What the `AssistantPanel` takes. */
+export type AssistantPanelProps = {
+  /** Whether the panel is open. */
   open: boolean
+  /** Closes it. */
   onClose: () => void
+  /** The roadmap's public id. */
   roadmapId: string
   /** Saves what the editor has not saved yet and returns the draft's rev, so a proposal is applied over exactly what the editor shows. */
   prepareApply: () => Promise<number>
   /** The draft changed on the server: reload the editor. */
   onApplied: () => void
   /** Draws a run's proposal over the canvas (null takes it away); `canvasRunId` is the one shown now. */
-  onShowOnCanvas: (run: { id: string; live: boolean; replaces: boolean } | null) => void
+  onShowOnCanvas: (run: CanvasRun) => void
+  /** The run whose proposal is drawn over the canvas now. */
   canvasRunId: string | null
 }
 
-export type CanvasRun = Parameters<Props['onShowOnCanvas']>[0]
+/** A run whose proposal is drawn over the canvas; null for none. */
+export type CanvasRun = {
+  /** The run's public id. */
+  id: string
+  /** Whether it is still working, so the overlay keeps looking for a newer working copy. */
+  live: boolean
+  /** Whether it replaces the whole roadmap (a draft run), so nothing is marked as added or changed. */
+  replaces: boolean
+} | null
 
 /**
  * The authoring assistant, beside the editor: the roadmap's sources, a request box with two ways to use it (change the draft, or draft it afresh from
@@ -174,7 +192,7 @@ export type CanvasRun = Parameters<Props['onShowOnCanvas']>[0]
  * be watched there as it grows. A proposal changes nothing until it is applied, and applying puts it in the draft only; publishing stays the editor's
  * own step.
  */
-export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onApplied, onShowOnCanvas, canvasRunId }: Props) {
+export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onApplied, onShowOnCanvas, canvasRunId }: AssistantPanelProps) {
   const { data, refetch } = useQuery(PanelQuery, { variables: { roadmapId }, skip: !open, fetchPolicy: 'network-only' })
   const [addUrl, addUrlState] = useMutation(AddUrl)
   const [removeSource] = useMutation(RemoveSource)

@@ -4,15 +4,29 @@ import { z } from 'zod'
  * The words readers see that each organisation names differently, with what each is for and its default. A university might say "Browse programs",
  * "College" and "Degree"; a company "Browse onboarding", "Team" and "Role". Admins change them under Labels.
  */
-export const LABELS = {
+export const LABELS: Record<LabelKey, LabelSpec> = {
   browse: { name: 'Home page heading', help: 'Above the cards on the home page.', fallback: 'Browse roadmaps' },
   filterTop: { name: 'First filter', help: 'Filters the home page cards by the top level of the category tree.', fallback: 'Category' },
   filterRows: { name: 'Second filter', help: 'Filters the home page cards by the categories listed on them.', fallback: 'Type' },
-} as const satisfies Record<string, { name: string; help: string; fallback: string }>
+}
 
-export type LabelKey = keyof typeof LABELS
+/** One label admins can change: where it shows and what it says by default. */
+export type LabelSpec = {
+  /** Its name on the admin's Labels page. */
+  name: string
+  /** Where it shows, for the admin. */
+  help: string
+  /** What it says until an admin changes it. */
+  fallback: string
+}
+
+/** A label's key: `browse` (the home page heading), `filterTop` or `filterRows` (the home page filters). */
+export type LabelKey = 'browse' | 'filterTop' | 'filterRows'
+/** Every label's text, by key. */
 export type Labels = Record<LabelKey, string>
+/** Every label's key, in the order the admin page lists them. */
 export const LABEL_KEYS = Object.keys(LABELS) as LabelKey[]
+/** The longest a label may be, in characters. */
 export const MAX_LABEL_LENGTH = 40
 
 /** Every label, the stored value where there is one and the default otherwise. Unknown keys and values that are not text are ignored. */

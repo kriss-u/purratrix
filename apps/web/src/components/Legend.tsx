@@ -1,6 +1,6 @@
 import { Box, Grid, Text } from '@chakra-ui/react'
 import { PaletteSwatch } from '@/components/editor/PaletteSwatch'
-import { footerHeight, footerMarkup, leadMarker, NODE_GROUPS, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry } from '@purratrix/graph-core'
+import { footerHeight, footerMarkup, leadMarker, NODE_GROUPS, renderNode, wrapText, type CompiledNode, type NodeSpec, type Registry, type Size } from '@purratrix/graph-core'
 
 const SWATCH_W = 68
 const SWATCH_H = 22
@@ -13,7 +13,7 @@ const NATURAL = { w: 150, h: 44 }
  * with `label` as its text (the palette does this, so the node carries its own name).
  * Condition and deadline are drawn the way the graph draws them: as the footer band inside a step.
  */
-export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?: { w: number; h: number }; label?: string; fontSize?: number }) {
+export function Swatch({ spec, size, label, fontSize }: { spec: NodeSpec; size?: Size; label?: string; fontSize?: number }) {
   let vb: [number, number, number, number]
   let markup: string
   if (!size && spec.key === 'condition') {
@@ -138,11 +138,21 @@ export function ConnectorRows({ registry }: { registry: Registry }) {
 /** Older registries still list condition and deadline as node types. They are fields on a step, not types, so they are left out of the step groups and shown under "On a step" instead. */
 const MARK_TYPES = new Set(['condition', 'deadline'])
 
+/** A heading of the legend and the step types under it. */
+export type StepTypeGroup = {
+  /** The group's key. */
+  key: string
+  /** Its heading. */
+  name: string
+  /** Its step types, in order. */
+  types: NodeSpec[]
+}
+
 /**
  * The step types sorted into their legend groups (main route, tasks under a step, notes and goals, grouping), each group in its own order.
  * A type with no group, such as one added before groups existed, is listed under "Other steps" instead of silently going missing.
  */
-export function groupedStepTypes(registry: Registry): { key: string; name: string; types: NodeSpec[] }[] {
+export function groupedStepTypes(registry: Registry): StepTypeGroup[] {
   const steps = Object.values(registry.nodes).filter((n) => !MARK_TYPES.has(n.key))
   const byOrder = (a: NodeSpec, b: NodeSpec) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name)
   const known = new Set<string>(NODE_GROUPS.map((g) => g.key))

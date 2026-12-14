@@ -1,29 +1,47 @@
 import { LEGACY_MARKER_TYPES, type LeadLineT, type RoadmapDocT } from './schema.ts'
+import type { Box, Point } from './geometry.ts'
 
-type NodeLike = { id: string; typeKey: string; startLine?: unknown }
-type EdgeLike = { source: string; target: string; connectorKey: string }
+/** The fields of a node that finding the route needs. Both document nodes and canvas steps have them. */
+export type NodeLike = {
+  /** The node's id. */
+  id: string
+  /** Its node type key. */
+  typeKey: string
+  /** Its start line, if it has one: the route starts there. */
+  startLine?: unknown
+}
+/** The fields of a connector that finding the route needs. */
+export type EdgeLike = {
+  /** The id of the node it leaves from. */
+  source: string
+  /** The id of the node it goes to. */
+  target: string
+  /** Its connector type key: only the route's connectors count. */
+  connectorKey: string
+}
 type Side = LeadLineT['side']
 
 /** The length a new start or end line gets, and the shortest and longest a line can be. */
 export const LEAD_DEFAULT = 60
+/** The shortest a start or end line can be, in pixels. */
 export const LEAD_MIN = 20
+/** The longest a start or end line can be, in pixels. */
 export const LEAD_MAX = 400
 
 const DIRS: Record<Side, { x: number; y: number }> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
 
-type Box = { x: number; y: number; w: number; h: number }
 
 /**
  * The point on the middle of one side of a step, where a start or end line meets it.
  */
-export function leadAnchor(node: Box, side: Side): { x: number; y: number } {
+export function leadAnchor(node: Box, side: Side): Point {
   return side === 'top' ? { x: node.x + node.w / 2, y: node.y } : side === 'bottom' ? { x: node.x + node.w / 2, y: node.y + node.h } : side === 'left' ? { x: node.x, y: node.y + node.h / 2 } : { x: node.x + node.w, y: node.y + node.h / 2 }
 }
 
 /**
  * The far end of a start or end line, the point away from the step.
  */
-export function leadEnd(node: Box, line: LeadLineT): { x: number; y: number } {
+export function leadEnd(node: Box, line: LeadLineT): Point {
   const a = leadAnchor(node, line.side)
   const d = DIRS[line.side]
   return { x: a.x + d.x * line.length, y: a.y + d.y * line.length }
@@ -129,13 +147,27 @@ export function migrateMarkers(doc: RoadmapDocT): RoadmapDocT {
   return { ...doc, nodes, edges }
 }
 
-export type LeadSuggestion = { nodeId: string; line: LeadLineT }
+/** Where a start or end line could go. */
+export type LeadSuggestion = {
+  /** The step it would be on. */
+  nodeId: string
+  /** Which side it leaves from, and how long it is. */
+  line: LeadLineT
+}
+
+/** Suggested start and end lines (see `suggestLines`). */
+export type LeadSuggestions = {
+  /** Where the route could start, if it has a first step. */
+  start?: LeadSuggestion
+  /** Where it could end, if it has a last step. */
+  end?: LeadSuggestion
+}
 
 /**
  * Suggests where the route starts and ends: the marked steps if there are any, otherwise the first and last step of the
  * route, with the line above the first and below the last. Authors confirm or change this when they publish.
  */
-export function suggestLines(doc: RoadmapDocT): { start?: LeadSuggestion; end?: LeadSuggestion } {
+export function suggestLines(doc: RoadmapDocT): LeadSuggestions {
   const real = doc.nodes.filter((n) => !LEGACY_MARKER_TYPES.includes(n.typeKey))
   const route = routeChain(doc.rootNodeId, real, doc.edges)
   const pick = (kind: 'startLine' | 'endLine', fallbackId: string | undefined, side: Side): LeadSuggestion | undefined => {

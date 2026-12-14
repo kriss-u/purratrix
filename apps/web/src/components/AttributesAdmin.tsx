@@ -29,22 +29,46 @@ const ReorderAttributesMutation = graphql(`
   }
 `)
 
-type Option = { key: string; label: string; statement?: string | null; idpValue?: string | null }
-
-export type AttributeRow = {
-  id: string
+/** An option of a choice attribute, as the page edits it. */
+export type AttributeOptionRow = {
+  /** Its key, which conditions refer to. */
   key: string
+  /** Its name. */
+  label: string
+  /** How a person says it about themselves. */
+  statement?: string | null
+  /** For an attribute read at sign-in: the claim value that selects it. */
+  idpValue?: string | null
+}
+
+/** An attribute as the page lists and edits it. */
+export type AttributeRow = {
+  /** Its public id. */
+  id: string
+  /** Its key, which documents refer to. Fixed once made. */
+  key: string
+  /** Its name. */
   name: string
+  /** The question a person is asked. */
   question: string
+  /** What the people are called in a sentence. */
   noun: string
+  /** `choice` or `number`. */
   kind: string
+  /** For a number: the lowest value allowed. */
   min?: number | null
+  /** For a number: the highest value allowed. */
   max?: number | null
+  /** For a number: the hint in the empty field. */
   placeholder?: string | null
+  /** Who gives the value: `self`, `admin` or `idp`. */
   source: string
+  /** For `idp`: the sign-in claim the value is read from. */
   idpClaim?: string | null
+  /** `active` or `archived`. */
   state: string
-  options: Option[]
+  /** Its options, for a choice. */
+  options: AttributeOptionRow[]
 }
 
 const SOURCES: [string, string][] = [
@@ -150,7 +174,7 @@ export function AttributesAdmin({ attributes }: { attributes: AttributeRow[] }) 
 }
 
 /** A choice while it is being edited. A saved choice keeps its key (people's answers point at it); a new one takes its key from its label until the key is typed. */
-type DraftOption = Option & { saved: boolean; keyTyped: boolean }
+type DraftOption = AttributeOptionRow & { saved: boolean; keyTyped: boolean }
 type Draft = Omit<AttributeRow, 'options'> & { options: DraftOption[] }
 
 function AttributeDialog({ initial, onClose }: { initial: AttributeRow; onClose: (saved: boolean) => void }) {

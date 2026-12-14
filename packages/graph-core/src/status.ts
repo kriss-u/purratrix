@@ -3,11 +3,15 @@ import type { NodeSpec, Registry } from './render/types.ts'
 
 /** What a student can mark a step as. A step with no mark is "not started"; that is the absence of a mark, so it is never stored. */
 export const STEP_STATUSES = ['in_progress', 'done', 'skipped'] as const
+/** A mark a student can put on a step. */
 export type StepStatus = (typeof STEP_STATUSES)[number]
+/** A step's status, counting no mark as `not_started`. */
 export type StatusOrNone = StepStatus | 'not_started'
 
+/** Each status's name, as readers see it. */
 export const STATUS_NAMES: Record<StatusOrNone, string> = { not_started: 'Not started', in_progress: 'In progress', done: 'Done', skipped: 'Skipped' }
 
+/** Whether a value is a mark a student can store: what to check input from the browser and rows from the database with. */
 export function isStepStatus(value: unknown): value is StepStatus {
   return typeof value === 'string' && (STEP_STATUSES as readonly string[]).includes(value)
 }
@@ -53,7 +57,19 @@ export function statusBadgeSvg(status: StepStatus, x: number, y: number, w: numb
   return `<g class="rm-status"><circle cx="${cx}" cy="${y}" r="${r + 2.5}" fill="#fff"/>${statusIconSvg(status, cx, y, '#fff', r)}</g>`
 }
 
-export type ProgressCounts = { done: number; in_progress: number; skipped: number; not_started: number; total: number }
+/** How many of a student's steps have each status (see `progressCounts`). */
+export type ProgressCounts = {
+  /** Steps marked done. */
+  done: number
+  /** Steps marked in progress. */
+  in_progress: number
+  /** Steps marked skipped. */
+  skipped: number
+  /** Steps with no mark. */
+  not_started: number
+  /** Every step that applies to the student. */
+  total: number
+}
 
 /**
  * How far along a student is. Only steps count, and only the ones that apply to them: a step faded because it is not for them is not "not started",

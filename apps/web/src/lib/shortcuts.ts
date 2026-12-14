@@ -6,13 +6,18 @@
  *   Mod   ⌘ on a Mac, Ctrl elsewhere        Ctrl  the literal Control key        Alt  Option on a Mac        Shift
  * Key is a letter or digit (written in capitals), a symbol such as `?`, or one of the names in `NAMED`.
  * Pointer shortcuts (`Shift+Click`, `Mod+Scroll`) are listed for the dialog but are not keys, so nothing matches them and they are not checked for clashes.
+ *
+ * @module
  */
 
 import { LINE_LEADER, NODE_LEADER, STORED_SHORTCUT_PATTERN, findConflicts, type Binding, type Conflict, type Registry } from '@purratrix/graph-core'
 
+/** Where a shortcut works: the roadmap editor, or the map readers see. */
 export type Scope = 'editor' | 'viewer'
 
+/** One shortcut: its keys, where it works, and what it does. */
 export type Shortcut = {
+  /** Its name in code, which handlers pass to `matches`. */
   id: string
   /** Where it works: the editor, the map viewer, or both. Clashes are only checked within one scope. */
   scopes: Scope[]
@@ -30,6 +35,7 @@ export type Shortcut = {
   pointer?: true
 }
 
+/** Every shortcut, in the order the dialog lists them. */
 export const SHORTCUTS: Shortcut[] = [
   { id: 'save', scopes: ['editor'], combos: ['Mod+S'], label: 'Save now, without waiting for the autosave', group: 'Editor: general' },
   { id: 'undo', scopes: ['editor'], combos: ['Mod+Z'], label: 'Undo', group: 'Editor: general' },
@@ -95,8 +101,21 @@ const NAMED: Record<string, { event: string; show: string }> = {
 /** The only spelling a combo may have; the same pattern is meant for a database check constraint. */
 export const COMBO_PATTERN = new RegExp(`^(Mod\\+)?(Ctrl\\+)?(Alt\\+)?(Shift\\+)?([A-Z0-9?]|${Object.keys(NAMED).join('|')})$`)
 
-export type Parsed = { mod: boolean; ctrl: boolean; alt: boolean; shift: boolean; key: string }
+/** A combo taken apart. */
+export type Parsed = {
+  /** Whether it has Mod (⌘ on a Mac, Ctrl elsewhere). */
+  mod: boolean
+  /** Whether it has the literal Control key. */
+  ctrl: boolean
+  /** Whether it has Alt (Option on a Mac). */
+  alt: boolean
+  /** Whether it has Shift. */
+  shift: boolean
+  /** The key, as the combo spells it. */
+  key: string
+}
 
+/** Takes a combo such as `Mod+Shift+Z` apart. */
 export function parseCombo(combo: string): Parsed {
   const parts = combo.split('+')
   const key = parts.pop()!
@@ -113,6 +132,7 @@ export type KeyEventLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | '
 
 const byId = new Map(SHORTCUTS.map((s) => [s.id, s]))
 
+/** The shortcut with this id. Throws for an unknown id, so a typo fails at once. */
 export function shortcut(id: string): Shortcut {
   const s = byId.get(id)
   if (!s) throw new Error(`Unknown shortcut: ${id}`)
@@ -198,12 +218,22 @@ export function shortcutConflicts(registry: Registry): Conflict[] {
   return out
 }
 
+/** The stored shortcuts that can be used (see `usableChords`). */
+export type UsableChords = {
+  /** Node type keys, by the key pressed after the node leader. */
+  nodes: Record<string, string>
+  /** Connector type keys, by the key pressed after the line leader. */
+  lines: Record<string, string>
+  /** The ids of stored shortcuts left out because they are malformed or clash. */
+  ignored: string[]
+}
+
 /**
  * The stored shortcuts that can be used: a stored key that is not one capital letter or digit, that is the same as another's, or that clashes with a built-in shortcut
  * is left out, and when two stored keys clash neither is used (nothing says which was meant), so a bad row in the registry can never take a key away from the editor.
  * `nodes` and `lines` map a stored key to the key of the node type or connector it picks.
  */
-export function usableChords(registry: Registry): { nodes: Record<string, string>; lines: Record<string, string>; ignored: string[] } {
+export function usableChords(registry: Registry): UsableChords {
   const bad = new Set(shortcutConflicts(registry).flatMap((c) => [c.a, c.b]))
   const nodes: Record<string, string> = {}
   const lines: Record<string, string> = {}

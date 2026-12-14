@@ -6,14 +6,42 @@ import { useMemo, useState } from 'react'
 import type { Labels } from '@purratrix/graph-core'
 import { CopyToIcon } from '@/components/editor/icons'
 
+/** A card on the home page: a category with what is published under it. */
 export type CategoryCard = {
+  /** The category's public id. */
   id: string
+  /** Its name. */
   name: string
+  /** A short form of the name, if it has one. */
   abbreviation?: string | null
+  /** The names above it, top first. */
   context: string[]
+  /** The top-level category it belongs to, for the filter; empty at the top. */
   top?: string | null
+  /** `available`, or `coming_soon` while nothing is published. */
   status: string
-  rows: { key: string; name: string; status: string; roadmaps: { slug: string; title: string }[] }[]
+  /** Its rows. */
+  rows: CardRow[]
+}
+
+/** A row of a home page card: a category under the card's, or the card's own roadmaps. */
+export type CardRow = {
+  /** The row's category id. */
+  key: string
+  /** The category's name. */
+  name: string
+  /** `available`, or `coming_soon` while nothing is published. */
+  status: string
+  /** Its published roadmaps. */
+  roadmaps: CardRoadmap[]
+}
+
+/** A published roadmap on a card. */
+export type CardRoadmap = {
+  /** Its address, `/roadmaps/<slug>`. */
+  slug: string
+  /** Its title. */
+  title: string
 }
 
 /** "Bachelor's (freshman)" and "Bachelor's (transfer)" are both Bachelor's: the filter groups rows by the part before the bracket. */

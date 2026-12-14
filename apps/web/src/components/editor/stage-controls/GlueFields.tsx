@@ -6,12 +6,32 @@ import { useEffect, useState } from 'react'
 import { PaletteSwatch } from '../PaletteSwatch'
 
 /** A step a stage can be glued from or to. */
-export type GlueStep = { id: string; title: string; spec?: NodeSpec }
+export type GlueStep = {
+  /** The step's id. */
+  id: string
+  /** Its title. */
+  title: string
+  /** Its node type, to draw it in the menu. */
+  spec?: NodeSpec
+}
 
 /** A start or end line a stage can be glued to. */
-export type GlueLead = { value: string; name: string }
+export type GlueLead = {
+  /** The line's glue id: `lead:start:<step id>` or `lead:end:<step id>`. */
+  value: string
+  /** What the menu calls it. */
+  name: string
+}
 
-export type GlueEdge = { id: string; source: string; target: string }
+/** A connector a stage can be glued to. */
+export type GlueEdge = {
+  /** The connector's id. */
+  id: string
+  /** The step it leaves. */
+  source: string
+  /** The step it reaches. */
+  target: string
+}
 
 type MenuChoice = { value: string; label: string; spec?: NodeSpec; /** A start or end line: drawn with the dot (at the left of the row) or the bullseye (at the right). */ marker?: 'start' | 'end'; disabled?: boolean; hint?: string }
 

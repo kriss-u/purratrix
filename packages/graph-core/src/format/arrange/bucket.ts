@@ -6,7 +6,14 @@ import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '..
 import { distributeGroupItems, shrinkGroups } from './groups.ts'
 
 /** What auto format does besides placing the route. Each part can be switched off on its own. */
-export type FormatOptions = { shrinkNodes: boolean; spread: boolean; shrinkGroups: boolean }
+export type FormatOptions = {
+  /** Shrink steps to fit their text. */
+  shrinkNodes: boolean
+  /** Spread the steps inside a group out evenly. */
+  spread: boolean
+  /** Shrink groups to hug their steps. */
+  shrinkGroups: boolean
+}
 
 /**
  * Gives every step the least width and height its text needs, exactly what double clicking its border does: wrapped text stays wrapped, so the width

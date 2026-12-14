@@ -69,7 +69,25 @@ function toMarks(raw: unknown): Map<string, StepStatus> {
   return new Map(Object.entries((raw ?? {}) as Record<string, unknown>).filter((e): e is [string, StepStatus] => isStepStatus(e[1])))
 }
 
-export type PersonalViewer = { answers: Answers; sources?: Record<string, AttributeSource> } | null
+/** The signed-in reader, as far as personalising needs; null for a visitor. */
+export type PersonalViewer = {
+  /** Their attribute values, by key. */
+  answers: Answers
+  /** Who set each value, by key. */
+  sources?: Record<string, AttributeSource>
+} | null
+
+/** A reader's own copy of a roadmap, as the page receives it. */
+export type PersonalCopy = {
+  /** Whether steps that don't apply to them are hidden, not just dimmed. */
+  hideInapplicable: boolean
+  /** Each step's status, by step id, unchecked as it arrives. */
+  progress?: unknown
+  /** When they started, as an ISO date. */
+  startedOn?: string | null
+  /** When they finished each step, by step id, unchecked as it arrives. */
+  doneOn?: unknown
+}
 
 /**
  * The roadmap graph for one reader. Nothing is asked up front: a step that depends on who the student is asks right in its drawer ("Does this apply to
@@ -77,7 +95,7 @@ export type PersonalViewer = { answers: Answers; sources?: Record<string, Attrib
  * not signed in is not asked anything and always sees the whole roadmap; each step's drawer still says who it is for. The editor's preview asks like a
  * signed in reader but keeps the answers on the page, so an editor can check a condition without changing their own profile.
  */
-export function PersonalizedRoadmap({ graph: published, registry, title, viewer, heading, roadmapId, personal, preview = false }: { graph: CompiledGraph; registry: Registry; title: string; viewer: PersonalViewer; heading: React.ReactNode; roadmapId?: string; personal: { hideInapplicable: boolean; progress?: unknown; startedOn?: string | null; doneOn?: unknown } | null; preview?: boolean }) {
+export function PersonalizedRoadmap({ graph: published, registry, title, viewer, heading, roadmapId, personal, preview = false }: { graph: CompiledGraph; registry: Registry; title: string; viewer: PersonalViewer; heading: React.ReactNode; roadmapId?: string; personal: PersonalCopy | null; preview?: boolean }) {
   const path = usePathname()
   const isStudent = !!viewer && !preview
   // Who gets the questions: signed in readers, and editors in the preview.

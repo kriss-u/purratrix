@@ -1,14 +1,82 @@
-import { useEdgesState, useNodesState } from '@xyflow/react'
+import { useEdgesState, useNodesState, type OnEdgesChange, type OnNodesChange } from '@xyflow/react'
+import type { FlowGraph } from '@purratrix/graph-core/format'
 import { hasLinks, migrateMarkers, parseRoadmapDoc, resolveRefs, RoadmapDoc, trackOverrides, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { type Density, docToFlow, flowToDoc, type FlowEdge, type FlowNode } from '../flow'
 import type { EditorProps } from '../editorTypes'
+
+/** A setter for one of the toolbar choices saved with the roadmap; undefined means never chosen. */
+export type ChoiceSetter<T> = Dispatch<SetStateAction<T | undefined>>
+
+/** What `useEditorDoc` gives the editor. */
+export type EditorDoc = {
+  /** Whether a bucket is being edited, not a roadmap: it has no route, term or start and end lines. */
+  isBucket: boolean
+  /** The buckets the document links to, by id. */
+  buckets: Map<string, BucketInput>
+  /** In a bucket, the items roadmaps can import; in a roadmap, undefined. */
+  items: RoadmapDocT['items']
+  /** Changes the items. */
+  setItems: Dispatch<SetStateAction<RoadmapDocT['items']>>
+  /** The ids of linked steps deleted here, which must not come back from the bucket. */
+  hiddenRefs: string[]
+  /** Changes them. */
+  setHiddenRefs: Dispatch<SetStateAction<string[]>>
+  /** The document the editor opened with, links read and old markers upgraded. */
+  startDoc: RoadmapDocT
+  /** The last saved document, for what the canvas does not carry. */
+  base: RefObject<RoadmapDocT>
+  /** The canvas nodes and edges the editor opened with. */
+  initial: FlowGraph
+  /** The opening document as JSON, to tell whether anything has changed. */
+  initialJson: string
+  /** The canvas nodes. */
+  nodes: FlowNode[]
+  /** The canvas edges. */
+  edges: FlowEdge[]
+  /** Changes the nodes. */
+  setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  /** Changes the edges. */
+  setEdges: Dispatch<SetStateAction<FlowEdge[]>>
+  /** React Flow's handler for node changes. */
+  onNodesChange: OnNodesChange<FlowNode>
+  /** React Flow's handler for edge changes. */
+  onEdgesChange: OnEdgesChange<FlowEdge>
+  /** Whether moving snaps to the grid and guides. On until chosen. */
+  snap: boolean
+  /** Chooses it. */
+  setSnapChoice: ChoiceSetter<boolean>
+  /** Whether Format also tidies groups. On until chosen. */
+  tidy: boolean
+  /** Chooses it. */
+  setTidyChoice: ChoiceSetter<boolean>
+  /** Whether Format spreads the steps in each group evenly. On until chosen. */
+  spread: boolean
+  /** Chooses it. */
+  setSpreadChoice: ChoiceSetter<boolean>
+  /** Whether Format shrinks each group to its steps. On until chosen. */
+  shrinkGroups: boolean
+  /** Chooses it. */
+  setShrinkGroupsChoice: ChoiceSetter<boolean>
+  /** How much room Format leaves. Balanced until chosen. */
+  density: Density
+  /** Chooses it. */
+  setDensityChoice: ChoiceSetter<Density>
+  /** The document the canvas adds up to now. */
+  doc: RoadmapDocT
+  /** It as JSON. */
+  docJson: string
+  /** The latest JSON, readable from callbacks without re-rendering. */
+  latestJson: RefObject<string>
+  /** Whether the document passes the schema, so it can be saved. */
+  valid: boolean
+}
 
 /**
  * The editor's core state: the nodes and edges on the canvas, the toolbar choices saved with the roadmap (snap, tidy, spacing), and the
  * document those add up to. `base` holds the last saved document, which `flowToDoc` uses for what the canvas does not carry.
  */
-export function useEditorDoc(props: EditorProps) {
+export function useEditorDoc(props: EditorProps): EditorDoc {
   const { registry } = props
   // A bucket has no route, term or start and end lines, so some screens differ for it.
   const isBucket = !!props.bucket

@@ -2,7 +2,23 @@
 
 import { Field, Flex, Input, NativeSelect } from '@chakra-ui/react'
 
-export type PeriodOption = { key: string; name: string; state?: string }
+/** A period the term list offers. */
+export type PeriodOption = {
+  /** Its key. */
+  key: string
+  /** Its name. */
+  name: string
+  /** `active` or `archived`; archived ones are offered only when already chosen. */
+  state?: string
+}
+
+/** The term to send to the API; both null for none. */
+export type TermVariables = {
+  /** The period's key. */
+  period: string | null
+  /** The year. */
+  year: number | null
+}
 
 /** The value of the period list for a roadmap with no term yet. */
 export const NO_TERM = ''
@@ -41,7 +57,7 @@ export function TermPicker({ periods, period, year, onPeriod, onYear, help }: {
 }
 
 /** The period and year to send for a picked term: both null for none, or when the year is not a number. */
-export function termVariables(period: string, year: string): { period: string | null; year: number | null } {
+export function termVariables(period: string, year: string): TermVariables {
   const y = Number(year)
   return period === NO_TERM || !Number.isInteger(y) ? { period: null, year: null } : { period, year: y }
 }

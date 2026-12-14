@@ -1,3 +1,10 @@
+/**
+ * Who can open a published roadmap. Every read of a roadmap goes through `canOpen` (via `openable` and `requireOpen`), which fails closed: an
+ * unknown mode, a damaged condition or a value the person gave themselves never lets anyone in.
+ *
+ * @module
+ */
+
 import { eq } from 'drizzle-orm'
 import { ConditionClause, clauseMatches, type Answers, type AttributeSource, type Attributes, type ConditionClauseT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
@@ -6,14 +13,36 @@ import { loadAttributes, memberValues } from './attributes.ts'
 import type { Context } from './context.ts'
 import { db, roadmap } from './db.ts'
 
+/** Who can open a roadmap: everyone (guests too), anyone signed in, or only people whose attributes match its condition. */
 export const ACCESS_MODES = ['public', 'signedIn', 'cohorts'] as const
+/** One of `ACCESS_MODES`. */
 export type AccessMode = (typeof ACCESS_MODES)[number]
 
 /** Who can open a roadmap, as stored on it. */
-export type RoadmapAccess = { access: string; accessCondition: unknown }
+export type RoadmapAccess = {
+  /** One of `ACCESS_MODES`, unchecked as read. */
+  access: string
+  /** For `cohorts`: the clauses that must all hold, unchecked as read. */
+  accessCondition: unknown
+}
+
+/** Who can open a roadmap, checked. */
+export type CheckedAccess = {
+  /** The mode. */
+  access: AccessMode
+  /** For `cohorts`: the clauses that must all hold. Empty otherwise. */
+  accessCondition: ConditionClauseT[]
+}
 
 /** What the access check knows about the reader. Null for a guest. */
-export type Reader = { staff: boolean; answers: Answers; sources: Record<string, AttributeSource> } | null
+export type Reader = {
+  /** Whether they can edit content (`content:write`), which lets them open every roadmap. */
+  staff: boolean
+  /** Their attribute values, by key. */
+  answers: Answers
+  /** Who set each value, by key. Only values set by an admin or at sign-in count for access. */
+  sources: Record<string, AttributeSource>
+} | null
 
 const Condition = z.array(ConditionClause).max(20)
 
@@ -111,7 +140,7 @@ export function checkAccessCondition(input: unknown, attributes: Attributes): Co
 }
 
 /** Sets who can open a roadmap. The condition is kept only for cohorts. */
-export async function setRoadmapAccess(roadmapId: string, access: string, condition: unknown): Promise<{ access: AccessMode; accessCondition: ConditionClauseT[] }> {
+export async function setRoadmapAccess(roadmapId: string, access: string, condition: unknown): Promise<CheckedAccess> {
   if (!(ACCESS_MODES as readonly string[]).includes(access)) throw bad('Choose who can open the roadmap')
   const mode = access as AccessMode
   const accessCondition = mode === 'cohorts' ? checkAccessCondition(condition, await loadAttributes()) : []

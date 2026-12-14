@@ -1,18 +1,23 @@
-import { fitNodeWidth, minNodeHeight, type Registry } from '@purratrix/graph-core'
+import { fitNodeWidth, minNodeHeight, type Registry, type Point } from '@purratrix/graph-core'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
 import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, edgeStyle, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData, absBox, decoOf, fitGroups, groupNeeds, parentOffset, pushUpFrom } from '../flow'
 import { isGroupType, newId } from '../editorUtils'
 
-type Args = {
+/** What `useNodeEdits` needs from the editor. */
+export type NodeEditsArgs = {
+  /** The node types, for sizing. */
   registry: Registry
+  /** Whether sizes snap to the grid. */
   snap: boolean
+  /** Changes the canvas nodes. */
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  /** Changes the canvas edges. */
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
 }
 
 /** The edits made to existing steps, stages and groups: patching their data, moving them between groups, and resizing them. */
-export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
+export function useNodeEdits({ registry, snap, setNodes, setEdges }: NodeEditsArgs) {
   /** With "fit width" on, a step is as wide as its title needs (never narrower than its type's default width), so the title does not wrap. */
   const fitWidth = useCallback(
     (d: StepData): StepData => {
@@ -37,6 +42,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
     [setNodes, registry, fitWidth],
   )
 
+  /** Changes what a step says. Its size follows its text unless it was resized by hand. */
   const patchContent = useCallback(
     (id: string, patch: Partial<StepData['content']>) =>
       setNodes((ns) =>
@@ -55,6 +61,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
     [setNodes, registry, fitWidth],
   )
 
+  /** Changes a stage. Turning it by hand stops it turning by itself. */
   const patchStage = useCallback(
     (id: string, patch: Partial<StageData>) =>
       setNodes((ns) =>
@@ -71,6 +78,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
     [setNodes],
   )
 
+  /** Moves a node into a group, or out of every group with null, without moving it on the canvas. */
   const setParent = useCallback(
     (id: string, parentId: string | null) =>
       setNodes((ns) => {
@@ -162,6 +170,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
     [setNodes],
   )
 
+  /** Changes a connector's type. */
   const setConnector = useCallback(
     (id: string, key: string) =>
       setEdges((es) => es.map((e) => (e.id === id ? { ...e, data: { ...e.data, connectorKey: key }, style: edgeStyle(registry.connectors[key]) } : e))),
@@ -245,7 +254,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
    * shrinks equally on both sides, since it stays centered on the connector.
    */
   const resizeStage = useCallback(
-    (id: string, end: 'n' | 's' | 'w' | 'e', p: { x: number; y: number }) =>
+    (id: string, end: 'n' | 's' | 'w' | 'e', p: Point) =>
       setNodes((ns) =>
         ns.map((n) => {
           if (n.id !== id || n.data.kind !== 'stage') return n

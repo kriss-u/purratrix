@@ -1,18 +1,55 @@
 /**
  * Smart guides: while a box is dragged it snaps to the edges and centres of other boxes, and to positions that repeat the gap
  * between two other boxes. Pure geometry in canvas units, so the editor only has to feed it boxes and draw what comes back.
+ *
+ * @module
  */
 
-export type GuideBox = { x: number; y: number; w: number; h: number }
+import type { Box } from '@purratrix/graph-core'
+
+/** A box the guides compare, in canvas units. */
+export type GuideBox = Box
 
 /** A line through aligned edges or centres. `axis: 'x'` is a vertical line at x = `pos`, spanning y from `from` to `to`. */
-export type AlignGuide = { kind: 'align'; axis: 'x' | 'y'; pos: number; from: number; to: number }
+export type AlignGuide = {
+  /** Marks an alignment. */
+  kind: 'align'
+  /** `x` for a vertical line, `y` for a horizontal one. */
+  axis: 'x' | 'y'
+  /** Where the line is across its axis. */
+  pos: number
+  /** Where it starts. */
+  from: number
+  /** Where it ends. */
+  to: number
+}
 /** A measured gap. `axis: 'x'` is a horizontal segment from `from` to `to` at y = `cross`. */
-export type GapGuide = { kind: 'gap'; axis: 'x' | 'y'; from: number; to: number; cross: number }
+export type GapGuide = {
+  /** Marks a measured gap. */
+  kind: 'gap'
+  /** `x` for a horizontal segment, `y` for a vertical one. */
+  axis: 'x' | 'y'
+  /** Where the gap starts. */
+  from: number
+  /** Where it ends. */
+  to: number
+  /** Where the segment is drawn across its axis. */
+  cross: number
+}
+/** A guide to draw while dragging. */
 export type Guide = AlignGuide | GapGuide
 
 /** `boxes` are the other boxes the snap is comparing against, so they can be outlined. */
-export type SnapResult = { dx: number; dy: number; guides: Guide[]; boxes: GuideBox[] }
+export type SnapResult = {
+  /** How far to move the dragged box across to snap. */
+  dx: number
+  /** How far to move it down to snap. */
+  dy: number
+  /** The guides to draw. */
+  guides: Guide[]
+  /** The other boxes it snapped to, to outline. */
+  boxes: GuideBox[]
+}
 
 type Axis = 'x' | 'y'
 type Cand =

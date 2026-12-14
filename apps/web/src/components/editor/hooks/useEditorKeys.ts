@@ -1,11 +1,31 @@
+import type { Dispatch, SetStateAction } from 'react'
 import { useEffect, useState } from 'react'
 import { isTypingTarget } from '../editorUtils'
 import { isMacNow, matches } from '@/lib/shortcuts'
 
+/** The canvas tool: select and move, or pan. */
 export type Tool = 'select' | 'hand'
 
 /** What a line drawn from a connection point becomes: chosen from the two steps (auto), a route, a dotted line, or the start or end of the route. */
 export type ConnectorChoice = 'auto' | 'route' | 'dotted' | 'ends'
+
+/** What `useEditorKeys` gives the editor. */
+export type EditorKeys = {
+  /** The tool in use. */
+  tool: Tool
+  /** Picks a tool. */
+  setTool: Dispatch<SetStateAction<Tool>>
+  /** What a line drawn from a connection point becomes. */
+  connector: ConnectorChoice
+  /** Picks it. */
+  setConnector: Dispatch<SetStateAction<ConnectorChoice>>
+  /** Whether Space is held, which pans in either tool. */
+  spaceDown: boolean
+  /** Whether the group modifier (Alt, or Option on a Mac) is held. */
+  altDown: boolean
+  /** Whether this is a Mac, for naming keys. */
+  isMac: boolean
+}
 
 /**
  * Tool and modifier state from the keyboard. V picks the select tool and H the hand tool (ignored inside text fields and with modifier keys).
@@ -13,7 +33,7 @@ export type ConnectorChoice = 'auto' | 'route' | 'dotted' | 'ends'
  * The start and end choice (E) is made in the editor, since it depends on whether the route already has them.
  * Also tracks whether Space and the group modifier (Alt, or Option on a Mac) are held.
  */
-export function useEditorKeys() {
+export function useEditorKeys(): EditorKeys {
   // Select is the default. Hand is picked from the tool menu (or H); holding Space pans temporarily in either tool.
   const [tool, setTool] = useState<Tool>('select')
   const [connector, setConnector] = useState<ConnectorChoice>('auto')

@@ -9,6 +9,7 @@ import { reach, touches } from './overlaps.ts'
 
 /** How close (in pixels) a dragged stage must get to a connector to glue to it, and how far it must be pulled away to come unglued. */
 export const GLUE_REACH = 24
+/** How far, in pixels, a glued stage must be pulled from its connector to come unglued. */
 export const UNGLUE_DISTANCE = 44
 
 /**
@@ -187,10 +188,32 @@ export function clearStages(nodes: FlowNode[], edges: FlowEdge[]): FlowNode[] {
   return changed ? next : nodes
 }
 
+/** Where a glued stage would sit on its connector (see `slideStage`). */
+export type StageSlide = {
+  /** The stage's top left corner there. */
+  corner: Pt
+  /** How far along the connector, from 0 to 1. */
+  at: number
+  /** The spot on the connector. */
+  point: Pt
+  /** How far that is from where it was dragged, in pixels. */
+  dist: number
+}
+
+/** A spot on a connector that a stage can glue to (see `nearestConnector`). */
+export type ConnectorSpot = {
+  /** The connector's id. */
+  connectorId: string
+  /** How far along it, from 0 to 1. */
+  at: number
+  /** The spot itself. */
+  point: Pt
+}
+
 /**
  * Finds where a stage would sit if dragged to `corner` while glued to its connector: the nearest point on the connector.
  */
-export function slideStage(nodes: FlowNode[], edges: FlowEdge[], stage: FlowNode, corner: Pt): { corner: Pt; at: number; point: Pt; dist: number } | undefined {
+export function slideStage(nodes: FlowNode[], edges: FlowEdge[], stage: FlowNode, corner: Pt): StageSlide | undefined {
   const d = stage.data as StageData
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const poly = d.connectorId ? gluePath(d.connectorId, edges, byId) : undefined
@@ -204,7 +227,7 @@ export function slideStage(nodes: FlowNode[], edges: FlowEdge[], stage: FlowNode
 /**
  * Finds the connector closest to a stage, within `reach` pixels, so dropping a stage near one glues it there.
  */
-export function nearestConnector(nodes: FlowNode[], edges: FlowEdge[], stage: FlowNode, reach: number): { connectorId: string; at: number; point: Pt } | undefined {
+export function nearestConnector(nodes: FlowNode[], edges: FlowEdge[], stage: FlowNode, reach: number): ConnectorSpot | undefined {
   const d = stage.data as StageData
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const start = stageAnchor(stage.position, d.orientation)

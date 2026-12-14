@@ -3,8 +3,15 @@ import { audienceLabel, type Attributes, type ConditionClauseT } from '@purratri
 /** Who can open a roadmap: everyone (guests too), anyone signed in, or only people matching a condition. The API enforces it. */
 export type AccessMode = 'public' | 'signedIn' | 'cohorts'
 
-export type RoadmapAccess = { access: AccessMode; condition: ConditionClauseT[] }
+/** Who can open a roadmap. */
+export type RoadmapAccess = {
+  /** Everyone, anyone signed in, or only people matching `condition`. */
+  access: AccessMode
+  /** Who matches, for `cohorts`; empty otherwise. */
+  condition: ConditionClauseT[]
+}
 
+/** What the access dialog calls each mode. */
 export const ACCESS_NAMES: Record<AccessMode, string> = { public: 'Everyone', signedIn: 'Signed in', cohorts: 'Some people' }
 
 /** The attributes that may decide access: the ones an admin or the sign-in sets, never ones people answer themselves. */

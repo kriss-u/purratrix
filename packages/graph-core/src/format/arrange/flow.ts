@@ -1,10 +1,16 @@
 import type { Density } from '../../density.ts'
 import type { Registry } from '../../render/types.ts'
 import { autoRoute, autoSides, clearStages, fitGroups, makeRoomFor, nearestConnector, placeStages, pushForLabels, resolveOverlaps, squareUpBends } from '../layout/index.ts'
-import { type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert/index.ts'
+import { type FlowEdge, type FlowGraph, type FlowNode, type StageData, type StepData } from '../convert/index.ts'
 import { fitHeights } from './fit.ts'
 import { arrangeLayout } from './layout.ts'
 import { formatNodes, type FormatOptions } from './bucket.ts'
+
+/** What `arrangeFlow` returns: the arranged canvas, and which steps to settle next. */
+export type Arranged = FlowGraph & {
+  /** The steps Format moved, which the editor settles (fits and reroutes around) next. */
+  settleIds: string[]
+}
 
 /**
  * Runs the whole auto-arrange on a canvas: formats (as asked: nodes shrunk to their text, steps spread evenly in their groups, groups shrunk to hold them), fits the heights, places the route (see arrangeLayout), glues stages to the
@@ -12,7 +18,7 @@ import { formatNodes, type FormatOptions } from './bucket.ts'
  * connectors and the ids of the top level steps that should then be moved off anything they overlap (see `settleFlow`), or nothing when there is
  * nothing to arrange. The editor uses it.
  */
-export function arrangeFlow(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, density: Density, format: FormatOptions, registry: Registry): { nodes: FlowNode[]; edges: FlowEdge[]; settleIds: string[] } | undefined {
+export function arrangeFlow(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: string, density: Density, format: FormatOptions, registry: Registry): Arranged | undefined {
   // Heights are fitted first, so the rows and columns are spaced for the boxes the steps will have, not the tall ones they grew into.
   const fitted = fitHeights(formatNodes(nodes, density, registry, edges, format), registry)
   const placed = arrangeLayout(fitted, edges, rootNodeId, density, registry)
@@ -49,7 +55,7 @@ export function arrangeFlow(nodes: FlowNode[], edges: FlowEdge[], rootNodeId: st
  * What the editor does after every change, for a canvas nobody is dragging on: stages follow their connectors, groups hug their steps (and are pushed
  * apart by their labels), the given steps are moved off anything they overlap, and every connector is routed again around the steps in its way.
  */
-export function settleFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Registry, ids: string[] = []): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function settleFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Registry, ids: string[] = []): FlowGraph {
   let next = fitGroups(pushForLabels(placeStages(nodes, edges), registry), registry)
   if (ids.length) next = fitGroups(resolveOverlaps(next, ids), registry)
   const routed = squareUpBends(next, autoRoute(next, autoSides(next, edges)))
@@ -62,7 +68,7 @@ export function settleFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Regis
  * their own neighbours in turn, and then the canvas settles (see `settleFlow`). The server uses it to place steps it adds without moving the rest of a
  * roadmap that an editor laid out by hand.
  */
-export function placeFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Registry, ids: string[]): { nodes: FlowNode[]; edges: FlowEdge[] } {
+export function placeFlow(nodes: FlowNode[], edges: FlowEdge[], registry: Registry, ids: string[]): FlowGraph {
   let next = fitGroups(pushForLabels(placeStages(nodes, edges), registry), registry)
   next = fitGroups(makeRoomFor(next, ids), registry)
   const holders = new Set<string>()

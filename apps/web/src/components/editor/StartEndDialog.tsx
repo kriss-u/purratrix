@@ -7,7 +7,13 @@ import { useRegistry } from './RegistryContext'
 import { LEAD_MIN, leadRoom, type LeadLineT, type LeadSuggestion, type RoadmapDocT } from '@purratrix/graph-core'
 import { useEffect, useMemo, useState } from 'react'
 
-export type StartEnd = { start: LeadSuggestion | null; end: LeadSuggestion | null }
+/** The start and end lines chosen in the dialog. */
+export type StartEnd = {
+  /** Where the start line goes; null for none. */
+  start: LeadSuggestion | null
+  /** Where the end line goes; null for none. */
+  end: LeadSuggestion | null
+}
 
 const SIDES: [LeadLineT['side'], string][] = [
   ['top', 'Top'],

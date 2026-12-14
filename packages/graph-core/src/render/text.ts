@@ -10,9 +10,11 @@ export const FONT = "'IBM Plex Sans', system-ui, sans-serif"
  */
 export const PLAIN_WEIGHT = 400
 
+/** The weight of the small text on pills, chips and stage labels (medium), heavier than plain so it stays readable at its size. */
 export const SMALL_WEIGHT = 500
 
-export const plainWeight = (w: number) => Math.min(w, PLAIN_WEIGHT)
+/** A weight no heavier than plain text's, for text that shouldn't shout even on a bold step. */
+export const plainWeight = (w: number): number => Math.min(w, PLAIN_WEIGHT)
 
 // In the app the font is loaded under a name of the framework's own, exposed as --font-plex, so that is tried first; the plain name is for anywhere else (an exported file).
 const FONT_VAR = "var(--font-plex, 'IBM Plex Sans'), system-ui, sans-serif"

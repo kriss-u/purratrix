@@ -6,65 +6,153 @@ import { audienceLabel, conditionPill, type Attributes, type ConditionClauseT } 
 import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema.ts'
 import { resolveDeadline, type ResolvedDeadline } from './terms.ts'
 import { dueLabel, dueSentence, type RelativeDueT } from './due.ts'
+import type { Point } from './geometry.ts'
 
+/** A node as readers get it: everything needed to draw it and show its details, with links to buckets already resolved. */
 export type CompiledNode = {
+  /** The node's id in the document. Stable across versions, so readers' marks stay on the right step. */
   id: string
+  /** The key of its node type in the registry, which decides its shape and colours. */
   typeKey: string
+  /** Left edge, in canvas pixels. */
   x: number
+  /** Top edge, in canvas pixels. */
   y: number
+  /** Width, in pixels. */
   w: number
+  /** Height, in pixels. */
   h: number
+  /** The group or container it sits in, if any. */
   parentId?: string
+  /** What the step is called, as drawn on it. */
   title: string
+  /** Markdown shown in the step's drawer. Authored content: render it as untrusted. */
   details: string
-  links: { label: string; url: string }[]
-  /** Who the step is for (empty: everyone), and the same in words. */
+  /** Links shown in the step's drawer. Authored content: check the URL before rendering it as a link. */
+  links: CompiledLink[]
+  /** Who the step is for: every clause must hold. Empty means everyone. */
   condition: ConditionClauseT[]
+  /** The condition in words ("Only for: international students"), when there is one. */
   audience?: string
   /** The author's own note about when the step applies. */
   note?: string
+  /** The day an editor last checked the step against its sources, as an ISO date. */
   checkedOn?: string
+  /** The step's deadline as a date: from the roadmap's term, picked for the step, or (in a reader's browser) worked out from their own dates. */
   deadline?: ResolvedDeadline
   /** A relative deadline's rule and its words: "within 2 yrs of start" on the map, the whole sentence in the step's details. */
-  due?: RelativeDueT & { label: string; sentence: string }
+  due?: CompiledDue
   /** What the condition pill on the step says: who it is for, then the note. */
   conditionText?: string
+  /** The line drawn into the first step, marking where the route starts. */
   startLine?: LeadLineT
+  /** The line drawn out of the last step, marking where the route ends. */
   endLine?: LeadLineT
-  titlePos?: { x: number; y: number }
+  /** Where a container's title sits, relative to its top left corner, when an editor moved it. */
+  titlePos?: Point
 }
 
+/** A link in a step's drawer. */
+export type CompiledLink = {
+  /** The text shown for the link. */
+  label: string
+  /** Where it goes. Authored content: check it before rendering it as a link. */
+  url: string
+}
+
+/** A relative deadline as compiled: its rule, plus the words to show before a reader's own date is known. */
+export type CompiledDue = RelativeDueT & {
+  /** The short form drawn on the step after "Due": "within 2 yrs of start". */
+  label: string
+  /** The whole rule, for the step's drawer: "Within 2 years of starting". */
+  sentence: string
+}
+
+/** A connector between two nodes, as readers get it. */
 export type CompiledEdge = {
+  /** The edge's id in the document. */
   id: string
+  /** The id of the node it leaves from. */
   source: string
+  /** The id of the node it goes to. */
   target: string
+  /** The key of its connector type in the registry, which decides how it is drawn (the route, a dotted note line). */
   connectorKey: string
+  /** The side of the source it leaves from (`top`, `right`, `bottom`, `left`), when the editor fixed one. */
   sourceHandle?: string
+  /** The side of the target it arrives at, when the editor fixed one. */
   targetHandle?: string
-  via?: { x: number; y: number }[]
+  /** The corners it passes through on the way, in canvas pixels. */
+  via?: Point[]
+  /** Whether the corners were worked out by the layout rather than placed by an editor, so a new layout may move them. */
   viaAuto?: boolean
 }
 
+/** A stage: a divider that starts a new part of the route ("Before you apply", "Year one"), drawn across the map with its label. */
+export type CompiledStage = {
+  /** The stage's id in the document. */
+  id: string
+  /** The stage's name, as drawn. */
+  label: string
+  /** Where the divider is, in canvas pixels (its centre across the route). */
+  x: number
+  /** Where the divider is, in canvas pixels. */
+  y: number
+  /** The divider's length, in pixels. */
+  h: number
+  /** Whether the divider is drawn up and down (`vertical`, across a route that runs sideways) or side to side. */
+  orientation?: 'vertical' | 'horizontal'
+  /** Which end of the divider its label is drawn at. */
+  labelSide?: 'top' | 'right' | 'bottom' | 'left'
+  /** The connector (or start or end line) it sits on, and how far along it. */
+  connectorId?: string
+  /** How far along `connectorId` it sits, from 0 at the source to 1 at the target. */
+  at?: number
+}
+
+/** A published roadmap as readers get it: its stages, nodes and connectors, laid out, and the order of the route. */
 export type CompiledGraph = {
-  stages: { id: string; label: string; x: number; y: number; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: 'top' | 'right' | 'bottom' | 'left'; /** The connector (or start or end line) it sits on, and how far along it. */ connectorId?: string; at?: number }[]
+  /** The stage dividers, in the order they come along the route. */
+  stages: CompiledStage[]
+  /** Every node that shows on the map. */
   nodes: CompiledNode[]
+  /** Every connector that shows on the map. */
   edges: CompiledEdge[]
+  /** The ids of the route's steps, from start to finish. */
   route: string[]
   /** Steps that are not on the route and not marked as do any time. They still show on the map, but the roadmap needs an editor's review. */
   needsReview: string[]
   /** Every step that cannot be reached from the route, including the ones marked as do any time. The editor asks about these. */
   offRoute: string[]
+  /** The width of the drawing area, in pixels. */
   width: number
+  /** The height of the drawing area, in pixels. */
   height: number
-  /** The top left of the drawing area. It is 0, 0 unless something sticks out above or to the left of the canvas, which then still shows. */
+  /** The left of the drawing area. It is 0 unless something sticks out to the left of the canvas, which then still shows. */
   originX?: number
+  /** The top of the drawing area. It is 0 unless something sticks out above the canvas, which then still shows. */
   originY?: number
 }
 
-export type CompileIssue = { kind: string; nodeId?: string; message: string }
+/** Something the compiler noticed that an editor should fix or confirm before publishing. Issues never stop a roadmap from compiling. */
+export type CompileIssue = {
+  /** What kind of problem it is, such as `deadline_unresolved` or `unknown_type`, for code that treats some kinds differently. */
+  kind: string
+  /** The node it is about, if it is about one. */
+  nodeId?: string
+  /** The problem in words, for the editor. */
+  message: string
+}
 
-export type CompileResult = { graph: CompiledGraph; issues: CompileIssue[] }
+/** What `compileRoadmap` returns: the graph, and what an editor should look at. */
+export type CompileResult = {
+  /** The roadmap as readers get it. */
+  graph: CompiledGraph
+  /** Problems found on the way, for the editor. */
+  issues: CompileIssue[]
+}
 
+/** What the compiler needs besides the document: the site's configuration and the roadmap's term. */
 export type CompileOptions = {
   /** The node types that exist. A step of any other type is reported; when left out, every type is accepted. */
   knownTypes?: Set<string>
@@ -235,8 +323,20 @@ export function compileRoadmap(input: unknown, { knownTypes, termDates, buckets,
   }
 }
 
+/** The drawing area of a laid-out graph: its size and its top left corner, in canvas pixels. */
+export type CanvasBounds = {
+  /** The width, in pixels. */
+  width: number
+  /** The height, in pixels. */
+  height: number
+  /** The left edge: 0 unless something sticks out to the left. */
+  originX: number
+  /** The top edge: 0 unless something sticks out above. */
+  originY: number
+}
+
 /** The size of the drawing area for a laid-out graph, and the top left of it. It is 0, 0 unless something sticks out above or to the left, which then still shows. */
-export function canvasBounds(visible: CompiledNode[], edges: CompiledEdge[], stages: CompiledGraph['stages']): { width: number; height: number; originX: number; originY: number } {
+export function canvasBounds(visible: CompiledNode[], edges: CompiledEdge[], stages: CompiledGraph['stages']): CanvasBounds {
   const viaX = edges.flatMap((e) => (e.via ?? []).map((p) => p.x))
   const viaY = edges.flatMap((e) => (e.via ?? []).map((p) => p.y))
   // Start and end lines stick out of their steps, so the canvas has to cover their far ends too.

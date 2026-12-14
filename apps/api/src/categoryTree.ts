@@ -1,26 +1,42 @@
 /**
  * The category tree's rules and the home page cards, kept apart from the database so they can be tested on their own. The database enforces the
  * same depth and cycle rules with a trigger (migration 0021); these exist to give editors a clear message before a write is refused.
+ *
+ * @module
  */
 
 /** How deep the tree may go: four levels, such as Engineering > Computer Science > Master's > Thesis track. */
 export const MAX_DEPTH = 4
 
+/** A category as the tree rules and the home page cards need it: a `category` row, or something shaped like one in a test. */
 export type CategoryNode = {
+  /** The category's id. */
   id: string
+  /** The category above it; null at the top. */
   parentId: string | null
+  /** Its name. */
   name: string
+  /** A short form of the name, such as CSE. */
   abbreviation: string | null
   /** What the category holds, in plain text. Optional, so trees built in tests and checks can leave it out. */
   description?: string | null
+  /** Order among its siblings. */
   position: number
+  /** Whether the home page announces it while nothing is published in it. */
   comingSoon: boolean
+  /** `active` or `archived`. */
   state: string
   /** The schedule this category sets for everything under it; empty passes down its parent's. */
   scheduleId?: string | null
 }
 
-export type Tree<T extends CategoryNode = CategoryNode> = { byId: Map<string, T>; children: Map<string | null, T[]> }
+/** The categories indexed two ways (see `buildTree`). */
+export type Tree<T extends CategoryNode = CategoryNode> = {
+  /** Each category by its id. */
+  byId: Map<string, T>
+  /** Each parent's children in order; the key null holds the top of the tree. */
+  children: Map<string | null, T[]>
+}
 
 /** Indexes the rows by id and by parent, with each parent's children in their editor-chosen order. */
 export function buildTree<T extends CategoryNode>(rows: readonly T[]): Tree<T> {
@@ -89,17 +105,47 @@ export function placementProblem(tree: Tree, id: string | null, parentId: string
   return depth > MAX_DEPTH ? `Categories go at most ${MAX_DEPTH} levels deep` : null
 }
 
-export type CardRoadmap = { slug: string; title: string }
-export type CardRow = { key: string; name: string; status: 'available' | 'coming_soon'; roadmaps: CardRoadmap[] }
-export type CategoryCard = {
-  id: string
+/** A published roadmap on a home page card. */
+export type CardRoadmap = {
+  /** Its address, `/roadmaps/<slug>`. */
+  slug: string
+  /** Its title. */
+  title: string
+}
+
+/** A row of a home page card: a category without sub-categories under the card's category, or the card's category itself when it holds roadmaps. */
+export type CardRow = {
+  /** The row's category id, unique on the card. */
+  key: string
+  /** The category's name. */
   name: string
+  /** Whether it has roadmaps yet, or is only announced. */
+  status: 'available' | 'coming_soon'
+  /** Its published roadmaps. */
+  roadmaps: CardRoadmap[]
+}
+
+/** A published roadmap and the category it is in. */
+export type PublishedInCategory = CardRoadmap & {
+  /** The category it is in. */
+  categoryId: string
+}
+
+/** A card on the home page: a category with what is published under it (see `categoryCards`). */
+export type CategoryCard = {
+  /** The category's id. */
+  id: string
+  /** Its name. */
+  name: string
+  /** A short form of the name, if it has one. */
   abbreviation: string | null
   /** The names above the card, top first, such as ['Engineering']. */
   context: string[]
   /** The top-level category the card belongs to, for the home page filter; null for a card at the top of the tree. */
   top: string | null
+  /** Whether anything under it is published yet, or it is only announced. */
   status: 'available' | 'coming_soon'
+  /** Its rows, in the editor's order. */
   rows: CardRow[]
 }
 
@@ -108,7 +154,7 @@ export type CategoryCard = {
  * one card with three rows; any other category with roadmaps is a card of its own, with a row for each of its roadmaps. A category announced as
  * coming soon shows the same way until a roadmap is published in it. Archived categories, and everything under them, are left out.
  */
-export function categoryCards(rows: readonly CategoryNode[], published: readonly (CardRoadmap & { categoryId: string })[]): CategoryCard[] {
+export function categoryCards(rows: readonly CategoryNode[], published: readonly PublishedInCategory[]): CategoryCard[] {
   const tree = buildTree(rows)
   const active = (id: string) => isActive(tree, id)
   const activeKids = (id: string) => (tree.children.get(id) ?? []).filter((c) => c.state === 'active')

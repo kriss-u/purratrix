@@ -1,3 +1,9 @@
+/**
+ * Every GraphQL mutation outside the assistant. Each one names the permission it needs, and checks its input at the boundary.
+ *
+ * @module
+ */
+
 import { decodeId, mapDocBucketIds } from '../ids.ts'
 import { GraphQLError } from 'graphql'
 import { destroySession, destroyUserSessions } from '../auth/session.ts'

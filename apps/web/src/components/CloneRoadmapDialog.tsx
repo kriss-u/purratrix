@@ -17,7 +17,15 @@ const CloneRoadmapMutation = graphql(`
   }
 `)
 
-export type CloneSource = { id: string; categoryId: string; term: unknown }
+/** The roadmap being copied, as far as the dialog needs. */
+export type CloneSource = {
+  /** Its public id. */
+  id: string
+  /** The category it is in, offered first for the copy. */
+  categoryId: string
+  /** Its term, unchecked as it arrives, offered first for the copy. */
+  term: unknown
+}
 
 /**
  * The Clone dialog for one roadmap: asks for the category and term (starting from the roadmap's own), copies the roadmap into an

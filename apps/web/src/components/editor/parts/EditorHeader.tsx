@@ -5,22 +5,32 @@ import { STATUS_TEXT } from '../editorConstants'
 import type { Banner, SaveStatus } from '../editorTypes'
 import { BackIcon } from '../icons'
 
-type Props = {
+/** What the `EditorHeader` takes. */
+export type EditorHeaderProps = {
+  /** Whether a bucket is being edited. */
   isBucket: boolean
+  /** Where saving stands. */
   status: SaveStatus
+  /** Whether a version is published. */
   published: boolean
+  /** Whether publishing is under way. */
   publishing: boolean
+  /** Opens the draft preview. */
   onPreview: () => void
+  /** Opens the export dialog. */
   onExport: () => void
   /** Opens the authoring assistant; left out where there is none. */
   onAssistant?: () => void
+  /** Whether there is anything to export. */
   canExport: boolean
+  /** Asks to discard the draft. */
   onDiscard: () => void
+  /** Publishes. */
   onPublish: () => void
 }
 
 /** The bar across the top: back link, save status, and the Preview, Discard draft and Publish buttons. */
-export function EditorHeader({ isBucket, status, published, publishing, onPreview, onExport, canExport, onDiscard, onAssistant, onPublish }: Props) {
+export function EditorHeader({ isBucket, status, published, publishing, onPreview, onExport, canExport, onDiscard, onAssistant, onPublish }: EditorHeaderProps) {
   return (
     <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
       <Logo href="/admin" compact />

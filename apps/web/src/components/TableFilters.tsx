@@ -4,11 +4,24 @@ import { Box, Button, Drawer, Field, Flex, Input, InputGroup, NativeSelect, Port
 import { useState } from 'react'
 import { CloseIcon, FilterIcon, SearchIcon } from './editor/icons'
 
+/** One filter: a dropdown in the side panel. */
 export type FilterSelect = {
+  /** What the filter is called. */
   label: string
+  /** The chosen option's value; empty for all. */
   value: string
+  /** Chooses an option. */
   onChange: (value: string) => void
-  options: { value: string; label: string }[]
+  /** The options. */
+  options: FilterOption[]
+}
+
+/** An option of a filter. */
+export type FilterOption = {
+  /** Its value. */
+  value: string
+  /** What the dropdown says. */
+  label: string
 }
 
 /**

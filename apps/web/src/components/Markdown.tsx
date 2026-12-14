@@ -1,11 +1,11 @@
 'use client'
 
-import { Box } from '@chakra-ui/react'
+import { Box, type SystemStyleObject } from '@chakra-ui/react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 /** How rendered markdown looks. The reader and the editor share it, so the editor looks like what readers will see. */
-export const markdownCss = {
+export const markdownCss: SystemStyleObject = {
   '& > *:first-of-type': { marginTop: 0 },
   '& > *:last-of-type': { marginBottom: 0 },
   '& p, & ul, & ol, & blockquote, & pre, & table': { marginBlock: '0.6em' },
@@ -27,10 +27,16 @@ export const markdownCss = {
   '& th, & td': { border: '1px solid #e4e4e7', padding: '0.3em 0.6em' },
 }
 
+/** What `Markdown` takes. */
+export type MarkdownProps = {
+  /** The markdown to render. It may come from a roadmap's author, so it is treated as untrusted. */
+  children: string
+}
+
 /**
  * Renders markdown text. Raw HTML in the text is not rendered. Links open in a new tab.
  */
-export function Markdown({ children }: { children: string }) {
+export function Markdown({ children }: MarkdownProps) {
   return (
     <Box
       fontSize="sm"

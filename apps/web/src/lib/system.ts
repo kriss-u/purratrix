@@ -23,4 +23,5 @@ const config = defineConfig({
   },
 })
 
+/** The Chakra UI theme the app is rendered with. */
 export const system = createSystem(defaultConfig, config)

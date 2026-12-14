@@ -5,7 +5,12 @@ import { iconSvg } from './icons.ts'
  * The footer band inside the bottom of a step: its condition (an "IF" tag and wrapped text) and its deadline (a red diamond and the date), under a hairline.
  * It is part of the step's own rectangle, so a step with a footer is just taller. Nothing is drawn outside the box.
  */
-export type Decorations = { conditionText?: string; deadlineLabel?: string }
+export type Decorations = {
+  /** The condition pill's text: who the step is for, then the author's note. */
+  conditionText?: string
+  /** The deadline row's text, after "Due". */
+  deadlineLabel?: string
+}
 
 /** The colour of the deadline diamond. */
 export const DEADLINE_COLOR = '#DC2626'

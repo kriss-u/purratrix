@@ -1,3 +1,9 @@
+/**
+ * The GraphQL object types: what each one exposes and to whom.
+ *
+ * @module
+ */
+
 import { encodeId, mapDocBucketIds } from '../ids.ts'
 import type { User } from '../users.ts'
 import { memberValues, type AttributeRecord, type MemberValues } from '../attributes.ts'
@@ -8,6 +14,28 @@ import type { CategoryRow } from '../categories.ts'
 import type { CategoryCard } from '../categoryTree.ts'
 import { db, roadmap, roadmapPublished } from '../db.ts'
 import { termOf } from '../terms.ts'
+import type {
+  BucketDraftShape,
+  BucketShape,
+  CategoryCardRoadmapShape,
+  DiscardResultShape,
+  DraftShape,
+  KeyedEntryShape,
+  NextDraft,
+  PersonalShape,
+  PublishBucketResultShape,
+  PublishedBucketShape,
+  PublishedRoadmapShape,
+  PublishResultShape,
+  RegistryEntryShape,
+  RoadmapAccessShape,
+  RoadmapSummaryShape,
+  SaveBucketResultShape,
+  SaveResultShape,
+  ScheduleShape,
+  ScheduleUseShape,
+  TermStateShape,
+} from './shapes.ts'
 
 // One read of a person's values per request, however many fields ask for them.
 const valuesOf = new WeakMap<User, Promise<MemberValues>>()
@@ -17,6 +45,7 @@ const valuesFor = (u: User) => {
   return found
 }
 
+/** The GraphQL `Viewer` object: the signed in person, as they see themselves. */
 export const ViewerRef = builder.objectRef<User>('Viewer')
 ViewerRef.implement({
   fields: (t) => ({
@@ -55,13 +84,8 @@ UserRef.implement({
   }),
 })
 
-export const RegistryEntryRef = builder.objectRef<{
-  kind: string
-  key: string
-  spec: unknown
-  state: string
-  keyboardShortcut: string | null
-}>('RegistryEntry')
+/** The GraphQL `RegistryEntry` object: a node or connector type. */
+export const RegistryEntryRef = builder.objectRef<RegistryEntryShape>('RegistryEntry')
 RegistryEntryRef.implement({
   fields: (t) => ({
     kind: t.exposeString('kind'),
@@ -72,18 +96,8 @@ RegistryEntryRef.implement({
   }),
 })
 
-export const RoadmapSummaryRef = builder.objectRef<{
-  id: string
-  slug: string
-  title: string
-  categoryId: string
-  categoryPath: string[]
-  periodKey: string | null
-  termYear: number | null
-  publishedVersionId: string | null
-  access: string
-  accessCondition: unknown
-}>('RoadmapSummary')
+/** The GraphQL `RoadmapSummary` object: a roadmap in the admin's list. */
+export const RoadmapSummaryRef = builder.objectRef<RoadmapSummaryShape>('RoadmapSummary')
 RoadmapSummaryRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
@@ -109,7 +123,8 @@ RoadmapSummaryRef.implement({
   }),
 })
 
-export const DeadlineTypeRef = builder.objectRef<{ key: string; name: string; description: string | null; position: number; state: string; inUse: number }>('DeadlineType')
+/** The GraphQL `DeadlineType` object: a kind of deadline, such as priority or regular. */
+export const DeadlineTypeRef = builder.objectRef<KeyedEntryShape>('DeadlineType')
 DeadlineTypeRef.implement({
   fields: (t) => ({
     key: t.exposeString('key'),
@@ -124,7 +139,7 @@ DeadlineTypeRef.implement({
 })
 
 /** A period a term can be in, such as Fall or Q1. */
-export const PeriodRef = builder.objectRef<{ key: string; name: string; description: string | null; position: number; state: string; inUse: number }>('Period')
+export const PeriodRef = builder.objectRef<KeyedEntryShape>('Period')
 PeriodRef.implement({
   fields: (t) => ({
     key: t.exposeString('key'),
@@ -139,7 +154,7 @@ PeriodRef.implement({
 })
 
 /** A named set of deadline rules. */
-export const ScheduleRef = builder.objectRef<{ id: string; name: string; description: string | null; rules: unknown; categories: number; roadmaps: number }>('Schedule')
+export const ScheduleRef = builder.objectRef<ScheduleShape>('Schedule')
 ScheduleRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
@@ -155,7 +170,7 @@ ScheduleRef.implement({
 })
 
 /** The schedule something follows, and whether it is its own or passed down (`from` names the category that set it). */
-export const ScheduleUseRef = builder.objectRef<{ id: string; name: string; inherited: boolean; from?: string | null }>('ScheduleUse')
+export const ScheduleUseRef = builder.objectRef<ScheduleUseShape>('ScheduleUse')
 ScheduleUseRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
@@ -165,6 +180,7 @@ ScheduleUseRef.implement({
   }),
 })
 
+/** The GraphQL `Category` object: a node of the category tree, with its counts and schedule. */
 export const CategoryRef = builder.objectRef<CategoryRow>('Category')
 CategoryRef.implement({
   fields: (t) => ({
@@ -194,9 +210,11 @@ CategoryRef.implement({
   }),
 })
 
-export const CategoryCardRoadmapRef = builder.objectRef<{ slug: string; title: string }>('CategoryCardRoadmap')
+/** The GraphQL `CategoryCardRoadmap` object: a roadmap linked from a home page card. */
+export const CategoryCardRoadmapRef = builder.objectRef<CategoryCardRoadmapShape>('CategoryCardRoadmap')
 CategoryCardRoadmapRef.implement({ fields: (t) => ({ slug: t.exposeString('slug'), title: t.exposeString('title') }) })
 
+/** The GraphQL `CategoryCardRow` object: one line of a home page card, a category under the card's and its roadmaps. */
 export const CategoryCardRowRef = builder.objectRef<CategoryCard['rows'][number]>('CategoryCardRow')
 CategoryCardRowRef.implement({
   fields: (t) => ({
@@ -208,6 +226,7 @@ CategoryCardRowRef.implement({
   }),
 })
 
+/** The GraphQL `CategoryCard` object: a card on the home page. */
 export const CategoryCardRef = builder.objectRef<CategoryCard>('CategoryCard')
 CategoryCardRef.implement({
   fields: (t) => ({
@@ -224,7 +243,8 @@ CategoryCardRef.implement({
   }),
 })
 
-export const PersonalRef = builder.objectRef<{ roadmapId: string; hideInapplicable: boolean; startedOn: string | null }>('PersonalRoadmap')
+/** The GraphQL `PersonalRoadmap` object: a reader's own copy of a roadmap, with their marks and dates. Only its reader sees it. */
+export const PersonalRef = builder.objectRef<PersonalShape>('PersonalRoadmap')
 PersonalRef.implement({
   fields: (t) => ({
     roadmapId: t.expose('roadmapId', { type: 'PublicID' }),
@@ -238,13 +258,8 @@ PersonalRef.implement({
   }),
 })
 
-export const PublishedRoadmapRef = builder.objectRef<{
-  id: string
-  slug: string
-  title: string
-  categoryPath: string[]
-  graph: unknown
-}>('PublishedRoadmap')
+/** The GraphQL `PublishedRoadmap` object: a roadmap as readers get it. */
+export const PublishedRoadmapRef = builder.objectRef<PublishedRoadmapShape>('PublishedRoadmap')
 PublishedRoadmapRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
@@ -262,23 +277,8 @@ PublishedRoadmapRef.implement({
   }),
 })
 
-export const DraftRef = builder.objectRef<{
-  roadmapId: string
-  versionId: string
-  rev: number
-  doc: unknown
-  issues: unknown
-  title: string
-  categoryPath: string[]
-  term: unknown
-  termDates: unknown
-  schedule: { id: string; name: string; inherited: boolean; from: string | null } | null
-  ownScheduleId: string | null
-  deadlinesLocked: boolean
-  isPublished: boolean
-  access: string
-  accessCondition: unknown
-}>('Draft')
+/** The GraphQL `Draft` object: a roadmap's draft as the editor opens it. */
+export const DraftRef = builder.objectRef<DraftShape>('Draft')
 DraftRef.implement({
   fields: (t) => ({
     roadmapId: t.expose('roadmapId', { type: 'PublicID' }),
@@ -302,13 +302,8 @@ DraftRef.implement({
   }),
 })
 
-export const TermStateRef = builder.objectRef<{
-  term: unknown
-  schedule: { id: string; name: string; inherited: boolean; from: string | null } | null
-  ownScheduleId: string | null
-  termDates: unknown
-  locked: boolean
-}>('TermState')
+/** The GraphQL `TermState` object: a roadmap's term and dates after a change to them. */
+export const TermStateRef = builder.objectRef<TermStateShape>('TermState')
 TermStateRef.implement({
   fields: (t) => ({
     term: t.field({ type: 'JSON', nullable: true, resolve: (s) => s.term }),
@@ -319,7 +314,8 @@ TermStateRef.implement({
   }),
 })
 
-export const SaveResultRef = builder.objectRef<{ rev: number; issues: unknown }>('SaveDraftResult')
+/** The GraphQL `SaveDraftResult` object. */
+export const SaveResultRef = builder.objectRef<SaveResultShape>('SaveDraftResult')
 SaveResultRef.implement({
   fields: (t) => ({
     rev: t.exposeInt('rev'),
@@ -327,7 +323,8 @@ SaveResultRef.implement({
   }),
 })
 
-export const DiscardResultRef = builder.objectRef<{ rev: number; doc: unknown }>('DiscardDraftResult')
+/** The GraphQL `DiscardDraftResult` object. */
+export const DiscardResultRef = builder.objectRef<DiscardResultShape>('DiscardDraftResult')
 DiscardResultRef.implement({
   fields: (t) => ({
     rev: t.exposeInt('rev'),
@@ -335,18 +332,13 @@ DiscardResultRef.implement({
   }),
 })
 
-/** The draft an editor carries on in once its draft has been published. */
-export type NextDraft = { rev: number; versionId: string }
+export type { NextDraft }
+/** The GraphQL `NextDraft` object. */
 export const NextDraftRef = builder.objectRef<NextDraft>('NextDraft')
 NextDraftRef.implement({ fields: (t) => ({ rev: t.exposeInt('rev'), versionId: t.expose('versionId', { type: 'PublicID' }) }) })
 
-export const PublishResultRef = builder.objectRef<{
-  ok: boolean
-  needsConfirm: boolean
-  issues: unknown
-  heldBack: string[]
-  draft?: NextDraft
-}>('PublishResult')
+/** The GraphQL `PublishResult` object. */
+export const PublishResultRef = builder.objectRef<PublishResultShape>('PublishResult')
 PublishResultRef.implement({
   fields: (t) => ({
     ok: t.exposeBoolean('ok'),
@@ -357,7 +349,8 @@ PublishResultRef.implement({
   }),
 })
 
-export const BucketRef = builder.objectRef<{ id: string; slug: string; title: string; state: string; isPublished: boolean; items: number; inUse: number }>('Bucket')
+/** The GraphQL `Bucket` object: a bucket of reusable steps in the admin's list. */
+export const BucketRef = builder.objectRef<BucketShape>('Bucket')
 BucketRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
@@ -370,7 +363,8 @@ BucketRef.implement({
   }),
 })
 
-export const BucketDraftRef = builder.objectRef<{ bucketId: string; versionId: string; rev: number; doc: unknown; title: string; problems: string[]; isPublished: boolean }>('BucketDraft')
+/** The GraphQL `BucketDraft` object: a bucket's draft as its editor opens it. */
+export const BucketDraftRef = builder.objectRef<BucketDraftShape>('BucketDraft')
 BucketDraftRef.implement({
   fields: (t) => ({
     bucketId: t.expose('bucketId', { type: 'PublicID' }),
@@ -384,7 +378,7 @@ BucketDraftRef.implement({
 })
 
 /** A bucket's newest published version with its own links read, for the roadmap editor's import picker and for reading linked steps. */
-export const PublishedBucketRef = builder.objectRef<{ id: string; title: string; doc: unknown }>('PublishedBucket')
+export const PublishedBucketRef = builder.objectRef<PublishedBucketShape>('PublishedBucket')
 PublishedBucketRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
@@ -393,10 +387,12 @@ PublishedBucketRef.implement({
   }),
 })
 
-export const SaveBucketResultRef = builder.objectRef<{ rev: number; problems: string[] }>('SaveBucketResult')
+/** The GraphQL `SaveBucketResult` object. */
+export const SaveBucketResultRef = builder.objectRef<SaveBucketResultShape>('SaveBucketResult')
 SaveBucketResultRef.implement({ fields: (t) => ({ rev: t.exposeInt('rev'), problems: t.exposeStringList('problems') }) })
 
-export const PublishBucketResultRef = builder.objectRef<{ ok: boolean; problems: string[]; blockedRoadmaps: string[]; draft?: NextDraft }>('PublishBucketResult')
+/** The GraphQL `PublishBucketResult` object. */
+export const PublishBucketResultRef = builder.objectRef<PublishBucketResultShape>('PublishBucketResult')
 PublishBucketResultRef.implement({
   fields: (t) => ({
     ok: t.exposeBoolean('ok'),
@@ -406,6 +402,7 @@ PublishBucketResultRef.implement({
   }),
 })
 
+/** The GraphQL `AttributeOption` object: one option (cohort) of a choice attribute. */
 export const AttributeOptionRef = builder.objectRef<AttributeRecord['options'][number]>('AttributeOption')
 AttributeOptionRef.implement({
   fields: (t) => ({
@@ -438,7 +435,7 @@ AttributeRef.implement({
 })
 
 /** Who can open a roadmap, as setRoadmapAccess saved it. */
-export const RoadmapAccessRef = builder.objectRef<{ access: string; accessCondition: unknown }>('RoadmapAccess')
+export const RoadmapAccessRef = builder.objectRef<RoadmapAccessShape>('RoadmapAccess')
 RoadmapAccessRef.implement({
   fields: (t) => ({
     access: t.exposeString('access'),

@@ -1,10 +1,24 @@
+/**
+ * A reader's own copy of a roadmap: their settings, start date and progress on each step.
+ *
+ * @module
+ */
+
 import { and, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
 import { isStepStatus, type StepStatus } from '@purratrix/graph-core'
 import { db, roadmapPublished, stepProgress, userRoadmap } from './db.ts'
 
-export type PersonalState = { roadmapId: string; hideInapplicable: boolean; startedOn: string | null }
+/** A reader's own settings for one roadmap. */
+export type PersonalState = {
+  /** The roadmap. */
+  roadmapId: string
+  /** Whether steps that don't apply to them are hidden, not just dimmed. */
+  hideInapplicable: boolean
+  /** When they started, as an ISO date, for deadlines counted from the start. */
+  startedOn: string | null
+}
 
 /** The student's own copy of a roadmap, or null if they have not made one. */
 export async function getPersonal(userId: string, roadmapId: string): Promise<PersonalState | null> {

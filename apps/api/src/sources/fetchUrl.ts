@@ -1,3 +1,10 @@
+/**
+ * Fetching a web page as a source, guarded against reaching the server's own network: only http(s) on the usual ports, no private, loopback or
+ * link-local addresses, checked again after each redirect.
+ *
+ * @module
+ */
+
 import { lookup as dnsLookup } from 'node:dns'
 import { request as httpRequest, type IncomingMessage } from 'node:http'
 import { request as httpsRequest } from 'node:https'
@@ -43,7 +50,15 @@ const MAX_REDIRECTS = 3
 const TIMEOUT_MS = 20_000
 const ACCEPTED = /^(text\/html|application\/xhtml\+xml|text\/plain|text\/markdown|application\/pdf|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document)\b/i
 
-export type Fetched = { url: string; contentType: string; bytes: Uint8Array }
+/** What was fetched. */
+export type Fetched = {
+  /** Where it was in the end, after redirects. */
+  url: string
+  /** The type the server said it is. */
+  contentType: string
+  /** Its bytes. */
+  bytes: Uint8Array
+}
 
 /** Checks a URL before anything is fetched: http or https on the usual ports, no user name or password in it, and not an address literal that is blocked. */
 export function checkUrl(raw: string, anyPort = false): URL {
@@ -63,14 +78,20 @@ export function checkUrl(raw: string, anyPort = false): URL {
   return url
 }
 
-type Options = { lookup?: LookupFunction; allowAnyPort?: boolean }
+/** Settings for tests. */
+export type FetchOptions = {
+  /** Resolves host names; tests pass one that answers with chosen addresses. */
+  lookup?: LookupFunction
+  /** Allows any port, so a test can fetch from a local server. */
+  allowAnyPort?: boolean
+}
 
 /**
  * Fetches a web page or document for the assistant, with every guard on: the URL is checked, every address the name resolves to is checked as the
  * connection is made, each redirect is checked again (at most three), and the body must be a type the assistant reads and no bigger than a file upload.
  * `options` exist for tests, which serve pages from this machine on a spare port through a lookup of their own; every other check still applies.
  */
-export async function fetchSource(raw: string, options: Options = {}): Promise<Fetched> {
+export async function fetchSource(raw: string, options: FetchOptions = {}): Promise<Fetched> {
   let url = checkUrl(raw, options.allowAnyPort)
   for (let hop = 0; ; hop++) {
     const res = await get(url, options.lookup ?? guardedLookup)

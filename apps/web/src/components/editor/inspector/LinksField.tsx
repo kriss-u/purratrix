@@ -1,7 +1,13 @@
 import { Box, Button, Stack, Text } from '@chakra-ui/react'
 import { LinkRow } from './LinkRow'
 
-type Link = { label: string; url: string }
+/** A link on a step. */
+export type Link = {
+  /** What the link says. */
+  label: string
+  /** Where it goes. */
+  url: string
+}
 
 /** The "Official links" list of a step: one card per link, and a button to add another. */
 export function LinksField({ links, onChange }: { links: Link[]; onChange: (links: Link[]) => void }) {

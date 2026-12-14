@@ -1,3 +1,9 @@
+/**
+ * Loading the buckets a document links to, for the compiler.
+ *
+ * @module
+ */
+
 import { MAX_REF_DEPTH, hasLinks, parseRoadmapDoc, type BucketInput } from '@purratrix/graph-core'
 import { and, eq, inArray } from 'drizzle-orm'
 import { bucket, bucketVersion, db } from './db.ts'

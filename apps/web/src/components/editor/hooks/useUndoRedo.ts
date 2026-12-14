@@ -7,17 +7,42 @@ import type { Snapshot } from '../editorTypes'
 import { isTypingTarget } from '../editorUtils'
 import { isMacNow, matches } from '@/lib/shortcuts'
 
-type Args = {
+/** What `useUndoRedo` needs from the editor. */
+export type UndoRedoArgs = {
+  /** The document as JSON; a change records a step. */
   docJson: string
+  /** The canvas nodes, to snapshot. */
   nodes: FlowNode[]
+  /** The canvas edges, to snapshot. */
   edges: FlowEdge[]
+  /** The last saved document, for what the canvas doesn't carry. */
   base: MutableRefObject<RoadmapDocT>
+  /** Changes the canvas nodes. */
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  /** Changes the canvas edges. */
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
 }
 
+/** How many steps can be undone and redone. */
+export type HistorySize = {
+  /** Steps that can be undone. */
+  undo: number
+  /** Steps that can be redone. */
+  redo: number
+}
+
+/** What `useUndoRedo` gives the editor. */
+export type UndoRedo = {
+  /** Undoes the last step. */
+  undo: () => void
+  /** Redoes the last undone step. */
+  redo: () => void
+  /** How many steps each way, for the buttons. */
+  histSize: HistorySize
+}
+
 /** Undo and redo over snapshots of the canvas, with the Cmd/Ctrl+Z keys. Rapid changes (drags, typing) merge into one step. */
-export function useUndoRedo({ docJson, nodes, edges, base, setNodes, setEdges }: Args) {
+export function useUndoRedo({ docJson, nodes, edges, base, setNodes, setEdges }: UndoRedoArgs): UndoRedo {
   const hist = useRef<{ past: Snapshot[]; future: Snapshot[]; cur: Snapshot; json: string; last: number; restoring: boolean }>({
     past: [],
     future: [],
@@ -26,7 +51,7 @@ export function useUndoRedo({ docJson, nodes, edges, base, setNodes, setEdges }:
     last: 0,
     restoring: false,
   })
-  const [histSize, setHistSize] = useState({ undo: 0, redo: 0 })
+  const [histSize, setHistSize] = useState<HistorySize>({ undo: 0, redo: 0 })
   const syncHist = () => setHistSize({ undo: hist.current.past.length, redo: hist.current.future.length })
 
   /** Records history. Changes to the document push the previous state; rapid changes merge into one step. */

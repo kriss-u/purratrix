@@ -1,11 +1,11 @@
-type Pt = { x: number; y: number }
-export type Box = { x: number; y: number; w: number; h: number }
-type SideName = 'top' | 'right' | 'bottom' | 'left'
+import type { Box, Point as Pt, Side as SideName } from './geometry.ts'
 
-/** Node types that only hold other steps, so a connector may cross them. Everything else is something a connector has to go around. */
+export type { Box }
+
 /** The teal sub-roadmap group. Older roadmaps drew shared blocks as this type; it is now an ordinary group that holds steps. */
 export const BLOCK_TYPE_KEY = 'subroadmap_group'
 
+/** Node types that only hold other steps, so a connector may cross them. Everything else is something a connector has to go around. */
 export const HOLDER_TYPES = ['group_box', BLOCK_TYPE_KEY]
 
 /** How far a connector keeps from a step it goes around, and how far it runs straight out of a step before turning. */
@@ -220,6 +220,7 @@ function routeWith(from: Pt, fromSide: SideName, to: Pt, toSide: SideName, a: Bo
   return path
 }
 
+/** A direction a connector runs in: `h` across, `v` up and down. */
 export type Axis = 'h' | 'v'
 
 /** The direction a connector runs when it leaves or arrives at a side of a step: sideways for the left and right, up and down for the top and bottom. */

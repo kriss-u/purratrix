@@ -1,10 +1,47 @@
-import { parseRoadmapDoc, RoadmapDoc } from '@purratrix/graph-core'
+/**
+ * A roadmap's draft: saving it with a revision check, throwing it away, and publishing it.
+ *
+ * @module
+ */
+
+import { parseRoadmapDoc, RoadmapDoc, type CompileIssue, type RoadmapDocT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.ts'
 import { roadmapTermDates } from '../terms.ts'
 import { splitLinks, withLinksOne, writeLinks } from '../docLinks.ts'
 import { BLOCKING_KINDS, emptyDoc, checkDoc, compileStored } from './shared.ts'
+import type { NextDraft } from '../graphql/shapes.ts'
+
+/** What saving a draft did. */
+export type SavedDraft = {
+  /** The draft's new revision, for the next save. */
+  rev: number
+  /** What compiling the saved document found. */
+  issues: CompileIssue[]
+}
+
+/** The draft after discarding it. */
+export type DiscardedDraft = {
+  /** Its new revision. */
+  rev: number
+  /** Its document: a copy of the published one. */
+  doc: RoadmapDocT
+}
+
+/** What publishing did, or why it didn't. */
+export type PublishOutcome = {
+  /** Whether it was published. */
+  ok: boolean
+  /** Always false: nothing needs confirming any more. Kept for clients that still read it. */
+  needsConfirm: boolean
+  /** What compiling it found; any of the blocking kinds stops the publish. */
+  issues: CompileIssue[]
+  /** The ids of steps off the route, published but marked for review. */
+  heldBack: string[]
+  /** The new draft editing carries on in, when it was published. */
+  draft?: NextDraft
+}
 
 /**
  * Returns the roadmap's draft, with its bucket links read back into the document, creating it from the latest published version or from an empty
@@ -48,7 +85,7 @@ async function storeDoc(tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
 /**
  * Saves a draft document if the caller's revision is current. Throws a CONFLICT error otherwise.
  */
-export async function saveDraft(roadmapId: string, input: unknown, baseRev: number) {
+export async function saveDraft(roadmapId: string, input: unknown, baseRev: number): Promise<SavedDraft> {
   const parsed = RoadmapDoc.safeParse(input)
   if (!parsed.success) {
     throw new GraphQLError(`Invalid roadmap document: ${parsed.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`, {
@@ -70,7 +107,7 @@ export async function saveDraft(roadmapId: string, input: unknown, baseRev: numb
  * The draft keeps its identity (so preview links stay valid) and its revision goes up, so an editor open on the old draft is told it changed.
  * Fails when nothing has been published yet, since there is nothing to go back to.
  */
-export async function discardDraft(roadmapId: string) {
+export async function discardDraft(roadmapId: string): Promise<DiscardedDraft> {
   const [row] = await db.select({ publishedVersionId: roadmap.publishedVersionId }).from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
   if (!row?.publishedVersionId) {
     throw new GraphQLError('Nothing has been published yet, so there is no published version to go back to', { extensions: { code: 'BAD_USER_INPUT' } })
@@ -88,7 +125,7 @@ export async function discardDraft(roadmapId: string) {
  * Publishes the draft if the publish check passes. Steps that are not on the route are published too (the roadmap is then marked as needing review), so
  * nothing needs confirming; `heldBack` carries their ids so the editor can say so.
  */
-export async function publishDraft(roadmapId: string, _confirmHeldBack = false) {
+export async function publishDraft(roadmapId: string, _confirmHeldBack = false): Promise<PublishOutcome> {
   const draft = await getOrCreateDraft(roadmapId)
   const { graph, issues } = await compileStored(draft.doc, await roadmapTermDates(roadmapId))
   const blocking = issues.filter((i) => BLOCKING_KINDS.has(i.kind))

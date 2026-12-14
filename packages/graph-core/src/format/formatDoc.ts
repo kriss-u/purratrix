@@ -7,7 +7,17 @@ import { arrangeFlow, placeFlow, settleFlow } from './arrange/index.ts'
  * `full` is the editor's Format button: every step on the route is laid out again. `place` keeps the layout and fits in the given steps (just added, or
  * grown), as dropping them in the editor would.
  */
-export type FormatMode = { mode: 'full' } | { mode: 'place'; ids: string[] }
+export type FormatMode =
+  | {
+      /** Lay out the whole roadmap again. */
+      mode: 'full'
+    }
+  | {
+      /** Place only the steps in `ids`, leaving the rest where they are. */
+      mode: 'place'
+      /** The steps to place. */
+      ids: string[]
+    }
 
 /**
  * Lays out a roadmap document the way the editor does, for code that has no editor, such as the server building or revising a draft. Text is measured

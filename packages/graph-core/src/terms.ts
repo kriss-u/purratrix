@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { NodeContentT } from './schema.ts'
 
 /** A key for a period or a kind of deadline: lower case letters, digits and underscores, starting with a letter. Keys never change once made. */
 const Key = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/)
@@ -7,7 +8,13 @@ const Key = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/)
  * The term a roadmap is for: one of the periods an admin defined (Fall, Q1, Cohort A...) and a year, such as Fall 2027. Documents never hold a term;
  * it is stored on the roadmap, so the period is named by its key.
  */
-export const Term = z.object({ period: Key, year: z.number().int().min(2000).max(2200) })
+export const Term = z.object({
+  /** The period's key, such as `fall`. */
+  period: Key,
+  /** The year, such as 2027. */
+  year: z.number().int().min(2000).max(2200),
+})
+/** A term, such as Fall 2027 (see `Term`). */
 export type TermT = z.infer<typeof Term>
 
 /**
@@ -15,30 +22,63 @@ export type TermT = z.infer<typeof Term>
  * so its offset is -1, and the Fall 2027 regular deadline is in February 2027, so its offset is 0.
  */
 export const DeadlineRule = z.object({
+  /** The month, 1 to 12. */
   month: z.number().int().min(1).max(12),
+  /** The day of the month, 1 to 31. A day past the month's end falls on its last day. */
   day: z.number().int().min(1).max(31),
+  /** Years from the term's year: -2 to 1. */
   yearOffset: z.number().int().min(-2).max(1),
 })
+/** When a kind of deadline falls in a period (see `DeadlineRule`). */
 export type DeadlineRuleT = z.infer<typeof DeadlineRule>
 
 /** A period a term can be in, such as Fall or Q1, in the order admins listed them. */
-export const PeriodSpec = z.object({ key: z.string(), name: z.string(), position: z.number().optional(), archived: z.boolean().optional() })
+export const PeriodSpec = z.object({
+  /** The period's key, which terms store. Never changes once made. */
+  key: z.string(),
+  /** Its name: "Fall". */
+  name: z.string(),
+  /** Where it comes in the admin's list; lower comes first. */
+  position: z.number().optional(),
+  /** Archived periods can't be picked for new terms, but terms that use one keep working. */
+  archived: z.boolean().optional(),
+})
+/** A period (see `PeriodSpec`). */
 export type PeriodSpecT = z.infer<typeof PeriodSpec>
 
 /** One kind of deadline (priority, regular...). When it falls is up to each schedule; steps refer to it by key. */
-export const DeadlineTypeSpec = z.object({ key: z.string(), name: z.string(), position: z.number().optional(), archived: z.boolean().optional() })
+export const DeadlineTypeSpec = z.object({
+  /** The kind's key, which steps store in `content.deadline.type`. Never changes once made. */
+  key: z.string(),
+  /** Its name: "Priority deadline". */
+  name: z.string(),
+  /** Where it comes in the admin's list; lower comes first. */
+  position: z.number().optional(),
+  /** Archived kinds can't be picked for new steps, but steps that use one keep their dates. */
+  archived: z.boolean().optional(),
+})
+/** A kind of deadline (see `DeadlineTypeSpec`). */
 export type DeadlineTypeSpecT = z.infer<typeof DeadlineTypeSpec>
 
 /** A schedule's rules: for each kind of deadline, the rule in each period. A period without a rule has no such deadline. */
 export type ScheduleRules = Record<string, Record<string, DeadlineRuleT>>
 
 /** A deadline as a resolved date, ready to draw. `fromTerm` is false when the step overrides the term's date. */
-export type ResolvedDeadline = { date: string; type: string; label: string; fromTerm: boolean }
+export type ResolvedDeadline = {
+  /** The date, as an ISO date. */
+  date: string
+  /** The kind of deadline's key, `custom` for a date of the step's own, or `relative` for one worked out from a reader's dates. */
+  type: string
+  /** The date as drawn on the step: "Sep 30", or with the year when it isn't this year's. */
+  label: string
+  /** Whether the date comes from the roadmap's term rather than the step itself. */
+  fromTerm: boolean
+}
 
 /**
  * Names a term the way people say it, such as Fall 2027, with the period's name when the periods are given (its key otherwise).
  */
-export function termLabel(term: TermT, periods?: Record<string, { name: string }>): string {
+export function termLabel(term: TermT, periods?: Record<string, Pick<PeriodSpecT, 'name'>>): string {
   return `${periods?.[term.period]?.name ?? term.period} ${term.year}`
 }
 
@@ -77,7 +117,7 @@ export function defaultTermDates(term: TermT, rules: ScheduleRules): Record<stri
  * Settles the date of a step's deadline: the step's own date if it sets one, otherwise the term's date for that kind of deadline.
  * Returns undefined when the step has no deadline, or when it follows the term and the term has no date for that kind.
  */
-export function resolveDeadline(deadline: { type: string; date?: string } | undefined, termDates: Record<string, string> | undefined): ResolvedDeadline | undefined {
+export function resolveDeadline(deadline: NodeContentT['deadline'], termDates: Record<string, string> | undefined): ResolvedDeadline | undefined {
   if (!deadline) return undefined
   const own = deadline.date
   const date = own ?? termDates?.[deadline.type]

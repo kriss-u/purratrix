@@ -1,3 +1,9 @@
+/**
+ * The queue assistant runs wait in (BullMQ on Valkey), so a slow model never holds up a request and a restart doesn't lose a run.
+ *
+ * @module
+ */
+
 import { Queue, Worker } from 'bullmq'
 import { env } from '../env.ts'
 import { newRedis } from '../redis.ts'
@@ -10,6 +16,7 @@ import { processRun } from './runs.ts'
 const QUEUE = 'assistant'
 let queue: Queue | null = null
 
+/** Puts a run on the queue for a worker to pick up. */
 export async function enqueueRun(runId: string): Promise<void> {
   queue ??= new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }) })
   // A run that fails is stored as failed by processRun, so the job itself is never retried (that would spend tokens twice).

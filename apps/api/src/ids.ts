@@ -1,6 +1,3 @@
-import { createCipheriv, createDecipheriv } from 'node:crypto'
-import { env } from './env.ts'
-
 /**
  * Public ids. Rows are keyed by UUIDv7 inside the database, which keeps B-tree inserts in order, but a v7 id carries its creation time to the
  * millisecond. So no raw id ever leaves the API: each one is encrypted on the way out and decrypted on the way in.
@@ -12,12 +9,23 @@ import { env } from './env.ts'
  * A public id is one character naming the key, then the 16 encrypted bytes in base64url: 23 characters, such as `1kQ3v…`. Several keys can be
  * configured so one can be replaced without breaking links: new ids use the first key, and an id made with an older key still decodes.
  * This hides creation times and stops anyone counting or guessing ids. It does not authorize anything; permission checks still do that.
+ *
+ * @module
  */
+
+import { createCipheriv, createDecipheriv } from 'node:crypto'
+import { env } from './env.ts'
 
 const PUBLIC_ID = /^([0-9a-z])([A-Za-z0-9_-]{22})$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-type Key = { version: string; key: Buffer }
+/** One key for public ids. */
+export type Key = {
+  /** Its version, which starts every public id made with it. */
+  version: string
+  /** The 32-byte AES key. */
+  key: Buffer
+}
 
 /** Parses `ID_ENCRYPTION_KEYS`: comma-separated `<version>:<64 hex characters>`, newest first. */
 export function parseIdKeys(value: string): Key[] {
@@ -35,7 +43,19 @@ export function parseIdKeys(value: string): Key[] {
   return keys
 }
 
-export function idCodec(keys: Key[]) {
+/** Turns database ids into public ids and back. */
+export type IdCodec = {
+  /** The public id for a UUID, made with the newest key. */
+  encode: (uuid: string) => string
+  /** The UUID behind a public id, or null for anything that was not made by `encode` with a configured key. */
+  decode: (publicId: string) => string | null
+}
+
+/**
+ * Makes the codec for a list of keys, newest first. A public id is the key's version followed by the UUID encrypted as one AES block, so it
+ * reveals nothing about the row and can't be guessed; the version lets an old key still decode ids made before a new one was added.
+ */
+export function idCodec(keys: Key[]): IdCodec {
   const current = keys[0]!
   const byVersion = new Map(keys.map((k) => [k.version, k.key]))
 
@@ -65,7 +85,9 @@ export function idCodec(keys: Key[]) {
 }
 
 const codec = idCodec(parseIdKeys(env.ID_ENCRYPTION_KEYS))
+/** The public id for a database id, with the configured keys. */
 export const encodeId = codec.encode
+/** The database id behind a public id, or null for one that isn't valid. */
 export const decodeId = codec.decode
 
 /** A document's links to buckets, rewritten with `map`: public ids on the way to a client, database ids on the way back. */
@@ -123,4 +145,5 @@ let reportWithheld = (paths: string[]) => console.error(JSON.stringify({ msg: 'r
 export function onRawIdsWithheld(report: (paths: string[]) => void) {
   reportWithheld = report
 }
-export const reportRawIds = (paths: string[]) => reportWithheld(paths)
+/** Reports where in a response raw database ids were withheld, so the leak can be fixed. */
+export const reportRawIds = (paths: string[]): void => reportWithheld(paths)

@@ -15,12 +15,17 @@ import { z } from 'zod'
  * No clauses means the step is for everyone. Anything a facet cannot say ("if you have AP credit") goes in the step's free-text note instead.
  */
 export const ConditionClause = z.object({
+  /** The key of the attribute the clause asks about, such as `residency`. Keys never change, so this stays valid as attributes are renamed. */
   facet: z.string().max(40),
+  /** How the person's value is compared: `is` one of the values, `isNot` any of them, below (`lt`) or at least (`gte`) a number. */
   op: z.enum(['is', 'isNot', 'lt', 'gte']),
+  /** The option keys to compare with, or for `lt` and `gte` the one limit, as a string. */
   values: z.array(z.string().max(40)).min(1),
 })
+/** One clause of who a step is for, as stored in a document (see `ConditionClause`). */
 export type ConditionClauseT = z.infer<typeof ConditionClause>
 
+/** How a clause compares a person's value: `is`, `isNot`, `lt` (below) or `gte` (at least). */
 export type ClauseOp = ConditionClauseT['op']
 
 /** Where a person's value for an attribute comes from: they answer it, an admin sets it, or the identity provider asserts it at sign-in. */
@@ -35,12 +40,15 @@ export type FacetSpec = {
   source?: AttributeSource
   /** Whether the answer is one of the listed `values` (the default) or a number between `min` and `max`. */
   kind?: 'choice' | 'number'
-  /** For a number: the range an answer must fall in, and what to show in the empty field. */
+  /** For a number: the lowest answer allowed. */
   min?: number
+  /** For a number: the highest answer allowed. */
   max?: number
+  /** For a number: the hint shown in the empty field, such as "3.2". */
   placeholder?: string
   /** How a student says each answer about themselves, for the button that gives it: "I am an international student". */
   statements?: Record<string, string>
+  /** The attribute's name, as editors see it in lists: "Residency". */
   name: string
   /** The question a student is asked to answer this facet, as a sentence. */
   question: string
@@ -50,6 +58,7 @@ export type FacetSpec = {
   values: Record<string, string>
 }
 
+/** An attribute as the API describes it: the same as `FacetSpec`, under the name the admin pages use. */
 export type AttributeSpec = FacetSpec
 
 /** The attributes a deployment has defined, by key, in the order editors listed them. They come from the API; nothing here is built in. */
@@ -73,7 +82,15 @@ export function audienceLabel(condition: ConditionClauseT[] | undefined, attribu
 }
 
 /** The text of the condition pill drawn on a step: who it is for, then the author's own note. Undefined when the step has neither. */
-export function conditionPill(c: { condition?: ConditionClauseT[]; conditionText?: string }, attributes: Attributes): string | undefined {
+export function conditionPill(
+  c: {
+    /** Who the step is for. */
+    condition?: ConditionClauseT[]
+    /** The author's own note about when it applies. */
+    conditionText?: string
+  },
+  attributes: Attributes,
+): string | undefined {
   return [audienceLabel(c.condition, attributes), c.conditionText?.trim()].filter(Boolean).join(' · ') || undefined
 }
 

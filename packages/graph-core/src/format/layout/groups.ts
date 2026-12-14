@@ -40,12 +40,28 @@ export function groupFor(nodes: FlowNode[], box: Box, exclude: Set<string>, byCe
 /** How much room the group's label band needs above the steps, for the first line and for each extra line. */
 const LABEL_LINE = CONTAINER_TITLE_LINE
 
+/** The box a group needs to hold its steps and label (see `groupNeeds`), in canvas pixels. */
+export type GroupNeeds = {
+  /** The left edge. */
+  x0: number
+  /** The top edge. */
+  y0: number
+  /** The right edge. */
+  x1: number
+  /** The bottom edge. */
+  y1: number
+  /** How wide its label is. */
+  labelW: number
+  /** Whether it has a label, and so a band at the top for it. */
+  labeled: boolean
+}
+
 /**
  * The area inside a group that its steps need, in the group's own coordinates (its top left corner is 0, 0). It covers every
  * step with what hangs off it (start or end line), plus padding on each side and, in a labeled
  * group, a band at the top for the label. Returns nothing for a group with no steps.
  */
-export function groupNeeds(group: FlowNode, nodes: FlowNode[], registry: Registry, padding: number): { x0: number; y0: number; x1: number; y1: number; labelW: number; labeled: boolean } | undefined {
+export function groupNeeds(group: FlowNode, nodes: FlowNode[], registry: Registry, padding: number): GroupNeeds | undefined {
   const g = group.data as StepData
   const kids = nodes.filter((n) => n.parentId === group.id && n.data.kind === 'step')
   if (kids.length === 0) return undefined

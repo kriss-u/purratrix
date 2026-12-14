@@ -19,30 +19,53 @@ const TOOL_ICON: Record<Tool, React.ReactNode> = { select: <CursorIcon />, hand:
 const CONNECTOR_ICON: Record<ConnectorChoice, React.ReactNode> = { auto: <StepTypeLineIcon />, route: <RouteIcon />, dotted: <DottedIcon />, ends: <EndsIcon /> }
 const CONNECTOR_NAME: Record<ConnectorChoice, string> = { auto: 'Chosen from the two steps', route: 'Route', dotted: 'Dotted', ends: 'Route start and end' }
 
-type Props = {
+/** What the `CanvasToolbar` takes. */
+export type CanvasToolbarProps = {
+  /** Whether a bucket is being edited. */
   isBucket: boolean
+  /** The tool in use. */
   tool: Tool
+  /** Picks a tool. */
   onTool: (tool: Tool) => void
   /** What a line drawn from a connection point becomes. */
   connector: ConnectorChoice
+  /** Picks what a drawn line becomes. */
   onConnector: (c: ConnectorChoice) => void
+  /** Undoes the last step. */
   undo: () => void
+  /** Redoes the last undone step. */
   redo: () => void
+  /** Whether there is anything to undo. */
   canUndo: boolean
+  /** Whether there is anything to redo. */
   canRedo: boolean
+  /** Goes back to the last saved version. */
   onRevert: () => void
+  /** Whether there is anything unsaved. */
   canRevert: boolean
+  /** Whether moving and resizing snap to the grid. */
   snap: boolean
+  /** Turns snapping on or off. */
   onSnap: (on: boolean) => void
+  /** The Format menu's choices. */
   format: FormatOptions
+  /** Changes them. */
   onFormat: (patch: Partial<FormatOptions>) => void
+  /** How much room Format leaves. */
   density: Density
+  /** Changes it. */
   onDensity: (d: Density) => void
+  /** Formats the whole canvas. */
   onArrange: (d: Density) => void
+  /** Whether the canvas has anything on it. */
   hasNodes: boolean
+  /** The zoom, 1 at 100%. */
   zoom: number
+  /** Fits the map in view, animated over the given milliseconds. */
   onFit: (duration: number) => void
+  /** Opens the keyboard shortcuts. */
   onShortcuts: () => void
+  /** Whether this is a Mac, for naming keys. */
   isMac: boolean
   /** The stored key that picks each kind of line (after the line leader key), by line choice. */
   lineKeys?: Partial<Record<ConnectorChoice, string>>
@@ -51,7 +74,7 @@ type Props = {
 }
 
 /** The floating toolbar at the bottom of the canvas: tools, history, snapping, auto-arrange and zoom. */
-export function CanvasToolbar(p: Props) {
+export function CanvasToolbar(p: CanvasToolbarProps) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
   return (
     <Flex

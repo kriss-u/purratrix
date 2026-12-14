@@ -1,3 +1,15 @@
+/**
+ * The browser-facing half of single sign-on, mounted under /auth:
+ *
+ *   GET  /auth/login               sends the browser to the provider (`?next=/path`, `?signup=1`, `?idp=<alias>`)
+ *   GET  /auth/callback            the provider sends the browser back here; a session starts
+ *   POST /auth/backchannel-logout  the provider ends a session server to server
+ *
+ * Sign-out is the `signOut` GraphQL mutation, so it sits behind the same CSRF protection as every other change.
+ *
+ * @module
+ */
+
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { env } from '../env.ts'
@@ -7,16 +19,6 @@ import { SignInRefused, upsertFromSignIn } from '../users.ts'
 import { beginSignIn, finishSignIn, verifyLogoutToken, type Flow } from './oidc.ts'
 import { safeNext } from './redirect.ts'
 import { createSession, destroyProviderSession } from './session.ts'
-
-/**
- * The browser-facing half of single sign-on, mounted under /auth:
- *
- *   GET  /auth/login               sends the browser to the provider (`?next=/path`, `?signup=1`, `?idp=<alias>`)
- *   GET  /auth/callback            the provider sends the browser back here; a session starts
- *   POST /auth/backchannel-logout  the provider ends a session server to server
- *
- * Sign-out is the `signOut` GraphQL mutation, so it sits behind the same CSRF protection as every other change.
- */
 
 const FLOW_TTL = 600
 const FLOW_COOKIE = env.COOKIE_SECURE ? '__Host-purratrix_flow' : 'purratrix_flow'
@@ -38,6 +40,7 @@ const flowCookie = { path: '/', httpOnly: true, sameSite: 'lax' as const, secure
 /** The URL the provider sent the browser back to, rebuilt on PUBLIC_URL so a forged Host header cannot change what is checked. */
 const currentUrl = (req: FastifyRequest) => new URL(req.url, env.PUBLIC_URL)
 
+/** Registers the sign-in, callback, sign-out and back-channel logout routes under `/auth`. */
 export async function authRoutes(app: FastifyInstance) {
   // Logout tokens arrive form-encoded. Parsed here only, so no other route accepts form bodies.
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: 16 * 1024 }, (_req, body, done) => {

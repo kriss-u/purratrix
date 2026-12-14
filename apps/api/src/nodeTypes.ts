@@ -1,3 +1,9 @@
+/**
+ * Changing how node types are named and drawn, from the admin's Node types page.
+ *
+ * @module
+ */
+
 import { NODE_GROUPS, type NodeSpec } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq } from 'drizzle-orm'
@@ -10,14 +16,23 @@ function bad(message: string): never {
   throw new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 }
 
+/** What an admin can change about a node type. */
 export type NodeTypeInput = {
+  /** The type to change. Keys never change. */
   key: string
+  /** Its name in the legend and the palette. */
   name: string
+  /** What a step of this type means to a reader, for the legend. */
   meaning: string
+  /** The legend group it is listed under (graph-core's `NodeGroupKey`). */
   group: string
+  /** Its place within the group, 0 to 99; left out keeps the saved one. */
   order?: number | null
+  /** Its fill colour. */
   fill: string
+  /** Its border colour. */
   border: string
+  /** Its border width, in pixels. */
   borderWidth: number
 }
 

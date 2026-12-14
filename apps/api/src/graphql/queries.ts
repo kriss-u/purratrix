@@ -1,3 +1,9 @@
+/**
+ * Every GraphQL query outside the assistant. Public ones serve only published roadmaps the reader is allowed to open.
+ *
+ * @module
+ */
+
 import { builder } from '../builder.ts'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { db, registryEntry, roadmap, roadmapPublished } from '../db.ts'

@@ -3,6 +3,8 @@
  *
  * Shortcuts stored with a node type or a connector are one capital letter or digit, pressed after a leader key (see `NODE_LEADER`). The leader is a
  * shortcut in its own right, so a stored shortcut can never clash with a built-in one except through the leader itself, and `findConflicts` is how that is checked.
+ *
+ * @module
  */
 
 /** The shape of a stored shortcut. The same pattern is in the database's check constraint (migration 0011), and a test keeps the two equal. */
@@ -15,6 +17,7 @@ export const LINE_LEADER = 'L'
 
 /** One way of triggering something: a sequence of key presses (a single press for most shortcuts). */
 export type Binding = {
+  /** The shortcut's id, such as `undo`. */
   id: string
   /** Where it applies. Bindings only clash within one zone: the editor canvas, a text field, the viewer, and so on. */
   zone: string
@@ -24,7 +27,15 @@ export type Binding = {
   leaderOf?: string
 }
 
-export type Conflict = { a: string; b: string; why: 'same' | 'prefix' }
+/** Two bindings that can't both work (see the shortcut checks). */
+export type Conflict = {
+  /** One binding's id. */
+  a: string
+  /** The other's id. */
+  b: string
+  /** They are the same keys (`same`), or one starts the other (`prefix`), so the shorter would always win. */
+  why: 'same' | 'prefix'
+}
 
 /**
  * Every pair of bindings in one zone that cannot both work: they are the same presses, or one is the start of the other (so the shorter would fire

@@ -1,11 +1,11 @@
 'use client'
 
 import { BaseEdge, getSmoothStepPath, useReactFlow, type EdgeProps } from '@xyflow/react'
-import { axisOfSide, defaultPolyline, orthogonalize, roundedPath, type Side } from '@purratrix/graph-core'
+import { axisOfSide, defaultPolyline, orthogonalize, roundedPath, type Side, type Point } from '@purratrix/graph-core'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { FlowEdge, FlowNode } from './flow'
 
-type Pt = { x: number; y: number }
+type Pt = Point
 
 
 const snap = (p: Pt): Pt => ({ x: Math.round(p.x / 10) * 10, y: Math.round(p.y / 10) * 10 })

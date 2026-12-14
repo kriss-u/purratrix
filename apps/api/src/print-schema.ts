@@ -1,3 +1,9 @@
+/**
+ * Writes schema.graphql from the Pothos schema, for the web app's codegen. Run by `pnpm codegen`.
+ *
+ * @module
+ */
+
 import { writeFileSync } from 'node:fs'
 import { printSchema } from 'graphql'
 import { schema } from './schema.ts'

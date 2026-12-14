@@ -1,3 +1,7 @@
+---
+title: The authoring assistant
+---
+
 # The authoring assistant
 
 The assistant helps editors build roadmaps. An editor opens **Assistant** in the roadmap editor and either:

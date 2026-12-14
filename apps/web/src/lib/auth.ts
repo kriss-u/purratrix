@@ -15,13 +15,20 @@ export function signInHref(next = '/', options: { signUp?: boolean } = {}): stri
   return `/auth/login?${params}`
 }
 
+/** The permissions a web page can require. The API's `rbac.ts` decides which roles have them. */
 export type Permission = 'content:write' | 'users:manage' | 'assistant:run'
+
+/** A viewer as far as checking permissions needs. */
+export type PermissionHolder = {
+  /** The permissions their roles give them. */
+  permissions: readonly string[]
+}
 
 /**
  * For a server page that needs a permission: sends someone who is not signed in to sign in and back, and someone signed in without the
  * permission to the 403 page. The API enforces the same permission on every field; this only spares people a page that would not load.
  */
-export function requirePermission<V extends { permissions: readonly string[] }>(viewer: V | null | undefined, permission: Permission, path: string): asserts viewer is V {
+export function requirePermission<V extends PermissionHolder>(viewer: V | null | undefined, permission: Permission, path: string): asserts viewer is V {
   if (!viewer) redirect(signInHref(path))
   if (!viewer.permissions.includes(permission)) redirect('/forbidden')
 }

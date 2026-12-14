@@ -1,7 +1,8 @@
 import type { Connection } from '@xyflow/react'
 import { CONTAINER_TYPES, type FlowEdge } from './flow'
 
-export const isGroupType = (typeKey: string) => CONTAINER_TYPES.includes(typeKey)
+/** Whether a node type holds other steps (a group or a sub-roadmap). */
+export const isGroupType = (typeKey: string): boolean => CONTAINER_TYPES.includes(typeKey)
 
 /** True when the event came from a text field, where keys belong to the field. */
 export function isTypingTarget(target: EventTarget | null): boolean {

@@ -71,22 +71,59 @@ const PublishBucketMutation = graphql(`
  * What publishing came to. After a successful publish the draft that was open is the published version, so editing carries on in a new draft: `draft` is its
  * revision and id, which the editor has to use for its next save.
  */
-export type PublishOutcome = { ok: boolean; needsConfirm: boolean; heldBack: string[]; message: string; draft?: { rev: number; versionId: string } }
+export type PublishOutcome = {
+  /** Whether it was published. */
+  ok: boolean
+  /** Always false now: nothing needs confirming before a publish. */
+  needsConfirm: boolean
+  /** The ids of steps off the route, published but marked for review. */
+  heldBack: string[]
+  /** What to tell the editor. */
+  message: string
+  /** The new draft to save into, after a publish. */
+  draft?: NewDraft
+}
+
+/** The draft an editor carries on in after publishing. */
+export type NewDraft = {
+  /** Its revision, for the next save. */
+  rev: number
+  /** Its version's public id. */
+  versionId: string
+}
+
+/** What saving returns. */
+export type SaveOutcome = {
+  /** The draft's new revision. */
+  rev: number
+  /** What compiling the saved document found. */
+  issues: CompileIssue[]
+}
+
+/** The draft after discarding. */
+export type DiscardOutcome = {
+  /** Its new revision. */
+  rev: number
+}
 
 /**
  * What the editor needs from whatever it edits. A roadmap and a bucket are both a document with a draft that is saved and then published,
  * so the canvas is the same; only these calls differ.
  */
 export type EditorBackend = {
+  /** Whether a roadmap or a bucket is being edited. */
   mode: 'roadmap' | 'bucket'
   /** Saves the draft if `baseRev` is current. Throws when someone else changed it. */
-  save: (doc: RoadmapDocT, baseRev: number) => Promise<{ rev: number; issues: CompileIssue[] }>
+  save: (doc: RoadmapDocT, baseRev: number) => Promise<SaveOutcome>
+  /** Publishes the draft. Null when the request failed and the editor has already been told. */
   publish: (confirmHeldBack: boolean) => Promise<PublishOutcome | null>
   /** Buckets only: changes the bucket's name. Takes effect at once, without publishing. */
   rename?: (title: string) => Promise<void>
   /** Roadmaps only: throws the draft away and goes back to the published version. */
-  discard?: () => Promise<{ rev: number } | null>
+  discard?: () => Promise<DiscardOutcome | null>
+  /** Whether a publish is in progress. */
   publishing: boolean
+  /** Whether a discard is in progress. */
   discarding: boolean
 }
 
