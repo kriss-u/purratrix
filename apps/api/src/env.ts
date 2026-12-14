@@ -1,3 +1,9 @@
+/**
+ * The API's settings, read from the environment and checked once at start-up. `.env.example` lists every one.
+ *
+ * @module
+ */
+
 import './load-env.ts'
 import { z } from 'zod'
 

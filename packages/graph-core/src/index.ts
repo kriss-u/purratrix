@@ -1,3 +1,10 @@
+/**
+ * graph-core: the document schema, the compiler, conditions, deadlines, outlines and the SVG renderer. The API and the web app both use it, so a
+ * roadmap is checked, compiled and drawn the same way everywhere.
+ *
+ * @module
+ */
+
 export * from './conditions.ts'
 export * from './personalize.ts'
 export * from './status.ts'

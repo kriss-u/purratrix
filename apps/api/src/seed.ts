@@ -1,7 +1,10 @@
 /**
  * The registry every install needs: node types, connectors and step statuses. It holds no example content; `db:seed:example` adds the university
  * example (periods, deadline kinds and schedules) for trying Purratrix out.
+ *
+ * @module
  */
+
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { db, registryEntry } from './db.ts'
 

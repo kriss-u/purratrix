@@ -1,3 +1,9 @@
+/**
+ * Changing how node types are named and drawn, from the admin's Node types page.
+ *
+ * @module
+ */
+
 import { NODE_GROUPS, type NodeSpec } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, eq } from 'drizzle-orm'

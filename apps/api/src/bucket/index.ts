@@ -1,7 +1,14 @@
+/**
+ * Buckets: shared documents of steps that roadmaps link to. Publishing one updates every roadmap that links to it, so it is refused if any of them
+ * would stop compiling.
+ *
+ * @module
+ */
+
 import { parseRoadmapDoc, resolveRefs, RoadmapDoc, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion, roadmapVersionLink } from '../db.ts'
+import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion, roadmapVersionLink, type Assert, type Same } from '../db.ts'
 import { compileStored, emptyDoc } from '../drafts.ts'
 import { slugify } from '../categories.ts'
 import { roadmapTermDates } from '../terms.ts'
@@ -47,8 +54,23 @@ export async function getOrCreateBucketDraft(bucketId: string) {
   })
 }
 
+/** A bucket as the `bucket` table holds it. */
+export interface BucketRow {
+  /** The bucket's id. */
+  id: string
+  /** The last part of its address in the admin. */
+  slug: string
+  /** Its title. */
+  title: string
+  /** `active` or `archived`. */
+  state: string
+  /** When it was made. */
+  createdAt: Date
+}
+type BucketRowMatchesTable = Assert<Same<BucketRow, typeof bucket.$inferSelect>>
+
 /** Creates a bucket with a unique web-safe slug and an empty draft. */
-export async function createBucket(title: string) {
+export async function createBucket(title: string): Promise<BucketRow> {
   const trimmed = title.trim().replace(/\s+/g, ' ')
   if (!trimmed || trimmed.length > 100) throw new GraphQLError(MESSAGE.title, { extensions: { code: 'BAD_USER_INPUT' } })
   const base = slugify(trimmed) || 'bucket'

@@ -1,3 +1,9 @@
+/**
+ * A roadmap's term and its deadline dates: setting them, locking them, and recompiling the published roadmap when they change.
+ *
+ * @module
+ */
+
 import { defaultTermDates, parseRoadmapDoc, type TermT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { eq, sql } from 'drizzle-orm'
@@ -31,7 +37,8 @@ export type RoadmapTermInput = {
   scheduleId: string | null
 }
 
-type Executor = Pick<typeof db, 'select' | 'insert' | 'delete' | 'execute'>
+/** The database, or a transaction on it: the parts these functions use, so a caller can pass either. */
+export type Executor = Pick<typeof db, 'select' | 'insert' | 'delete' | 'execute'>
 
 /** The date of each kind of deadline for a roadmap's term, by deadline type key. */
 export async function roadmapTermDates(roadmapId: string, tx: Pick<typeof db, 'select'> = db): Promise<Record<string, string>> {

@@ -1,6 +1,3 @@
-import { createCipheriv, createDecipheriv } from 'node:crypto'
-import { env } from './env.ts'
-
 /**
  * Public ids. Rows are keyed by UUIDv7 inside the database, which keeps B-tree inserts in order, but a v7 id carries its creation time to the
  * millisecond. So no raw id ever leaves the API: each one is encrypted on the way out and decrypted on the way in.
@@ -12,7 +9,12 @@ import { env } from './env.ts'
  * A public id is one character naming the key, then the 16 encrypted bytes in base64url: 23 characters, such as `1kQ3v…`. Several keys can be
  * configured so one can be replaced without breaking links: new ids use the first key, and an id made with an older key still decodes.
  * This hides creation times and stops anyone counting or guessing ids. It does not authorize anything; permission checks still do that.
+ *
+ * @module
  */
+
+import { createCipheriv, createDecipheriv } from 'node:crypto'
+import { env } from './env.ts'
 
 const PUBLIC_ID = /^([0-9a-z])([A-Za-z0-9_-]{22})$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

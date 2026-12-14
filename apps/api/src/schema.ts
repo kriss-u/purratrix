@@ -1,3 +1,9 @@
+/**
+ * The finished GraphQL schema, built from every module that adds to the builder.
+ *
+ * @module
+ */
+
 import { lexicographicSortSchema } from 'graphql'
 import { builder } from './builder.ts'
 // Importing these registers the types, queries and mutations on the builder.

@@ -1,3 +1,9 @@
+/**
+ * Periods a term can be in (Fall, Q1, Cohort A): listing, saving, ordering and archiving them.
+ *
+ * @module
+ */
+
 import { asc, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { db, deadlineRule, period, roadmap } from '../db.ts'

@@ -1,6 +1,8 @@
 /**
  * The category tree's rules and the home page cards, kept apart from the database so they can be tested on their own. The database enforces the
  * same depth and cycle rules with a trigger (migration 0021); these exist to give editors a clear message before a write is refused.
+ *
+ * @module
  */
 
 /** How deep the tree may go: four levels, such as Engineering > Computer Science > Master's > Thesis track. */

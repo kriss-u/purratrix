@@ -1,3 +1,10 @@
+/**
+ * The API server: Fastify with security headers, rate limits, CSRF checks on GraphQL, the sign-in and upload routes, health checks and a graceful
+ * shutdown.
+ *
+ * @module
+ */
+
 import cookie from '@fastify/cookie'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'

@@ -1,3 +1,9 @@
+/**
+ * Every table, as Drizzle declares it. Migrations in `apps/api/drizzle` are generated from this file.
+ *
+ * @module
+ */
+
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 

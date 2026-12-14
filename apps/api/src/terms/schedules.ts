@@ -1,3 +1,10 @@
+/**
+ * Schedules: when each kind of deadline falls in each period. A category passes its schedule down to everything under it unless something sets its
+ * own.
+ *
+ * @module
+ */
+
 import { DeadlineRule, type ScheduleRules } from '@purratrix/graph-core'
 import { asc, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
@@ -48,7 +55,8 @@ export type EffectiveSchedule = {
 
 const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 const conflict = (message: string) => new GraphQLError(message, { extensions: { code: 'CONFLICT' } })
-type Executor = Pick<typeof db, 'select' | 'execute'>
+/** The database, or a transaction on it: the parts these functions use, so a caller can pass either. */
+export type Executor = Pick<typeof db, 'select' | 'execute'>
 
 /** A schedule's rules, by kind of deadline and then period. */
 export async function scheduleRules(scheduleId: string | null, tx: Executor = db): Promise<ScheduleRules> {

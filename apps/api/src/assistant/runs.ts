@@ -1,8 +1,15 @@
+/**
+ * Assistant runs from start to finish: starting one within the day's allowance, working it in the queue, and applying or discarding what it proposes.
+ * Nothing a run makes touches the draft until a person applies it.
+ *
+ * @module
+ */
+
 import { docChanges, outlineCitations, outlineToDoc, StepOutline, type Attributes, type ConnectorSpec, type NodeSpec, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
 import { and, asc, count, desc, eq, gte, inArray } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { loadAttributes, saveAttribute } from '../attributes.ts'
-import { db } from '../db.ts'
+import { db, type Assert, type Same } from '../db.ts'
 import { getOrCreateDraft, saveDraft } from '../drafts/draft.ts'
 import { env } from '../env.ts'
 import { decodeId, encodeId, mapDocBucketIds } from '../ids.ts'
@@ -128,10 +135,10 @@ export async function assistantStatus(): Promise<AssistantStatus> {
  * Queues a run that drafts the roadmap from its sources. It only records the request: `processRun` does the work, from the queue. The sources are
  * numbered in the order they were added, which is how the model and the citations refer to them.
  */
-export const startDraftRun = (roadmapId: string, userId: string, instruction: string | null, enqueue: (runId: string) => Promise<void>) => startRun('draft', roadmapId, userId, instruction, enqueue)
+export const startDraftRun = (roadmapId: string, userId: string, instruction: string | null, enqueue: (runId: string) => Promise<void>): Promise<RunRow> => startRun('draft', roadmapId, userId, instruction, enqueue)
 
 /** Queues a run that changes the current draft as the editor asks, using the sources if there are any. */
-export const startReviseRun = (roadmapId: string, userId: string, instruction: string, enqueue: (runId: string) => Promise<void>) => startRun('revise', roadmapId, userId, instruction, enqueue)
+export const startReviseRun = (roadmapId: string, userId: string, instruction: string, enqueue: (runId: string) => Promise<void>): Promise<RunRow> => startRun('revise', roadmapId, userId, instruction, enqueue)
 
 async function startRun(kind: 'draft' | 'revise', roadmapId: string, userId: string, instruction: string | null, enqueue: (runId: string) => Promise<void>) {
   if (!assistantEnabled()) throw new GraphQLError('The assistant is not set up on this site', { extensions: { code: 'AI_DISABLED' } })
@@ -335,7 +342,43 @@ export async function runPreview(run: RunRow): Promise<RunPreview | null> {
 }
 
 /** A run as the `assistant_run` table holds it. */
-export type RunRow = typeof assistantRun.$inferSelect
+export interface RunRow {
+  /** The run's id. */
+  id: string
+  /** The roadmap it is for. */
+  roadmapId: string
+  /** `draft`, `revise` or `recheck`. */
+  kind: string
+  /** `queued`, `running`, `ready`, `applied`, `discarded` or `failed`. */
+  status: string
+  /** What the editor asked for. */
+  instruction: string | null
+  /** The draft's revision the run started from. */
+  baseRev: number | null
+  /** The proposed document, without database ids. */
+  proposalDoc: unknown
+  /** The attributes, periods and kinds of deadline it proposes. */
+  proposedConfig: unknown
+  /** Node ids and what they cite. */
+  citations: unknown
+  /** For a revision: what it adds, changes and removes. */
+  changes: unknown
+  /** What the model says it did. */
+  summary: string | null
+  /** Tokens sent. */
+  tokensIn: number
+  /** Tokens received. */
+  tokensOut: number
+  /** Why it failed or stopped early, as a code. */
+  errorCode: string | null
+  /** Who started it; null once their account is gone. */
+  createdBy: string | null
+  /** When it was started. */
+  createdAt: Date
+  /** When it ended. */
+  finishedAt: Date | null
+}
+type RunRowMatchesTable = Assert<Same<RunRow, typeof assistantRun.$inferSelect>>
 
 /** A run by id, or null. */
 export async function getRun(runId: string): Promise<RunRow | null> {

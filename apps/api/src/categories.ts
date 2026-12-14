@@ -1,3 +1,10 @@
+/**
+ * Categories in the database: listing, saving, moving, archiving and copying them, and the home page cards. The rules they follow are in
+ * categoryTree.ts.
+ *
+ * @module
+ */
+
 import { GraphQLError } from 'graphql'
 import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { category, db, roadmap, roadmapPublished, schedule } from './db.ts'
@@ -21,7 +28,8 @@ const bad = (message: string) => new GraphQLError(message, { extensions: { code:
 const conflict = (message: string) => new GraphQLError(message, { extensions: { code: 'CONFLICT' } })
 const notFound = () => new GraphQLError('Category not found', { extensions: { code: 'NOT_FOUND' } })
 
-type Executor = Pick<typeof db, 'select'>
+/** The database, or a transaction on it: the parts these functions use, so a caller can pass either. */
+export type Executor = Pick<typeof db, 'select'>
 
 /** The whole tree. It is small (a few hundred rows at most), so it is read at once and walked in memory. */
 export async function loadTree(tx: Executor = db): Promise<Tree> {

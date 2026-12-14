@@ -1,3 +1,9 @@
+/**
+ * A run's live progress, for the editor's panel: a short stream of events and the latest working copy in Valkey, kept a day.
+ *
+ * @module
+ */
+
 import type { RoadmapDocT } from '@purratrix/graph-core'
 import { redis } from '../redis.ts'
 

@@ -1,3 +1,9 @@
+/**
+ * A roadmap's draft: saving it with a revision check, throwing it away, and publishing it.
+ *
+ * @module
+ */
+
 import { parseRoadmapDoc, RoadmapDoc, type CompileIssue, type RoadmapDocT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { and, desc, eq, sql } from 'drizzle-orm'

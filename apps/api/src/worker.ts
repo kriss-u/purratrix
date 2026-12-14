@@ -1,7 +1,10 @@
 /**
  * Works through the assistant's queued runs in a process of its own, for a deployment that sets AI_WORKER=false on the API so a long run never shares
  * a process with requests.
+ *
+ * @module
  */
+
 import { assistantEnabled } from './assistant/runs.ts'
 import { startAssistantWorker } from './assistant/queue.ts'
 

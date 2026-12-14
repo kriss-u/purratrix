@@ -1,3 +1,9 @@
+/**
+ * The upload route for source files, outside GraphQL so its size limits are explicit.
+ *
+ * @module
+ */
+
 import multipart from '@fastify/multipart'
 import type { FastifyInstance } from 'fastify'
 import { GraphQLError } from 'graphql'
