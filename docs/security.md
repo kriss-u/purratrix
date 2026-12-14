@@ -35,6 +35,18 @@ This page says what Purratrix protects, how, and where the limits are. Report vu
 - Security headers: a Content Security Policy (no third-party origins, no framing, no plugins), HSTS, `nosniff`, a strict referrer policy and a restrictive permissions policy. Unexpected server errors are masked in production; logs redact cookies and authorization headers.
 - Input: every GraphQL argument and every environment variable is validated with Zod. Production refuses to start with a missing, short or placeholder secret.
 
+## The authoring assistant
+
+See [ai.md](ai.md).
+- **Sources.** Uploads need `content:write`, a custom header that a form on another site can't send, and the same-origin check, and are limited to 20 MB.
+  Fetching a web page refuses loopback, private, link-local and metadata addresses. It checks them inside the connection's own DNS lookup (so DNS
+  rebinding can't get around it) and again after every redirect.
+- **What the model sees and says.** Sources are fenced as data in the prompt, and the model's answer is parsed against a strict schema. Neither is
+  rendered as markup.
+- **What a run can change.** A run writes only a proposal. A person applies it to the draft, with a revision check, and the assistant has no way to
+  publish.
+- **Secrets and errors.** The API key stays in the server's environment. Errors reach clients as codes with fixed messages, never the provider's text.
+
 ## Deployment hardening
 
 - Only Caddy publishes ports. Containers drop every Linux capability they don't need, can't gain privileges, and run with read-only root filesystems where the software allows it.

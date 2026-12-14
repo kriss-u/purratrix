@@ -38,11 +38,15 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(process.cwd(), '../..'),
   transpilePackages: ['@purratrix/graph-core'],
   poweredByHeader: false,
+  // Uploads to the assistant's sources pass through the development rewrite below, which would cut bodies off at 10 MB. The API allows 20 MB.
+  // (In production Caddy sends /uploads straight to the API.)
+  experimental: { proxyClientMaxBodySize: '21mb' },
   async rewrites() {
     // In production the edge proxy sends these straight to the API; the rewrites keep a single origin in development too.
     return [
       { source: '/graphql', destination: apiUrl },
       { source: '/auth/:path*', destination: `${apiOrigin}/auth/:path*` },
+      { source: '/uploads/:path*', destination: `${apiOrigin}/uploads/:path*` },
     ]
   },
   async redirects() {

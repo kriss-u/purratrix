@@ -14,6 +14,9 @@ import { db } from './db.ts'
 import { env } from './env.ts'
 import { onRawIdsWithheld } from './ids.ts'
 import { redis } from './redis.ts'
+import { uploadRoutes } from './sources/uploadRoute.ts'
+import { assistantEnabled } from './assistant/runs.ts'
+import { startAssistantWorker } from './assistant/queue.ts'
 import { schema } from './schema.ts'
 
 const isProduction = env.NODE_ENV === 'production'
@@ -112,6 +115,10 @@ app.route({
 })
 
 await app.register(authRoutes)
+await app.register(uploadRoutes)
+
+// Runs the assistant's queued runs here unless a separate worker does (see worker.ts).
+const stopAssistant = assistantEnabled() && env.AI_WORKER ? startAssistantWorker() : null
 
 /** Liveness: the process is up. */
 app.get('/healthz', async () => ({ ok: true }))
@@ -131,6 +138,7 @@ app.get('/readyz', async (_req, reply) => {
 async function shutdown(signal: string) {
   app.log.info({ signal }, 'shutting down')
   await app.close()
+  await stopAssistant?.()
   await redis.quit()
   await db.$client.end()
   process.exit(0)

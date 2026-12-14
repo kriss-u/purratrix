@@ -10,9 +10,9 @@ test('roles: unknown names are dropped, known ones normalised and ordered', () =
 
 test('permissions follow roles and nothing grants more than its role', () => {
   assert.deepEqual(permissionsFor([]), [])
-  assert.deepEqual(permissionsFor(['editor']), ['content:write'])
-  assert.deepEqual(permissionsFor(['admin']), ['content:write', 'users:manage'])
-  assert.deepEqual(permissionsFor(['editor', 'admin']), ['content:write', 'users:manage'])
+  assert.deepEqual(permissionsFor(['editor']), ['content:write', 'assistant:run'])
+  assert.deepEqual(permissionsFor(['admin']), ['content:write', 'users:manage', 'assistant:run'])
+  assert.deepEqual(permissionsFor(['editor', 'admin']), ['content:write', 'users:manage', 'assistant:run'])
 })
 
 test('next: only same-site paths survive', () => {

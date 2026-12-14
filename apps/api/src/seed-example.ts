@@ -7,7 +7,7 @@
  * other, and a label an admin has set is kept. So running it again, or on a database with content of its own, never changes what is already there.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import type { NodeSpec } from '@purratrix/graph-core'
+import { bucketDoc, outlineToDoc, type NodeSpec } from '@purratrix/graph-core'
 import { attribute, bucket, category, db, deadlineType, period, registryEntry, roadmap, schedule, siteLabel } from './db.ts'
 import { loadAttributes, saveAttribute } from './attributes.ts'
 import { saveCategory } from './categories.ts'
@@ -16,7 +16,6 @@ import { createBucket, getOrCreateBucketDraft, publishBucket, publishedBuckets, 
 import { createRoadmap, getOrCreateDraft, publishDraft, saveDraft } from './drafts.ts'
 import { setRoadmapAccess } from './access.ts'
 import { ATTRIBUTES, BUCKET, CATEGORIES, DEADLINE_TYPES, LABELS, PERIODS, ROADMAPS, SCHEDULE } from './example/cats.ts'
-import { bucketDoc, roadmapDoc } from './example/layout.ts'
 
 const specs = Object.fromEntries(
   (await db.select().from(registryEntry).where(eq(registryEntry.kind, 'node'))).map((r) => [r.key, r.spec as NodeSpec]),
@@ -80,7 +79,7 @@ for (const r of ROADMAPS) {
   if ((await db.select({ id: roadmap.id }).from(roadmap).where(eq(roadmap.categoryId, categoryOf)).limit(1)).length) continue
   const created = await createRoadmap({ title: r.title, categoryId: categoryOf, period: r.term?.period, year: r.term?.year })
   const draft = await getOrCreateDraft(created.id)
-  await saveDraft(created.id, roadmapDoc(r.outline(fromBucket), specs, attributes), draft.rev)
+  await saveDraft(created.id, outlineToDoc(r.outline(fromBucket), specs, attributes), draft.rev)
   if (r.access) await setRoadmapAccess(created.id, 'cohorts', r.access)
   const published = await publishDraft(created.id)
   if (!published.ok) throw new Error(`"${r.title}" did not publish: ${JSON.stringify(published.issues)}`)

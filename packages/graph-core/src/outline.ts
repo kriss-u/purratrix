@@ -1,39 +1,61 @@
-import {
-  conditionPill,
-  fitNodeWidth,
-  importItem,
-  minNodeHeight,
-  type Attributes,
-  type ConditionClauseT,
-  type NodeSpec,
-  type RoadmapDocT,
-} from '@purratrix/graph-core'
+import { z } from 'zod'
+import { ConditionClause, conditionPill, type Attributes, type ConditionClauseT } from './conditions.ts'
+import { importItem } from './linkOps.ts'
+import { fitNodeWidth, minNodeHeight } from './render/nodeMetrics.ts'
+import type { NodeSpec } from './render/types.ts'
+import type { RoadmapDocT } from './schema.ts'
 
-/** A task hanging off a step, inside the step's task group. */
-export type TaskOutline = {
-  title: string
-  type: 'mandatory' | 'recommended' | 'optional' | 'anytime' | 'alternative' | 'callout'
-  details?: string
-  when?: ConditionClauseT[]
-}
+/**
+ * Where a step or task came from: a source by its number in the list the author (or the assistant) was given, and the page and a short quote when
+ * known. Kept beside the document, never in it; see `outlineCitations`.
+ */
+export const OutlineCite = z.object({
+  source: z.number().int().min(1),
+  page: z.number().int().min(1).optional(),
+  quote: z.string().max(300).optional(),
+})
+export type OutlineCiteT = z.infer<typeof OutlineCite>
 
-/** An item of a bucket that a step's task group comes from, instead of tasks of its own. */
+const Link = z.object({ label: z.string().min(1).max(120), url: z.string().url().max(2000) })
+const Title = z.string().trim().min(1).max(120)
+const Details = z.string().max(2000).optional()
+
+/** A task hanging off a step, inside the step's task group. `type` is a node type key, such as mandatory or optional. */
+export const TaskOutline = z.object({
+  title: Title,
+  type: z.string().min(1).max(64),
+  details: Details,
+  when: z.array(ConditionClause).max(8).optional(),
+  sources: z.array(OutlineCite).max(8).optional(),
+})
+export type TaskOutline = z.infer<typeof TaskOutline>
+
+/** A step on the main route. `stage` starts a new stage at this step; `deadline` is the key of a kind of deadline. */
+export const StepOutline = z.object({
+  title: Title,
+  details: Details,
+  links: z.array(Link).max(10).optional(),
+  when: z.array(ConditionClause).max(8).optional(),
+  deadline: z.string().max(64).optional(),
+  stage: z.string().trim().min(1).max(120).optional(),
+  tasks: z.array(TaskOutline).max(20).optional(),
+  sources: z.array(OutlineCite).max(8).optional(),
+})
+
+/**
+ * A roadmap as an ordered list of steps on one route, ending at a goal: the shape an author, the example seed or the assistant describes a roadmap in,
+ * before anything is placed. Unknown fields are dropped when parsing, so a model's answer cannot slip anything else into a document.
+ */
+export const RoadmapOutline = z.object({
+  steps: z.array(StepOutline).min(1).max(60),
+  goal: z.object({ title: Title, details: Details }),
+})
+
+/** An item of a bucket that a step's task group comes from, instead of tasks of its own. Only code sets it, never a parsed outline. */
 export type Imported = { bucketId: string; master: RoadmapDocT; itemId: string }
-
-/** A step on the main route. `stage` starts a new stage at this step. */
-export type StepOutline = {
-  title: string
-  details?: string
-  links?: { label: string; url: string }[]
-  when?: ConditionClauseT[]
-  deadline?: string
-  stage?: string
-  tasks?: TaskOutline[]
-  imported?: Imported
-}
-
-/** A roadmap as an ordered list of steps on one route, ending at a goal. */
-export type RoadmapOutline = { id: string; steps: StepOutline[]; goal: { title: string; details?: string } }
+export type StepOutline = z.infer<typeof StepOutline> & { imported?: Imported }
+/** `id` prefixes every node id the outline becomes, so two roadmaps (or two runs) never share ids. */
+export type RoadmapOutline = Omit<z.infer<typeof RoadmapOutline>, 'steps'> & { id: string; steps: StepOutline[] }
 
 type Node = RoadmapDocT['nodes'][number]
 type Edge = RoadmapDocT['edges'][number]
@@ -110,7 +132,7 @@ const TURN_OUT = 40
  * roadmap stays readable when it is fitted to the screen. Each step's task group hangs under it on a dotted connector. The route starts with a line into
  * the first step and turns down at the end of each row; a stage sits where its row begins, on the start line or on that turn.
  */
-export function roadmapDoc(outline: RoadmapOutline, specs: Specs, attributes: Attributes): RoadmapDocT {
+export function outlineToDoc(outline: RoadmapOutline, specs: Specs, attributes: Attributes): RoadmapDocT {
   const p = outline.id
   const steps = outline.steps.map((s, i) => sized(`${p}-s${i + 1}`, 'key_step', s.title, s, specs, attributes))
   const goal = sized(`${p}-goal`, 'milestone', outline.goal.title, outline.goal, specs, attributes)
@@ -195,4 +217,16 @@ export function roadmapDoc(outline: RoadmapOutline, specs: Specs, attributes: At
   const end = nodes.find((n) => n.id === goal.id)!
   end.endLine = { side: rows.length % 2 === 1 ? 'right' : 'left', length: 60 }
   return { schemaVersion: 1, density: 'balanced', snap: true, rootNodeId: steps[0]!.id, stages, nodes, edges }
+}
+
+/**
+ * The sources each step and task of an outline cites, by the node ids `outlineToDoc` gives them. Tasks that come from a bucket are the bucket's own and
+ * cite nothing here.
+ */
+export function outlineCitations(outline: RoadmapOutline): { nodeId: string; cite: OutlineCiteT }[] {
+  const p = outline.id
+  return outline.steps.flatMap((s, i) => [
+    ...(s.sources ?? []).map((cite) => ({ nodeId: `${p}-s${i + 1}`, cite })),
+    ...(s.imported ? [] : (s.tasks ?? []).flatMap((t, j) => (t.sources ?? []).map((cite) => ({ nodeId: `${p}-g${i + 1}-t${j + 1}`, cite })))),
+  ])
 }

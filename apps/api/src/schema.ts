@@ -4,5 +4,6 @@ import { builder } from './builder.ts'
 import './graphql/refs.ts'
 import './graphql/queries.ts'
 import './graphql/mutations.ts'
+import './graphql/assistant.ts'
 
 export const schema = lexicographicSortSchema(builder.toSchema())

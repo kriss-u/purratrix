@@ -3,6 +3,7 @@
 import { Background, ConnectionMode, ReactFlow, ReactFlowProvider, SelectionMode, useReactFlow, useStoreApi, useViewport, type ConnectionLineComponentProps, type OnConnectStart } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './editor.css'
+import { useQuery } from '@apollo/client/react'
 import { Box, Flex } from '@chakra-ui/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BLOCK_TYPE_KEY, LEGACY_MARKER_TYPES, LINE_LEADER, NODE_LEADER, compileRoadmap } from '@purratrix/graph-core'
@@ -36,6 +37,7 @@ import { ArmedGhost, CanvasNotice, FLASH_MS, NOTICE_MS, ClickConnectLine, DropHi
 import { CanvasToolbar } from './parts/CanvasToolbar'
 import { DiscardDraftDialog, PublishHeldBackDialog } from './parts/EditorDialogs'
 import { EditorBanner, EditorHeader } from './parts/EditorHeader'
+import { AssistantPanel, AssistantStatusQuery } from './parts/AssistantPanel'
 import { GuideLines } from './parts/GuideLines'
 import { PaletteSidebar } from './parts/PaletteSidebar'
 import { RegistryProvider, TermProvider, type TermState } from './RegistryContext'
@@ -180,6 +182,10 @@ function EditorInner(props: EditorProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [nodes, ungroup, groupSelected])
 
+  // The assistant's button shows only where the site has one set up and this person may use it (the query is refused otherwise).
+  const assistant = useQuery(AssistantStatusQuery, { skip: isBucket, errorPolicy: 'all' })
+  const assistantOn = !isBucket && !!assistant.data?.assistantStatus?.enabled
+  const [assistantOpen, setAssistantOpen] = useState(false)
   const publishing = usePublishing({ props, isBucket, backend, save: autosave.save, revRef: autosave.revRef, queue: autosave.queue, discarding: autosave.discarding, setTermState })
   const lines = useRouteLines({ doc, setNodes, setEdges, selectedCount: selection.selectedCount, selectedEdgeCount: selection.selectedEdgeCount, publish: publishing.publish })
 
@@ -382,6 +388,7 @@ function EditorInner(props: EditorProps) {
                 onExport={() => setExportOpen(true)}
                 canExport={d.valid}
                 onDiscard={() => publishing.setConfirmDiscard(true)}
+                onAssistant={assistantOn ? () => setAssistantOpen(true) : undefined}
                 onPublish={() => (lines.hasEnds ? void publishing.publish(false) : lines.openEnds(true))}
               />
               {publishing.banner && <EditorBanner banner={publishing.banner} />}
@@ -583,6 +590,18 @@ function EditorInner(props: EditorProps) {
             />
             <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} isMac={keys.isMac} mode="editor" />
             <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.bucket?.title ?? placeLabel(props.categoryPath, ' ')} />
+            {assistantOn && (
+              <AssistantPanel
+                open={assistantOpen}
+                onClose={() => setAssistantOpen(false)}
+                roadmapId={props.roadmapId}
+                prepareApply={async () => {
+                  await autosave.save()
+                  return autosave.revRef.current
+                }}
+                onApplied={() => window.location.reload()}
+              />
+            )}
             {!isBucket && <AccessDialog open={accessOpen} onClose={() => setAccessOpen(false)} roadmapId={props.roadmapId} registry={registry} value={access} onChange={setAccess} />}
             {!isBucket && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
           </NodeActionsProvider>

@@ -80,7 +80,28 @@ const EnvSchema = z.object({
 
   /** Turn on GraphQL introspection. On in development, off in production unless asked for. */
   GRAPHQL_INTROSPECTION: z.stringbool().default(!isProduction),
-})
+
+  /**
+   * The authoring assistant's model: any service with an OpenAI-style chat completions API (Gemini, OpenRouter, Ollama, LM Studio, vLLM), by the URL
+   * that ends before `/chat/completions`. Without a URL and a model the assistant is off and hidden. See docs/ai.md.
+   */
+  AI_BASE_URL: z.url().optional().transform((v) => v?.replace(/\/+$/, '')),
+  /** Sent as a bearer token. Local servers such as Ollama need none. */
+  AI_API_KEY: z.string().optional(),
+  AI_MODEL: z.string().optional(),
+  /** Ask for JSON with `response_format: json_object`. Turn it off for a server that refuses the field; answers are still checked. */
+  AI_JSON_MODE: z.stringbool().default(true),
+  /** The most a run may send in one request (sources included), its longest answer, and runs a day for the whole site, to keep the bill known. */
+  AI_MAX_CONTEXT_TOKENS: z.coerce.number().int().min(2000).default(100_000),
+  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).default(8000),
+  AI_MAX_RUNS_PER_DAY: z.coerce.number().int().min(0).default(50),
+  /** Seconds to wait for one answer. Local models on a small machine can be slow. */
+  AI_TIMEOUT_SECONDS: z.coerce.number().int().min(10).default(300),
+  /** Work through queued runs inside the API process. Turn it off when `node src/worker.ts` runs them in a process of its own. */
+  AI_WORKER: z.stringbool().default(true),
+  /** Runs worked on at once. A free tier or a local model answers one request at a time. */
+  AI_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+}).refine((e) => !e.AI_BASE_URL === !e.AI_MODEL, { message: 'Set AI_BASE_URL and AI_MODEL together, or neither', path: ['AI_MODEL'] })
 
 // An empty line in .env (`SMTP_USER=`) means unset, as it does to Docker Compose's `${VAR:-default}`, so both pick the same default.
 const parsed = EnvSchema.safeParse(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== '')))

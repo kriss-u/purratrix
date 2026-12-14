@@ -1,0 +1,154 @@
+import { z } from 'zod'
+
+/**
+ * The one protocol the assistant speaks: OpenAI-style chat completions with tool calls. Gemini, OpenRouter, Ollama, LM Studio and vLLM all offer it, so
+ * an install picks a model by URL and name, and no provider SDK is needed.
+ */
+export type ToolCall = { id: string; name: string; arguments: string }
+export type ChatMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string | null; toolCalls?: ToolCall[] }
+  | { role: 'tool'; toolCallId: string; content: string }
+/** A tool the model may call, with its arguments as a JSON Schema. */
+export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> }
+export type ChatRequest = { messages: ChatMessage[]; tools?: ToolSpec[]; json?: boolean; maxTokens: number }
+export type ChatResult = { content: string | null; toolCalls: ToolCall[]; finish: string; usage: { input: number; output: number } }
+
+export interface Provider {
+  chat(request: ChatRequest): Promise<ChatResult>
+}
+
+/**
+ * What can go wrong, as codes the API can pass on. The provider's own error text is never passed on: it can hold the request (and so the sources) or
+ * details of the account.
+ */
+export type AiErrorCode = 'AI_RATE_LIMITED' | 'AI_UNAVAILABLE' | 'AI_REJECTED' | 'AI_BAD_RESPONSE' | 'AI_TIMEOUT'
+export class AiError extends Error {
+  code: AiErrorCode
+  status?: number
+  constructor(code: AiErrorCode, status?: number) {
+    super(code)
+    this.code = code
+    this.status = status
+  }
+}
+
+const Answer = z.object({
+  choices: z
+    .array(
+      z.object({
+        message: z.object({
+          content: z.string().nullish(),
+          tool_calls: z
+            .array(z.object({ id: z.string().optional(), function: z.object({ name: z.string(), arguments: z.union([z.string(), z.record(z.string(), z.unknown())]).nullish() }) }))
+            .nullish(),
+        }),
+        finish_reason: z.string().nullish(),
+      }),
+    )
+    .min(1),
+  usage: z.object({ prompt_tokens: z.number().nullish(), completion_tokens: z.number().nullish() }).nullish(),
+})
+
+/** A rough token count (four characters a token), for budgets before a request is sent. Providers count their own way; this errs on the high side for English. */
+export const estimateTokens = (text: string) => Math.ceil(text.length / 4)
+
+function wire(m: ChatMessage) {
+  if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: m.content }
+  if (m.role === 'assistant')
+    return { role: 'assistant', content: m.content, ...(m.toolCalls?.length && { tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) }) }
+  return m
+}
+
+type Options = { baseUrl: string; apiKey?: string; model: string; jsonMode: boolean; timeoutMs: number; retries?: number; sleep?: (ms: number) => Promise<void> }
+
+/** A client for any OpenAI-compatible server. Rate limits and server errors are retried a few times with growing waits. */
+export class OpenAICompatible implements Provider {
+  private options: Options
+  constructor(options: Options) {
+    this.options = options
+  }
+
+  async chat(request: ChatRequest): Promise<ChatResult> {
+    const { baseUrl, apiKey, model, jsonMode, timeoutMs, retries = 3, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = this.options
+    const body = JSON.stringify({
+      model,
+      messages: request.messages.map(wire),
+      max_tokens: request.maxTokens,
+      temperature: 0.2,
+      ...(request.tools?.length && { tools: request.tools.map((t) => ({ type: 'function', function: t })), tool_choice: 'auto' }),
+      ...(request.json && jsonMode && !request.tools?.length && { response_format: { type: 'json_object' } }),
+    })
+    for (let attempt = 0; ; attempt++) {
+      let res: Response
+      try {
+        res = await fetch(`${baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(apiKey && { authorization: `Bearer ${apiKey}` }) },
+          body,
+          signal: AbortSignal.timeout(timeoutMs),
+          redirect: 'error',
+        })
+      } catch (e) {
+        const timedOut = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')
+        if (attempt < retries && !timedOut) {
+          await sleep(backoff(attempt))
+          continue
+        }
+        throw new AiError(timedOut ? 'AI_TIMEOUT' : 'AI_UNAVAILABLE')
+      }
+      if (res.status === 429 || res.status >= 500) {
+        await res.body?.cancel()
+        if (attempt < retries) {
+          await sleep(Math.max(backoff(attempt), retryAfter(res.headers.get('retry-after'))))
+          continue
+        }
+        throw new AiError(res.status === 429 ? 'AI_RATE_LIMITED' : 'AI_UNAVAILABLE', res.status)
+      }
+      if (!res.ok) {
+        await res.body?.cancel()
+        throw new AiError('AI_REJECTED', res.status)
+      }
+      const parsed = Answer.safeParse(await res.json().catch(() => null))
+      if (!parsed.success) throw new AiError('AI_BAD_RESPONSE')
+      const choice = parsed.data.choices[0]!
+      return {
+        content: choice.message.content ?? null,
+        toolCalls: (choice.message.tool_calls ?? []).map((c, i) => ({
+          id: c.id ?? `call_${i}`,
+          name: c.function.name,
+          arguments: typeof c.function.arguments === 'string' ? c.function.arguments : JSON.stringify(c.function.arguments ?? {}),
+        })),
+        finish: choice.finish_reason ?? 'stop',
+        usage: { input: parsed.data.usage?.prompt_tokens ?? 0, output: parsed.data.usage?.completion_tokens ?? 0 },
+      }
+    }
+  }
+}
+
+const backoff = (attempt: number) => 1000 * 2 ** attempt
+/** A server's Retry-After, in seconds, capped so one answer can't stall a run for long. */
+function retryAfter(value: string | null): number {
+  const seconds = Number(value)
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 30) * 1000 : 0
+}
+
+/**
+ * A provider for tests: it answers from a script, in order, and keeps every request it was sent. A scripted answer may be a function of the request, to
+ * check what was asked.
+ */
+export class FakeProvider implements Provider {
+  requests: ChatRequest[] = []
+  private script: (Partial<ChatResult> | ((r: ChatRequest) => Partial<ChatResult>))[]
+  constructor(script: (Partial<ChatResult> | ((r: ChatRequest) => Partial<ChatResult>))[]) {
+    this.script = [...script]
+  }
+
+  async chat(request: ChatRequest): Promise<ChatResult> {
+    this.requests.push(structuredClone(request))
+    const next = this.script.shift()
+    if (!next) throw new AiError('AI_UNAVAILABLE')
+    const r = typeof next === 'function' ? next(request) : next
+    return { content: r.content ?? null, toolCalls: r.toolCalls ?? [], finish: r.finish ?? 'stop', usage: r.usage ?? { input: 100, output: 50 } }
+  }
+}
