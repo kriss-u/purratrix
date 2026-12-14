@@ -120,6 +120,11 @@ const EnvSchema = z.object({
   AI_TIMEOUT_SECONDS: z.coerce.number().int().min(10).default(300),
   /** The most tokens one revision may use in all. A revision sends the whole conversation again after each round of edits, so this grows quickly. */
   AI_MAX_RUN_TOKENS: z.coerce.number().int().min(2000).default(400_000),
+  /**
+   * Whether a draft is checked against its sources once more before it is offered: the model goes through who each step is for, task types, deadlines
+   * and citations, and corrects its outline. It roughly doubles what a draft costs, since the sources are sent again.
+   */
+  AI_DRAFT_REVIEW: z.stringbool().default(true),
   /** The most times one revision may call the model. */
   AI_MAX_TOOL_STEPS: z.coerce.number().int().min(1).max(100).default(25),
   /** Work through queued runs inside the API process. Turn it off when `node src/worker.ts` runs them in a process of its own. */

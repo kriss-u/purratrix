@@ -15,7 +15,8 @@
     "db:generate": "drizzle-kit generate",
     "db:deploy": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
-    "worker": "node src/worker.ts"
+    "worker": "node src/worker.ts",
+    "draft:eval": "node --env-file-if-exists=../../.env src/draft-eval.ts"
   },
   "devDependencies": {
     "@types/html-to-text": "^9.0.4",
