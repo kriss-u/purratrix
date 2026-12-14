@@ -87,17 +87,20 @@ export async function activeCategory(id: string, tx: Executor = db): Promise<{ i
   return { id, path: pathOf(tree, id) }
 }
 
-/** The home page cards (see categoryCards in categoryTree.ts). */
-export async function homeCards(): Promise<CategoryCard[]> {
+/**
+ * The home page cards (see categoryCards in categoryTree.ts), from the published roadmaps `visible` keeps: the ones the reader can open, so a card never
+ * names a roadmap they are not allowed to see.
+ */
+export async function homeCards(visible: <T extends { access: string; accessCondition: unknown }>(rows: T[]) => Promise<T[]>): Promise<CategoryCard[]> {
   const [tree, published] = await Promise.all([
     loadTree(),
     db
-      .select({ categoryId: roadmap.categoryId, slug: roadmap.slug, title: roadmap.title })
+      .select({ categoryId: roadmap.categoryId, slug: roadmap.slug, title: roadmap.title, access: roadmap.access, accessCondition: roadmap.accessCondition })
       .from(roadmap)
       .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
       .orderBy(asc(roadmap.title)),
   ])
-  return categoryCards([...tree.byId.values()], published)
+  return categoryCards([...tree.byId.values()], (await visible(published)).map(({ categoryId, slug, title }) => ({ categoryId, slug, title })))
 }
 
 const cleanName = (name: string) => {

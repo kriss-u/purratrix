@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { graphql } from '@/gql'
 import { placeLabel, type CategoryOption } from '@/lib/categories'
+import { ACCESS_NAMES, toAccess } from '@/lib/access'
 import { CloneRoadmapDialog } from './CloneRoadmapDialog'
 import { HealthBadge } from './HealthBadge'
 import { EditIcon, ExternalIcon, RevertIcon } from './editor/icons'
@@ -30,6 +31,8 @@ export type RoadmapRow = {
   term: unknown
   isPublished: boolean
   needsReview: boolean
+  /** Who can open it: public, signedIn or cohorts. */
+  access: string
 }
 
 /** A sort key that orders terms by year, then spring, summer, fall. */
@@ -61,6 +64,7 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
   const [level, setLevel] = useState('')
   const [status, setStatus] = useState('')
   const [health, setHealth] = useState('')
+  const [access, setAccess] = useState('')
 
   // Below the top-level category, which most lists share: two levels for a program and its level, more for a track under a level.
   const nameOf = (r: RoadmapRow) => (within ? r.categoryPath.slice(within.length).join(', ') || r.title : r.categoryPath.length > 2 ? r.categoryPath.slice(1).join(', ') : placeLabel(r.categoryPath))
@@ -73,15 +77,17 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
           (!level || r.degreeLevel === level) &&
           (!status || (status === 'published') === r.isPublished) &&
           (!health || (health === 'review') === r.needsReview) &&
+          (!access || r.access === access) &&
           matchesSearch(search, ...r.categoryPath, r.title, r.term ? termLabel(r.term as TermT) : ''),
       ),
-    [roadmaps, under, level, status, health, search],
+    [roadmaps, under, level, status, health, access, search],
   )
   const { sorted, sort, toggle } = useTableSort(shown, {
     name: (r) => nameOf(r),
     term: (r) => (r.term ? termYearKey(r.term as TermT) : null),
     status: (r) => (r.isPublished ? 'Published' : 'Draft'),
     health: (r) => (r.needsReview ? 1 : 0),
+    access: (r) => ['public', 'signedIn', 'cohorts'].indexOf(r.access),
   })
   const activeLevels = levels.filter((l) => l.state === 'active')
   const abbr = (a?: string | null, name?: string) => (a ? `${a} · ${name}` : name ?? '')
@@ -101,6 +107,7 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
           { label: 'Degree level', value: level, onChange: setLevel, options: levels.map((l) => ({ value: l.key, label: abbr(l.abbreviation, l.name) })) },
           { label: 'Status', value: status, onChange: setStatus, options: [{ value: 'published', label: 'Published' }, { value: 'draft', label: 'Draft' }] },
           { label: 'Health', value: health, onChange: setHealth, options: [{ value: 'healthy', label: 'Healthy' }, { value: 'review', label: 'Needs review' }] },
+          { label: 'Open to', value: access, onChange: setAccess, options: Object.entries(ACCESS_NAMES).map(([value, label]) => ({ value, label })) },
         ]}
       />
       <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflowX="auto">
@@ -111,13 +118,14 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
               <SortHeader label="Term" sortKey="term" sort={sort} onSort={toggle} />
               <SortHeader label="Status" sortKey="status" sort={sort} onSort={toggle} />
               <SortHeader label="Health" sortKey="health" sort={sort} onSort={toggle} />
+              <SortHeader label="Open to" sortKey="access" sort={sort} onSort={toggle} />
               <Table.ColumnHeader />
             </Table.Row>
           </Table.Header>
           <Table.Body>
             {shown.length === 0 && (
               <Table.Row>
-                <Table.Cell colSpan={5} pl="6" color="gray.700">{roadmaps.length === 0 ? emptyText : 'No roadmaps match these filters.'}</Table.Cell>
+                <Table.Cell colSpan={6} pl="6" color="gray.700">{roadmaps.length === 0 ? emptyText : 'No roadmaps match these filters.'}</Table.Cell>
               </Table.Row>
             )}
             {sorted.map((r) => (
@@ -130,6 +138,7 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
                   </Text>
                 </Table.Cell>
                 <Table.Cell><HealthBadge needsReview={r.needsReview} /></Table.Cell>
+                <Table.Cell fontSize="sm" color="gray.700">{ACCESS_NAMES[toAccess(r.access, []).access]}</Table.Cell>
                 <Table.Cell textAlign="start">
                   <Flex gap="3" justify="flex-start">
                     <Button asChild size="sm" variant="outline">

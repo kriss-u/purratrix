@@ -38,6 +38,7 @@ const CategoryDetailQuery = graphql(`
       term
       isPublished
       needsReview
+      access
     }
   }
 `)

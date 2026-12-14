@@ -16,6 +16,7 @@ This page says what Purratrix protects, how, and where the limits are. Report vu
 - The API checks a permission on every protected GraphQL field (Pothos scope auth). The web app checks too, but only to avoid rendering pages that would fail; it is never the enforcement point.
 - Roles come from two places and add up: roles granted in Purratrix's Users page, and roles the provider asserts in a claim (`OIDC_ROLES_CLAIM`). With Keycloak, put people in the `purratrix-editors` or `purratrix-admins` group, or map a directory group to them.
 - Role changes and disabling take effect on the next request, not at the next sign-in.
+- Each roadmap is open to everyone, to anyone signed in, or to chosen cohorts (`apps/api/src/access.ts`). The API applies it to the home page, lists, the roadmap itself and progress; a roadmap someone cannot open answers exactly like one that does not exist. Only attributes an admin or the sign-in sets can grant access, never answers people give about themselves, and a missing value means no access. Editors and admins can open every roadmap.
 
 ## Identifiers
 

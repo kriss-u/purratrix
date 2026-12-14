@@ -44,6 +44,7 @@ import { getSelection } from './selection'
 import { ShortcutsDialog } from '../ShortcutsDialog'
 import { StartEndDialog } from './StartEndDialog'
 import { TermDialog } from './TermDialog'
+import { AccessDialog } from './AccessDialog'
 import { placeLabel } from '@/lib/categories'
 import { useEditorBackend } from './useEditorBackend'
 
@@ -69,6 +70,8 @@ function EditorInner(props: EditorProps) {
 
   const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates, locked: props.deadlinesLocked })
   const [termOpen, setTermOpen] = useState(false)
+  const [accessOpen, setAccessOpen] = useState(false)
+  const [access, setAccess] = useState(props.access ?? { access: 'public' as const, condition: [] })
   const [exportOpen, setExportOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   // The map as readers would see it, compiled from what is on the canvas right now (linked steps read, deadlines resolved).
@@ -401,6 +404,8 @@ function EditorInner(props: EditorProps) {
                   categoryPath={props.categoryPath}
                   termState={termState}
                   onOpenTerm={() => setTermOpen(true)}
+                  access={access}
+                  onOpenAccess={() => setAccessOpen(true)}
                   bucketTitle={props.bucket?.title ?? ''}
                   rename={backend.rename}
                   onBanner={publishing.setBanner}
@@ -579,6 +584,7 @@ function EditorInner(props: EditorProps) {
             />
             <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} isMac={keys.isMac} mode="editor" />
             <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.bucket?.title ?? placeLabel(props.categoryPath, ' ')} />
+            {!isBucket && <AccessDialog open={accessOpen} onClose={() => setAccessOpen(false)} roadmapId={props.roadmapId} registry={registry} value={access} onChange={setAccess} />}
             {!isBucket && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
           </NodeActionsProvider>
         </TermProvider>

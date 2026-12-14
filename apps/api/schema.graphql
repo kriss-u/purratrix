@@ -101,6 +101,8 @@ type DiscardDraftResult {
 }
 
 type Draft {
+  access: String!
+  accessCondition: JSON!
   categoryPath: [String!]!
   deadlinesLocked: Boolean!
   degreeLevel: String
@@ -150,6 +152,7 @@ type Mutation {
   setDeadlinesLocked(locked: Boolean!, roadmapId: PublicID!): TermState!
   setHideInapplicable(hide: Boolean!, roadmapId: PublicID!): PersonalRoadmap!
   setMemberValues(userId: PublicID!, values: JSON!): User!
+  setRoadmapAccess(access: String!, condition: JSON, roadmapId: PublicID!): RoadmapAccess!
   setRoadmapTerm(degreeLevel: String!, roadmapId: PublicID!, season: String!, year: Int!): TermState!
   setStepStatus(nodeId: String!, roadmapId: PublicID!, status: String): PersonalRoadmap!
   setTermDate(date: String, roadmapId: PublicID!, type: String!): TermState!
@@ -233,7 +236,13 @@ type RegistryEntry {
   state: String!
 }
 
+type RoadmapAccess {
+  access: String!
+  accessCondition: JSON!
+}
+
 type RoadmapSummary {
+  access: String!
   categoryId: PublicID!
   categoryPath: [String!]!
   degreeLevel: String

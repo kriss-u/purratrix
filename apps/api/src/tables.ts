@@ -75,8 +75,15 @@ export const roadmap = pgTable('roadmap', {
   /** When true the term, degree level and deadline dates cannot be changed. Publishing locks them, and an editor can unlock them. */
   deadlinesLocked: boolean('deadlines_locked').notNull().default(false),
   publishedVersionId: uuid('published_version_id'),
+  /**
+   * Who can open the published roadmap: everyone (guests too), anyone signed in, or only people whose attributes match `accessCondition`. The API
+   * enforces it everywhere a roadmap is read (see access.ts).
+   */
+  access: text('access').notNull().default('public'),
+  /** For `cohorts`: clauses on admin- or sign-in-set attributes, by attribute and option key (never ids), that must all hold. */
+  accessCondition: jsonb('access_condition').notNull().default([]),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
-})
+}, (t) => [check('roadmap_access_check', sql`${t.access} in ('public', 'signedIn', 'cohorts')`)])
 
 export const roadmapVersion = pgTable(
   'roadmap_version',

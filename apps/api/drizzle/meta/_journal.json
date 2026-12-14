@@ -155,6 +155,13 @@
       "when": 1797206517185,
       "tag": "0021_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797214913301,
+      "tag": "0022_roadmap_access",
+      "breakpoints": true
     }
   ]
 }

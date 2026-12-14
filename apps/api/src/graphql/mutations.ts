@@ -14,8 +14,10 @@ import { cloneCategory, cloneRoadmap, createRoadmap, discardDraft, publishDraft,
 import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.ts'
 import { Term } from '@purratrix/graph-core'
 import { ensurePersonal, setStepStatus } from '../personal.ts'
+import { requireOpen, setRoadmapAccess } from '../access.ts'
 import { saveNodeType } from '../nodeTypes.ts'
 import { AttributeRef, UserRef } from './refs.ts'
+import { RoadmapAccessRef } from './refs.ts'
 import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, CategoryRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.ts'
 
 /** A document from the editor, with its links to buckets turned back into database ids. An id that does not decode is refused. */
@@ -200,6 +202,13 @@ builder.mutationFields((t) => ({
     },
     resolve: (_root, { roadmapId, type, date }) => setTermDate(String(roadmapId), type, date ?? null),
   }),
+  /** Sets who can open a roadmap: public (everyone), signedIn, or cohorts with a condition on admin- or sign-in-set attributes. */
+  setRoadmapAccess: t.field({
+    type: RoadmapAccessRef,
+    authScopes: { can: 'content:write' },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }), access: t.arg.string({ required: true }), condition: t.arg({ type: 'JSON', required: false }) },
+    resolve: (_root, { roadmapId, access, condition }) => setRoadmapAccess(String(roadmapId), access, condition ?? []),
+  }),
   setDeadlinesLocked: t.field({
     type: TermStateRef,
     authScopes: { can: 'content:write' },
@@ -337,19 +346,28 @@ builder.mutationFields((t) => ({
     type: PersonalRef,
     authScopes: { signedIn: true },
     args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
-    resolve: (_root, { roadmapId }, ctx) => ensurePersonal(ctx.viewer!.id, String(roadmapId)),
+    resolve: async (_root, { roadmapId }, ctx) => {
+      await requireOpen(ctx, String(roadmapId))
+      return ensurePersonal(ctx.viewer!.id, String(roadmapId))
+    },
   }),
   setStepStatus: t.field({
     type: PersonalRef,
     authScopes: { signedIn: true },
     args: { roadmapId: t.arg({ type: 'PublicID', required: true }), nodeId: t.arg.string({ required: true }), status: t.arg.string({ required: false }) },
-    resolve: (_root, { roadmapId, nodeId, status }, ctx) => setStepStatus(ctx.viewer!.id, String(roadmapId), nodeId, status),
+    resolve: async (_root, { roadmapId, nodeId, status }, ctx) => {
+      await requireOpen(ctx, String(roadmapId))
+      return setStepStatus(ctx.viewer!.id, String(roadmapId), nodeId, status)
+    },
   }),
   setHideInapplicable: t.field({
     type: PersonalRef,
     authScopes: { signedIn: true },
     args: { roadmapId: t.arg({ type: 'PublicID', required: true }), hide: t.arg.boolean({ required: true }) },
-    resolve: (_root, { roadmapId, hide }, ctx) => ensurePersonal(ctx.viewer!.id, String(roadmapId), hide),
+    resolve: async (_root, { roadmapId, hide }, ctx) => {
+      await requireOpen(ctx, String(roadmapId))
+      return ensurePersonal(ctx.viewer!.id, String(roadmapId), hide)
+    },
   }),
   createBucket: t.field({
     type: BucketRef,

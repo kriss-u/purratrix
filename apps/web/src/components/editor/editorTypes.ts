@@ -1,4 +1,5 @@
 import type { Registry, TermT } from '@purratrix/graph-core'
+import type { RoadmapAccess } from '@/lib/access'
 import type { FlowEdge, FlowNode } from './convert'
 
 /** A bucket as the roadmap editor needs it: its newest published document, with its own links read, to offer its items and to read linked steps. */
@@ -24,6 +25,8 @@ export type EditorProps = {
   degreeLevel: string | null
   termDates: Record<string, string>
   deadlinesLocked: boolean
+  /** Who can open the roadmap; absent for a bucket. */
+  access?: RoadmapAccess
 }
 
 export type Snapshot = { nodes: FlowNode[]; edges: FlowEdge[] }

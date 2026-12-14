@@ -35,6 +35,7 @@ const AdminQuery = graphql(`
       term
       isPublished
       needsReview
+      access
     }
   }
 `)

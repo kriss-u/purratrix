@@ -12,6 +12,7 @@ import { parseRoadmapDoc } from '@purratrix/graph-core'
 import { listUsers } from '../users.ts'
 import { AttributeRef, UserRef } from './refs.ts'
 import { listAttributes } from '../attributes.ts'
+import { openable } from '../access.ts'
 import { CategoryCardRef, CategoryRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.ts'
 
 /** Adds each roadmap's category path. */
@@ -45,6 +46,8 @@ builder.queryFields((t) => ({
         termDates,
         deadlinesLocked: found.deadlinesLocked,
         isPublished: found.publishedVersionId !== null,
+        access: found.access,
+        accessCondition: found.accessCondition,
       }
     },
   }),
@@ -79,35 +82,38 @@ builder.queryFields((t) => ({
     type: [RegistryEntryRef],
     resolve: () => db.select().from(registryEntry).orderBy(asc(registryEntry.kind), asc(registryEntry.key)),
   }),
+  /** The published roadmaps the reader can open. */
   roadmaps: t.field({
     type: [RoadmapSummaryRef],
-    resolve: async () => {
+    resolve: async (_root, _args, ctx) => {
       const rows = await db
         .select({ roadmap })
         .from(roadmap)
         .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
         .orderBy(asc(roadmap.title))
-      return withPaths(rows.map((r) => r.roadmap))
+      return withPaths(await openable(ctx, rows.map((r) => r.roadmap)))
     },
   }),
   roadmap: t.field({
     type: PublishedRoadmapRef,
     nullable: true,
     args: { slug: t.arg.string({ required: true }) },
-    resolve: async (_root, { slug }) => {
+    // A roadmap the reader cannot open is null, exactly like one that does not exist.
+    resolve: async (_root, { slug }, ctx) => {
       const [found] = await db
         .select({ roadmap, graph: roadmapPublished.graph })
         .from(roadmap)
         .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
         .where(eq(roadmap.slug, slug))
         .limit(1)
-      return found ? { ...found.roadmap, categoryPath: (await categoryPaths()).get(found.roadmap.categoryId) ?? [], graph: found.graph } : null
+      if (!found || !(await openable(ctx, [found.roadmap])).length) return null
+      return { ...found.roadmap, categoryPath: (await categoryPaths()).get(found.roadmap.categoryId) ?? [], graph: found.graph }
     },
   }),
-  /** The home page: a card for each category with published or announced roadmaps (see categoryCards). */
+  /** The home page: a card for each category with published roadmaps the reader can open, or announced ones (see categoryCards). */
   categoryCards: t.field({
     type: [CategoryCardRef],
-    resolve: () => homeCards(),
+    resolve: (_root, _args, ctx) => homeCards((rows) => openable(ctx, rows)),
   }),
   /** The whole category tree, archived categories included, in tree order. */
   categories: t.field({

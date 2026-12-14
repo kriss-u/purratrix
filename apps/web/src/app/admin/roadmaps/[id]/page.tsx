@@ -6,6 +6,7 @@ import { graphql } from '@/gql'
 import { toAttributes } from '@/lib/attributes'
 import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
+import { toAccess } from '@/lib/access'
 
 const EditorQuery = graphql(`
   query EditorDraft($id: PublicID!) {
@@ -25,6 +26,8 @@ const EditorQuery = graphql(`
       termDates
       deadlinesLocked
       isPublished
+      access
+      accessCondition
     }
     adminRoadmaps {
       id
@@ -74,6 +77,7 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
       term={(data.draft.term as TermT | null) ?? null}
       termDates={(data.draft.termDates as Record<string, string>) ?? {}}
       deadlinesLocked={data.draft.deadlinesLocked}
+      access={toAccess(data.draft.access, data.draft.accessCondition)}
       registry={buildRegistry(data.registry, toAttributes(data.attributes))}
       buckets={data.publishedBuckets}
     />

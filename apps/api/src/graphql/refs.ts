@@ -80,6 +80,8 @@ export const RoadmapSummaryRef = builder.objectRef<{
   degreeLevel: string | null
   term: unknown
   publishedVersionId: string | null
+  access: string
+  accessCondition: unknown
 }>('RoadmapSummary')
 RoadmapSummaryRef.implement({
   fields: (t) => ({
@@ -92,6 +94,8 @@ RoadmapSummaryRef.implement({
     degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
     term: t.field({ type: 'JSON', nullable: true, resolve: (r) => r.term }),
     isPublished: t.boolean({ resolve: (r) => r.publishedVersionId !== null }),
+    /** Who can open it: public, signedIn or cohorts (see access.ts). */
+    access: t.exposeString('access', { authScopes: { can: 'content:write' } }),
     // Whether the published version has steps that are not on the route (it shows them anyway, but the editors should look at it).
     needsReview: t.boolean({
       resolve: async (r) => {
@@ -226,6 +230,8 @@ export const DraftRef = builder.objectRef<{
   termDates: unknown
   deadlinesLocked: boolean
   isPublished: boolean
+  access: string
+  accessCondition: unknown
 }>('Draft')
 DraftRef.implement({
   fields: (t) => ({
@@ -241,6 +247,9 @@ DraftRef.implement({
     termDates: t.field({ type: 'JSON', resolve: (d) => d.termDates }),
     deadlinesLocked: t.exposeBoolean('deadlinesLocked'),
     isPublished: t.exposeBoolean('isPublished'),
+    access: t.exposeString('access'),
+    /** For cohorts: the clauses that must all hold, by attribute and option key. */
+    accessCondition: t.field({ type: 'JSON', resolve: (d) => d.accessCondition }),
   }),
 })
 
@@ -369,5 +378,14 @@ AttributeRef.implement({
     idpClaim: t.exposeString('idpClaim', { nullable: true, authScopes: { can: 'content:write' } }),
     state: t.exposeString('state'),
     options: t.field({ type: [AttributeOptionRef], resolve: (a) => a.options }),
+  }),
+})
+
+/** Who can open a roadmap, as setRoadmapAccess saved it. */
+export const RoadmapAccessRef = builder.objectRef<{ access: string; accessCondition: unknown }>('RoadmapAccess')
+RoadmapAccessRef.implement({
+  fields: (t) => ({
+    access: t.exposeString('access'),
+    accessCondition: t.field({ type: 'JSON', resolve: (r) => r.accessCondition }),
   }),
 })
