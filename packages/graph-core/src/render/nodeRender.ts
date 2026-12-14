@@ -1,4 +1,5 @@
 import type { CompiledNode } from '../compile.ts'
+import type { Sides } from '../geometry.ts'
 import { leadEnd } from '../markers.ts'
 import type { LeadLineT } from '../schema.ts'
 import { isTrackable, statusBadgeSvg, type StepStatus } from '../status.ts'
@@ -12,7 +13,7 @@ import { footerHeight, footerMarkup } from './nodeFooter.ts'
  * How far a step's drawing reaches beyond its own box on each side: its start or end line. (The condition and deadline are inside the box.)
  * A group that holds the step has to hold these too.
  */
-export function nodeExtent(node: { w: number; h: number; startLine?: LeadLineT; endLine?: LeadLineT }): { top: number; right: number; bottom: number; left: number } {
+export function nodeExtent(node: Pick<CompiledNode, 'w' | 'h' | 'startLine' | 'endLine'>): Sides {
   const e = { top: 0, right: 0, bottom: 0, left: 0 }
   const grow = (side: 'top' | 'right' | 'bottom' | 'left', by: number) => {
     e[side] = Math.max(e[side], Math.ceil(by))
@@ -33,11 +34,19 @@ export function nodeExtent(node: { w: number; h: number; startLine?: LeadLineT; 
  */
 const MIN_TITLE_FONT = 10
 
+/** A title fitted into a step (see `fitTitle`). */
+export type FittedTitle = {
+  /** The title's lines, after wrapping. */
+  lines: string[]
+  /** The font size it fits at, in pixels. */
+  fontSize: number
+}
+
 /**
  * Wraps a step's title for the room it has. Starts at the normal size and steps down by half a pixel until the wrapped lines fit the height of the
  * text area, so a title never crosses the step's border. Stops at a minimum size, where a title that still does not fit is left as it is.
  */
-export function fitTitle(title: string, width: number, bodyHeight: number, fontSize: number, weight: number): { lines: string[]; fontSize: number } {
+export function fitTitle(title: string, width: number, bodyHeight: number, fontSize: number, weight: number): FittedTitle {
   for (let size = fontSize; ; size -= 0.5) {
     const lines = wrapText(title, width, size, weight)
     // Lines are NODE_LINE apart at the normal size; only the first and last add glyph height (about 12px) to the block.
@@ -49,7 +58,18 @@ export function fitTitle(title: string, width: number, bodyHeight: number, fontS
 /** How faded a step is drawn when it is not for the reader. */
 export const DIM_OPACITY = 0.35
 
-export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: { fontSize?: number; dim?: boolean; status?: StepStatus }): string {
+/** How `renderNode` draws a step besides its own fields. */
+export type RenderNodeOptions = {
+  /** The title's font size, in pixels, when it isn't the default. */
+  fontSize?: number
+  /** Draw it faded, for a step that isn't for this reader. */
+  dim?: boolean
+  /** The reader's mark on it, drawn as a badge. */
+  status?: StepStatus
+}
+
+/** Draws one node as SVG markup, in the style its node type gives it. A missing type is drawn as a plain box, so a document never fails to render. */
+export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, options?: RenderNodeOptions): string {
   const s: NodeSpec = spec ?? {
     key: node.typeKey, name: node.typeKey, shape: 'rounded_box', fill: '#fff', border: '#999',
     borderWidth: 1, radius: 8, text: '#000', weight: 500, icon: null, meaning: '',

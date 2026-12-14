@@ -1,9 +1,32 @@
 import { INHERITED_EDGE_FIELDS, INHERITED_NODE_FIELDS, MAX_REF_DEPTH, type DocNodeT, type RoadmapDocT } from './schema.ts'
 
 /** A bucket as the compiler needs it: a document whose steps are the masters that roadmaps link to. */
-export type BucketInput = { id: string; title: string; doc: RoadmapDocT }
+export type BucketInput = {
+  /** The bucket's id, as documents name it in `ref.bucketId`. */
+  id: string
+  /** Its title, for messages. */
+  title: string
+  /** Its published document. */
+  doc: RoadmapDocT
+}
 
-export type LinkIssue = { kind: 'ref_missing' | 'ref_cycle' | 'ref_too_deep'; nodeId?: string; message: string }
+/** A link that couldn't be followed. The step keeps the values it has, so nothing disappears; the editor shows the issue. */
+export type LinkIssue = {
+  /** Why: the master is gone (`ref_missing`), links go round in a circle (`ref_cycle`), or there are more than `MAX_REF_DEPTH` levels. */
+  kind: 'ref_missing' | 'ref_cycle' | 'ref_too_deep'
+  /** The step whose link it is. */
+  nodeId?: string
+  /** The problem in words, for the editor. */
+  message: string
+}
+
+/** A document with its links followed (see `resolveRefs`). */
+export type ResolvedDoc = {
+  /** The document, each linked step showing its master's values for the fields it doesn't override. */
+  doc: RoadmapDocT
+  /** Links that couldn't be followed. */
+  issues: LinkIssue[]
+}
 
 type Inline = Extract<DocNodeT, { source: 'inline' }>
 type Edge = RoadmapDocT['edges'][number]
@@ -28,7 +51,7 @@ export function itemMembers(doc: RoadmapDocT, rootId: string, memberIds?: string
  * Steps of an imported item that are new in the master are added, unless the author removed them (`hiddenRefs`). A master that is gone is reported and the
  * instance keeps the values it has, so nothing disappears. A document with no links is returned as it is.
  */
-export function resolveRefs(doc: RoadmapDocT, buckets?: Map<string, BucketInput>): { doc: RoadmapDocT; issues: LinkIssue[] } {
+export function resolveRefs(doc: RoadmapDocT, buckets?: Map<string, BucketInput>): ResolvedDoc {
   const issues: LinkIssue[] = []
   return { doc: resolve(doc, buckets, [], issues), issues }
 }

@@ -1,18 +1,39 @@
 import { DEFAULT_DENSITY, DENSITIES, type Density } from './density.ts'
+import type { Point, Sides } from './geometry.ts'
 
 /** Something to arrange: its box (top left corner and size) and how far what hangs off it (its start and end lines) reaches past that box. */
-export type ArrangeItem = { id: string; x: number; y: number; w: number; h: number; reach: { top: number; right: number; bottom: number; left: number }; port?: { x: number; y: number } }
+export type ArrangeItem = {
+  /** The node's id in the document. */
+  id: string
+  /** Left edge, in canvas pixels. */
+  x: number
+  /** Top edge, in canvas pixels. */
+  y: number
+  /** Width, in pixels. */
+  w: number
+  /** Height, in pixels. */
+  h: number
+  /** How far the item's start and end lines stick out past its box on each side, in pixels, so neighbours keep clear of them too. */
+  reach: Sides
+  /** Where its connectors attach, as an offset from its top left corner. Left out, they attach at the centre. */
+  port?: Point
+}
+
 
 /** Where an item's connectors attach, as an offset from its top left corner: the item's `port`, or its centre (a group's port is the step inside it that the connector joins). */
 const portOf = (m: ArrangeItem) => m.port ?? { x: m.w / 2, y: m.h / 2 }
 
 /** A connector between two items. `route` is true for the main path's connector; the others (dotted notes, say) only join steps. */
 export type ArrangeLink = {
+  /** The id of the item the connector leaves from. */
   source: string
+  /** The id of the item the connector goes to. */
   target: string
+  /** Whether this is a connector of the main route, which decides the order items are laid out in. */
   route: boolean
   /** The sides the connector is attached to, when they are known: a piece whose connectors leave from the left or right is laid out along a row, top or bottom along a column. */
   sourceSide?: string
+  /** The side of the target the connector arrives at, when it is known (see `sourceSide`). */
   targetSide?: string
 }
 
@@ -32,7 +53,6 @@ function axisOf(members: ArrangeItem[], links: ArrangeLink[]): { axis?: 'row' | 
   return { axis, reversed: !!first && (first.sourceSide === 'left' || first.sourceSide === 'top') }
 }
 
-type Pos = { x: number; y: number }
 
 /**
  * The items split into pieces: an item with nothing linking it to another item is a piece of its own, and items joined by connectors (directly or through others)
@@ -57,7 +77,7 @@ function pieces(items: ArrangeItem[], links: ArrangeLink[]): ArrangeItem[][] {
  * The items of a piece in the order its connectors lead through them: it starts at an item nothing leads into (the topmost, leftmost one if there are several)
  * and follows the connectors, the route ones first. Anything the connectors do not reach comes last, in the order it sits.
  */
-function routeOrder(members: ArrangeItem[], links: ArrangeLink[], at: Map<string, Pos>): ArrangeItem[] {
+function routeOrder(members: ArrangeItem[], links: ArrangeLink[], at: Map<string, Point>): ArrangeItem[] {
   const byId = new Map(members.map((m) => [m.id, m]))
   const inside = links.filter((l) => byId.has(l.source) && byId.has(l.target))
   const incoming = new Set(inside.map((l) => l.target))
@@ -101,9 +121,9 @@ function routeOrder(members: ArrangeItem[], links: ArrangeLink[], at: Map<string
  *
  * Returns where every item goes (its top left corner), in the same coordinates the items were given in.
  */
-export function arrangeItems(items: ArrangeItem[], links: ArrangeLink[] = [], density: Density = DEFAULT_DENSITY): Map<string, Pos> {
+export function arrangeItems(items: ArrangeItem[], links: ArrangeLink[] = [], density: Density = DEFAULT_DENSITY): Map<string, Point> {
   const preset = DENSITIES.find((d) => d.key === density) ?? DENSITIES[1]!
-  const at = new Map<string, Pos>(items.map((i) => [i.id, { x: i.x, y: i.y }]))
+  const at = new Map<string, Point>(items.map((i) => [i.id, { x: i.x, y: i.y }]))
   if (items.length === 0) return at
   const split = pieces(items, links)
 

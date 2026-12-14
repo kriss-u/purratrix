@@ -9,7 +9,20 @@ import type { StepStatus } from '../status.ts'
 
 /** How a proposal's change to a step is marked: green for added, amber (dashed, so it doesn't rely on colour alone) for changed. */
 export type ChangeMark = 'added' | 'changed'
+/** The colour of each change mark. */
 export const MARK_COLORS: Record<ChangeMark, string> = { added: '#16A34A', changed: '#D97706' }
+
+/** How one reader sees a roadmap: what is faded or left out, their marks, and a proposal's changes. */
+export type ReaderView = {
+  /** Steps drawn faded: not for this reader. */
+  dim?: ReadonlySet<string>
+  /** Steps left out altogether. */
+  hide?: ReadonlySet<string>
+  /** The reader's mark on each step, by id. */
+  status?: ReadonlyMap<string, StepStatus>
+  /** A proposal's changes, outlined on the steps they touch. */
+  marks?: ReadonlyMap<string, ChangeMark>
+}
 
 /**
  * Renders a compiled roadmap as a standalone SVG string. The registry supplies every style, so a node
@@ -18,7 +31,7 @@ export const MARK_COLORS: Record<ChangeMark, string> = { added: '#16A34A', chang
 export function renderRoadmapSvg(
   graph: CompiledGraph,
   registry: Registry,
-  view?: { dim?: ReadonlySet<string>; hide?: ReadonlySet<string>; status?: ReadonlyMap<string, StepStatus>; marks?: ReadonlyMap<string, ChangeMark> },
+  view?: ReaderView,
 ): string {
   const dim = view?.dim ?? new Set<string>()
   const hide = view?.hide ?? new Set<string>()

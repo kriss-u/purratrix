@@ -1,6 +1,8 @@
 import { audienceLabel, type Attributes, type ConditionClauseT } from './conditions.ts'
+import type { DocEdgeT } from './schema.ts'
+import type { NodeSpecs } from './render/types.ts'
 import { dueSentence, type RelativeDueT } from './due.ts'
-import { sized } from './outline.ts'
+import { sized, type LinkFields } from './outline.ts'
 import type { NodeSpec } from './render/types.ts'
 import type { RoadmapDocT } from './schema.ts'
 
@@ -13,18 +15,53 @@ import type { RoadmapDocT } from './schema.ts'
  */
 export class EditError extends Error {}
 
-type Doc = RoadmapDocT
-type Node = Doc['nodes'][number]
-type Edge = Doc['edges'][number]
-type Specs = Record<string, NodeSpec>
+type Node = RoadmapDocT['nodes'][number]
 
-export type EditContext = { specs: Specs; attributes: Attributes; newId: () => string }
-export type Edited = { doc: Doc; touched: string[]; id?: string }
+/** What the edit operations need besides the document: the site's node types and attributes, and a source of fresh node ids. */
+export type EditContext = {
+  /** The node types, by key, for sizing new steps and checking types. */
+  specs: NodeSpecs
+  /** The attributes, for sizing the condition pill a step will carry. */
+  attributes: Attributes
+  /** Makes an id no node of the document has yet. */
+  newId: () => string
+}
 
+/** A new step's fields: its title is required, and it can start a stage. */
+export type NewStepFields = ItemFields & {
+  /** What the new step is called. */
+  title: string
+  /** The name of a stage to start at the new step. */
+  stage?: string
+}
+
+/** A new task's fields: its title and task type are required. */
+export type NewTaskFields = ItemFields & {
+  /** What the new task is called. */
+  title: string
+  /** Its task type key, such as `mandatory`. */
+  type: string
+}
+
+/** What an edit operation returns: the new document (the old one is never changed) and what the edit touched. */
+export type Edited = {
+  /** The document after the edit. */
+  doc: RoadmapDocT
+  /** The ids of the nodes the edit added or changed, for placing them afterwards (see `formatDoc`). */
+  touched: string[]
+  /** The id of the step or task the edit made, when it made one. */
+  id?: string
+}
+
+/** The fields of a step or task an edit sets. A field left out stays as it was. */
 export type ItemFields = {
+  /** What it is called. */
   title?: string
+  /** Markdown for its drawer. */
   details?: string
-  links?: { label: string; url: string }[]
+  /** Links for its drawer. They replace the old ones. */
+  links?: LinkFields[]
+  /** Who it is for: every clause must hold. An empty list makes it for everyone. */
   when?: ConditionClauseT[]
   /** A kind of deadline's key; an empty string takes the deadline off. Setting one takes off a relative deadline. */
   deadline?: string
@@ -43,16 +80,16 @@ const GROUP_PAD = 16
 const TASK_GAP = 18
 
 /** The types a step on the route can have: the main route's, and the goal. */
-export const stepTypes = (specs: Specs) => Object.keys(specs).filter((k) => specs[k]?.group === 'main_route' || k === 'milestone')
+export const stepTypes = (specs: NodeSpecs) => Object.keys(specs).filter((k) => specs[k]?.group === 'main_route' || k === 'milestone')
 /** The types a task under a step can have. */
-export const taskTypes = (specs: Specs) => Object.keys(specs).filter((k) => specs[k]?.group === 'tasks' || (specs[k]?.group === 'notes' && k !== 'milestone'))
+export const taskTypes = (specs: NodeSpecs) => Object.keys(specs).filter((k) => specs[k]?.group === 'tasks' || (specs[k]?.group === 'notes' && k !== 'milestone'))
 
-const routeOut = (doc: Doc, id: string) => doc.edges.filter((e) => e.source === id && e.connectorKey === ROUTE)
-const routeIn = (doc: Doc, id: string) => doc.edges.filter((e) => e.target === id && e.connectorKey === ROUTE)
+const routeOut = (doc: RoadmapDocT, id: string) => doc.edges.filter((e) => e.source === id && e.connectorKey === ROUTE)
+const routeIn = (doc: RoadmapDocT, id: string) => doc.edges.filter((e) => e.target === id && e.connectorKey === ROUTE)
 const leadStart = (id: string) => `lead:start:${id}`
 
 /** The steps on the route, in order from the first. It stops where the route branches or loops, as a reader's eye would have to choose. */
-export function routeSteps(doc: Doc): Node[] {
+export function routeSteps(doc: RoadmapDocT): Node[] {
   const byId = new Map(doc.nodes.map((n) => [n.id, n]))
   const out: Node[] = []
   const seen = new Set<string>()
@@ -66,17 +103,17 @@ export function routeSteps(doc: Doc): Node[] {
 }
 
 /** The task groups hanging off a step on dotted connectors. */
-const groupsOf = (doc: Doc, stepId: string) =>
+const groupsOf = (doc: RoadmapDocT, stepId: string) =>
   doc.edges.filter((e) => e.source === stepId && e.connectorKey === DOTTED).map((e) => doc.nodes.find((n) => n.id === e.target)).filter((n): n is Node => !!n && n.typeKey === GROUP)
-const childrenOf = (doc: Doc, id: string) => doc.nodes.filter((n) => n.parentId === id)
+const childrenOf = (doc: RoadmapDocT, id: string) => doc.nodes.filter((n) => n.parentId === id)
 
 /** The stage that starts at a step: glued to the route connector into it, or to its start line when it is the first step. */
-function stagesAt(doc: Doc, stepId: string) {
+function stagesAt(doc: RoadmapDocT, stepId: string) {
   const into = new Set([leadStart(stepId), ...routeIn(doc, stepId).map((e) => e.id)])
   return doc.stages.filter((s) => s.connectorId && into.has(s.connectorId))
 }
 
-function stepOf(doc: Doc, id: string): Node {
+function stepOf(doc: RoadmapDocT, id: string): Node {
   const n = doc.nodes.find((x) => x.id === id)
   if (!n) throw new EditError(`There is no item ${id}.`)
   if (!routeSteps(doc).includes(n)) throw new EditError(`${id} is not a step on the route (it may be a task, or the route branches before it).`)
@@ -84,7 +121,7 @@ function stepOf(doc: Doc, id: string): Node {
 }
 
 /** A step's place on the route: the connector into it and out of it, each missing at an end. Refused where the route branches at the step. */
-function link(doc: Doc, id: string) {
+function link(doc: RoadmapDocT, id: string) {
   const ins = routeIn(doc, id)
   const outs = routeOut(doc, id)
   if (ins.length > 1 || outs.length > 1) throw new EditError(`The route branches at ${id}; change it in the editor.`)
@@ -97,7 +134,7 @@ const describeWhen = (when: ConditionClauseT[], attributes: Attributes) => (when
  * The document as the assistant reads it: the steps in order with their ids, stages, conditions, deadlines and tasks, and anything not on the route. No
  * coordinates: layout is not the model's job.
  */
-export function describeDoc(doc: Doc, attributes: Attributes): string {
+export function describeDoc(doc: RoadmapDocT, attributes: Attributes): string {
   const lines: string[] = []
   const steps = routeSteps(doc)
   const listed = new Set<string>()
@@ -172,7 +209,7 @@ function newStep(ctx: EditContext, f: ItemFields & { title: string }): Node {
 }
 
 /** Takes a step off the route, joining its neighbours, and returns the document without the step's connectors. The step itself stays. */
-function detach(doc: Doc, id: string): Doc {
+function detach(doc: RoadmapDocT, id: string): RoadmapDocT {
   const { into, out } = link(doc, id)
   let stages = doc.stages
   let edges = doc.edges
@@ -207,7 +244,7 @@ function detach(doc: Doc, id: string): Doc {
 }
 
 /** Puts a step (already in the document, off the route) on the route after `after`, or first when `after` is null, and moves it (and its task groups) beside it. */
-function attach(doc: Doc, id: string, after: string | null, ctx: EditContext): Doc {
+function attach(doc: RoadmapDocT, id: string, after: string | null, ctx: EditContext): RoadmapDocT {
   const step = doc.nodes.find((n) => n.id === id)!
   let { nodes, edges, stages, rootNodeId } = doc
   let at: { x: number; y: number }
@@ -237,9 +274,13 @@ function attach(doc: Doc, id: string, after: string | null, ctx: EditContext): D
   return { ...doc, nodes, edges, stages, rootNodeId }
 }
 
-const moved = (doc: Doc, id: string) => [id, ...groupsOf(doc, id).flatMap((g) => [g.id, ...childrenOf(doc, g.id).map((c) => c.id)])]
+const moved = (doc: RoadmapDocT, id: string) => [id, ...groupsOf(doc, id).flatMap((g) => [g.id, ...childrenOf(doc, g.id).map((c) => c.id)])]
 
-export function addStep(doc: Doc, ctx: EditContext, after: string | null, f: ItemFields & { title: string; stage?: string }): Edited {
+/**
+ * Adds a step to the route after the step `after` (null makes it the first step), joining the route through it. With `f.stage`, a stage of that name
+ * starts at it. Throws an `EditError` for a step that doesn't exist or a type that isn't a step type.
+ */
+export function addStep(doc: RoadmapDocT, ctx: EditContext, after: string | null, f: NewStepFields): Edited {
   if (after) stepOf(doc, after)
   if (f.type && !stepTypes(ctx.specs).includes(f.type)) throw new EditError(`"${f.type}" is not a step type. Use one of: ${stepTypes(ctx.specs).join(', ')}.`)
   const step = newStep(ctx, f)
@@ -248,7 +289,8 @@ export function addStep(doc: Doc, ctx: EditContext, after: string | null, f: Ite
   return { doc: next, touched: [step.id], id: step.id }
 }
 
-export function moveStep(doc: Doc, ctx: EditContext, id: string, after: string | null): Edited {
+/** Moves a step, with its task groups, to just after the step `after` (null: first), joining the route where it left and where it arrives. */
+export function moveStep(doc: RoadmapDocT, ctx: EditContext, id: string, after: string | null): Edited {
   stepOf(doc, id)
   if (after === id) throw new EditError('A step cannot go after itself.')
   if (after) stepOf(doc, after)
@@ -257,7 +299,7 @@ export function moveStep(doc: Doc, ctx: EditContext, id: string, after: string |
 }
 
 /** Takes a step off the route with its task groups and their tasks. */
-export function removeStep(doc: Doc, id: string): Edited {
+export function removeStep(doc: RoadmapDocT, id: string): Edited {
   stepOf(doc, id)
   const off = detach(doc, id)
   const gone = new Set(moved(doc, id))
@@ -268,7 +310,7 @@ export function removeStep(doc: Doc, id: string): Edited {
 }
 
 /** Starts a stage at a step, renames the one that starts there, or (with a null label) takes it away. */
-export function setStage(doc: Doc, ctx: EditContext, stepId: string, label: string | null): Edited {
+export function setStage(doc: RoadmapDocT, ctx: EditContext, stepId: string, label: string | null): Edited {
   stepOf(doc, stepId)
   const existing = stagesAt(doc, stepId)
   if (!label) return { doc: { ...doc, stages: doc.stages.filter((s) => !existing.includes(s)) }, touched: [] }
@@ -292,7 +334,7 @@ export function setStage(doc: Doc, ctx: EditContext, stepId: string, label: stri
 }
 
 /** Changes a step's or a task's fields. Its type stays a step type or a task type, whichever it is. */
-export function updateItem(doc: Doc, ctx: EditContext, id: string, f: ItemFields): Edited {
+export function updateItem(doc: RoadmapDocT, ctx: EditContext, id: string, f: ItemFields): Edited {
   const n = doc.nodes.find((x) => x.id === id)
   if (!n || n.typeKey === GROUP) throw new EditError(`There is no step or task ${id}.`)
   if (f.type) {
@@ -304,7 +346,7 @@ export function updateItem(doc: Doc, ctx: EditContext, id: string, f: ItemFields
 }
 
 /** Adds a task at the end of a step's task group, making the group (under the step, on a dotted connector) when the step has none. */
-export function addTask(doc: Doc, ctx: EditContext, stepId: string, f: ItemFields & { title: string; type: string }): Edited {
+export function addTask(doc: RoadmapDocT, ctx: EditContext, stepId: string, f: NewTaskFields): Edited {
   const step = stepOf(doc, stepId)
   if (!taskTypes(ctx.specs).includes(f.type)) throw new EditError(`"${f.type}" is not a task type. Use one of: ${taskTypes(ctx.specs).join(', ')}.`)
   let nodes = doc.nodes
@@ -327,7 +369,7 @@ export function addTask(doc: Doc, ctx: EditContext, stepId: string, f: ItemField
 }
 
 /** Removes a task; a task group left empty goes too. */
-export function removeTask(doc: Doc, id: string): Edited {
+export function removeTask(doc: RoadmapDocT, id: string): Edited {
   const t = doc.nodes.find((n) => n.id === id)
   if (!t?.parentId) throw new EditError(`${id} is not a task inside a step's group. Use remove_step for steps.`)
   let nodes = doc.nodes.filter((n) => n.id !== id)
@@ -340,8 +382,23 @@ export function removeTask(doc: Doc, id: string): Edited {
   return { doc: { ...doc, nodes, edges }, touched: nodes.some((n) => n.id === parent) ? [parent] : [] }
 }
 
+/** What changed between two versions of a document, as `docChanges` finds it. */
+export type DocChanges = {
+  /** The ids of the steps and tasks that are new. */
+  added: string[]
+  /** The ids of the steps and tasks whose text, type, condition or deadline changed. */
+  changed: string[]
+  /** The steps and tasks that are gone, with their titles, since they can no longer be looked up. */
+  removed: {
+    /** The id it had. */
+    id: string
+    /** The title it had. */
+    title: string
+  }[]
+}
+
 /** What a proposal changes, by node id: steps and tasks added, changed (text, type, condition, deadline) or removed. Moves alone don't count. */
-export function docChanges(before: Doc, after: Doc): { added: string[]; changed: string[]; removed: { id: string; title: string }[] } {
+export function docChanges(before: RoadmapDocT, after: RoadmapDocT): DocChanges {
   const was = new Map(before.nodes.filter((n) => n.typeKey !== GROUP).map((n) => [n.id, n]))
   const now = after.nodes.filter((n) => n.typeKey !== GROUP)
   const nowIds = new Set(now.map((n) => n.id))

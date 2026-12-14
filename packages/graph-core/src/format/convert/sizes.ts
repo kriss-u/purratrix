@@ -13,6 +13,7 @@ const DEFAULT_SIZES: Record<string, [number, number]> = {
   subroadmap_group: [190, 140],
 }
 
+/** The width and height, in pixels, a newly added node of this type starts with. */
 export function defaultSize(typeKey: string): [number, number] {
   return DEFAULT_SIZES[typeKey] ?? [170, 64]
 }
