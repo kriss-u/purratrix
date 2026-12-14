@@ -23,6 +23,7 @@ x-api-env: &api-env
   REDIS_URL: redis://:${VALKEY_PASSWORD:?required}@valkey:6379
   PUBLIC_URL: https://${SITE_ADDRESS:?required}
   TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+  SITE_TIME_ZONE: ${SITE_TIME_ZONE:-UTC}
   SESSION_SECRET: ${SESSION_SECRET:?required}
   ID_ENCRYPTION_KEYS: ${ID_ENCRYPTION_KEYS:?required}
   COOKIE_SECURE: "true"

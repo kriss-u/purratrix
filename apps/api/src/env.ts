@@ -6,6 +6,7 @@
 
 import './load-env.ts'
 import { z } from 'zod'
+import { isTimeZone } from '@purratrix/graph-core'
 
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -44,6 +45,11 @@ const EnvSchema = z.object({
 
   /** The URL people open in the browser, with no trailing slash. Redirects, cookies and CSRF checks are built from it. */
   PUBLIC_URL: z.url().default('http://localhost:3000').transform((v) => v.replace(/\/+$/, '')),
+  /**
+   * The time zone of anyone who hasn't chosen their own, as an IANA name such as `Europe/London`. It decides which day is "today" for them: the day
+   * a step was done, and when a deadline is near.
+   */
+  SITE_TIME_ZONE: z.string().default('UTC').refine(isTimeZone, 'SITE_TIME_ZONE must be an IANA time zone, such as Europe/London'),
   /** How many reverse proxies sit in front of the API (Caddy, a load balancer). Their X-Forwarded-For entries are trusted, no others. */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
 

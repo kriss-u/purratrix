@@ -3,6 +3,7 @@ import type { Answers } from '@purratrix/graph-core'
 import { redirect } from 'next/navigation'
 import { signInHref } from '@/lib/auth'
 import { ProfileForm } from '@/components/ProfileForm'
+import { TimeZoneField } from '@/components/TimeZoneField'
 import { toAttributes } from '@/lib/attributes'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
@@ -19,6 +20,8 @@ const ProfileQuery = graphql(`
       email
       name
       answers
+      timeZone
+      siteTimeZone
     }
   }
 `)
@@ -52,6 +55,10 @@ export default async function ProfilePage() {
           <Heading as="h2" fontSize="lg" fontWeight="semibold">My plan</Heading>
           <Text color="gray.600" mt="2" mb="5">These answers build your roadmap. Change them any time.</Text>
           <ProfileForm initial={viewer.answers as Answers} attributes={toAttributes(attributes)} />
+        </Box>
+        <Box {...card} p="6" mb="6">
+          <Heading as="h2" fontSize="lg" fontWeight="semibold" mb="4">Dates</Heading>
+          <TimeZoneField initial={viewer.timeZone ?? null} siteZone={viewer.siteTimeZone} />
         </Box>
       </Container>
       <SiteFooter />

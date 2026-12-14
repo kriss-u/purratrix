@@ -222,6 +222,7 @@ type Mutation {
   setSourceRecheck(days: Int, mode: String, roadmapId: PublicID!): SourceRecheck!
   setStepStatus(nodeId: String!, roadmapId: PublicID!, status: String): PersonalRoadmap!
   setTermDate(date: String, roadmapId: PublicID!, type: String!): TermState!
+  setTimeZone(timeZone: String): Viewer!
   signOut: String!
   signOutEverywhere: String!
   startAssistantDraft(instruction: String, roadmapId: PublicID!): AssistantRun!
@@ -454,4 +455,6 @@ type Viewer {
   name: String!
   permissions: [String!]!
   roles: [String!]!
+  siteTimeZone: String!
+  timeZone: String
 }

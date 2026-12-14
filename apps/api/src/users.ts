@@ -8,6 +8,7 @@
 import { asc, eq } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
+import { isTimeZone } from '@purratrix/graph-core'
 import { db, appUser } from './db.ts'
 import { env } from './env.ts'
 import { cleanRoles, permissionsFor, type Permission, type Role } from './auth/rbac.ts'
@@ -35,6 +36,8 @@ export type User = {
   lastSignInAt: Date | null
   /** When the account was made. */
   createdAt: Date
+  /** The time zone they chose, or null for the site's. */
+  timeZone: string | null
 }
 
 /** What an admin changes about an account; a value left out stays as it is. */
@@ -62,6 +65,7 @@ const toUser = (row: Row): User => {
     disabled: row.disabled,
     lastSignInAt: row.lastSignInAt,
     createdAt: row.createdAt,
+    timeZone: row.timeZone,
   }
 }
 
@@ -153,6 +157,20 @@ export async function saveName(id: string, input: string): Promise<User> {
   const [saved] = await db.update(appUser).set({ name: name.data }).where(eq(appUser.id, id)).returning()
   if (!saved) throw bad('Account not found')
   return toUser(saved)
+}
+
+/** Sets the person's time zone (an IANA name), or clears it to follow the site's. */
+export async function saveTimeZone(id: string, zone: string | null): Promise<User> {
+  if (zone !== null && !isTimeZone(zone)) throw bad('Choose a time zone from the list')
+  const [saved] = await db.update(appUser).set({ timeZone: zone }).where(eq(appUser.id, id)).returning()
+  if (!saved) throw bad('Account not found')
+  return toUser(saved)
+}
+
+/** The time zone that decides a person's "today": their own, or the site's. */
+export async function zoneOf(userId: string): Promise<string> {
+  const [row] = await db.select({ timeZone: appUser.timeZone }).from(appUser).where(eq(appUser.id, userId)).limit(1)
+  return row?.timeZone && isTimeZone(row.timeZone) ? row.timeZone : env.SITE_TIME_ZONE
 }
 
 /** Every account, oldest first, for the admin's user list. */

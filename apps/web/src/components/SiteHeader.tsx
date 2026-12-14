@@ -4,6 +4,7 @@ import { graphql } from '@/gql'
 import { serverQuery } from '@/lib/server-api'
 import { Logo } from './Logo'
 import { AccountMenu } from './AccountMenu'
+import { TimeZoneSync } from './TimeZoneSync'
 
 const ViewerQuery = graphql(`
   query SiteHeaderViewer {
@@ -11,6 +12,7 @@ const ViewerQuery = graphql(`
       email
       name
       permissions
+      timeZone
     }
   }
 `)
@@ -33,6 +35,7 @@ export async function SiteHeader({ wide = false }: { wide?: boolean }) {
                   <Button asChild size="sm" variant="ghost" borderRadius="md"><NextLink href="/admin">Open editor</NextLink></Button>
                 )}
                 <AccountMenu name={viewer.name} email={viewer.email} permissions={viewer.permissions} />
+                {!viewer.timeZone && <TimeZoneSync />}
               </>
             ) : (
               <>

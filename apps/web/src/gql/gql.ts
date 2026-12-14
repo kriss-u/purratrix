@@ -27,7 +27,7 @@ type Documents = {
     "\n  query AdminSchedules {\n    viewer {\n      email\n      permissions\n    }\n    schedules {\n      id\n      name\n      description\n      rules\n      categories\n      roadmaps\n    }\n    periods {\n      key\n      name\n      description\n      position\n      state\n      inUse\n    }\n    deadlineTypes {\n      key\n      name\n      description\n      position\n      state\n      inUse\n    }\n  }\n": typeof types.AdminSchedulesDocument,
     "\n  query AdminUsers {\n    viewer {\n      id\n      email\n      permissions\n    }\n    users {\n      id\n      email\n      name\n      roles\n      providerRoles\n      disabled\n      lastSignInAt\n      createdAt\n      answers\n    }\n    attributes {\n      ...AttributeFields\n    }\n  }\n": typeof types.AdminUsersDocument,
     "\n  query HomeCategories {\n    labels\n    categoryCards {\n      id\n      name\n      abbreviation\n      context\n      top\n      status\n      rows {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n": typeof types.HomeCategoriesDocument,
-    "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n    }\n  }\n": typeof types.ProfileDocument,
+    "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n    }\n  }\n": typeof types.ProfileDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n        startedOn\n        doneOn\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
     "\n  mutation AccountSignOut {\n    signOut\n  }\n": typeof types.AccountSignOutDocument,
     "\n  query AdminShellViewer {\n    viewer {\n      roles\n      permissions\n    }\n  }\n": typeof types.AdminShellViewerDocument,
@@ -57,7 +57,9 @@ type Documents = {
     "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": typeof types.SaveProfileAnswersDocument,
     "\n  mutation UnpublishRoadmap($roadmapId: PublicID!) {\n    unpublishRoadmap(roadmapId: $roadmapId)\n  }\n": typeof types.UnpublishRoadmapDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": typeof types.SignOutDocument,
-    "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      permissions\n    }\n  }\n": typeof types.SiteHeaderViewerDocument,
+    "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      permissions\n      timeZone\n    }\n  }\n": typeof types.SiteHeaderViewerDocument,
+    "\n  mutation SetProfileTimeZone($timeZone: String) {\n    setTimeZone(timeZone: $timeZone) {\n      timeZone\n    }\n  }\n": typeof types.SetProfileTimeZoneDocument,
+    "\n  mutation SyncTimeZone($timeZone: String) {\n    setTimeZone(timeZone: $timeZone) {\n      timeZone\n    }\n  }\n": typeof types.SyncTimeZoneDocument,
     "\n  mutation UpdateUserAccess($userId: PublicID!, $roles: [String!], $disabled: Boolean) {\n    updateUserAccess(userId: $userId, roles: $roles, disabled: $disabled) {\n      id\n      roles\n      disabled\n    }\n  }\n": typeof types.UpdateUserAccessDocument,
     "\n  mutation SetMemberValues($userId: PublicID!, $values: JSON!) {\n    setMemberValues(userId: $userId, values: $values) {\n      id\n      answers\n    }\n  }\n": typeof types.SetMemberValuesDocument,
     "\n  mutation SetRoadmapAccess($roadmapId: PublicID!, $access: String!, $condition: JSON) {\n    setRoadmapAccess(roadmapId: $roadmapId, access: $access, condition: $condition) {\n      access\n      accessCondition\n    }\n  }\n": typeof types.SetRoadmapAccessDocument,
@@ -112,7 +114,7 @@ const documents: Documents = {
     "\n  query AdminSchedules {\n    viewer {\n      email\n      permissions\n    }\n    schedules {\n      id\n      name\n      description\n      rules\n      categories\n      roadmaps\n    }\n    periods {\n      key\n      name\n      description\n      position\n      state\n      inUse\n    }\n    deadlineTypes {\n      key\n      name\n      description\n      position\n      state\n      inUse\n    }\n  }\n": types.AdminSchedulesDocument,
     "\n  query AdminUsers {\n    viewer {\n      id\n      email\n      permissions\n    }\n    users {\n      id\n      email\n      name\n      roles\n      providerRoles\n      disabled\n      lastSignInAt\n      createdAt\n      answers\n    }\n    attributes {\n      ...AttributeFields\n    }\n  }\n": types.AdminUsersDocument,
     "\n  query HomeCategories {\n    labels\n    categoryCards {\n      id\n      name\n      abbreviation\n      context\n      top\n      status\n      rows {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n": types.HomeCategoriesDocument,
-    "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n    }\n  }\n": types.ProfileDocument,
+    "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n    }\n  }\n": types.ProfileDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n        startedOn\n        doneOn\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
     "\n  mutation AccountSignOut {\n    signOut\n  }\n": types.AccountSignOutDocument,
     "\n  query AdminShellViewer {\n    viewer {\n      roles\n      permissions\n    }\n  }\n": types.AdminShellViewerDocument,
@@ -142,7 +144,9 @@ const documents: Documents = {
     "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": types.SaveProfileAnswersDocument,
     "\n  mutation UnpublishRoadmap($roadmapId: PublicID!) {\n    unpublishRoadmap(roadmapId: $roadmapId)\n  }\n": types.UnpublishRoadmapDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": types.SignOutDocument,
-    "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      permissions\n    }\n  }\n": types.SiteHeaderViewerDocument,
+    "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      permissions\n      timeZone\n    }\n  }\n": types.SiteHeaderViewerDocument,
+    "\n  mutation SetProfileTimeZone($timeZone: String) {\n    setTimeZone(timeZone: $timeZone) {\n      timeZone\n    }\n  }\n": types.SetProfileTimeZoneDocument,
+    "\n  mutation SyncTimeZone($timeZone: String) {\n    setTimeZone(timeZone: $timeZone) {\n      timeZone\n    }\n  }\n": types.SyncTimeZoneDocument,
     "\n  mutation UpdateUserAccess($userId: PublicID!, $roles: [String!], $disabled: Boolean) {\n    updateUserAccess(userId: $userId, roles: $roles, disabled: $disabled) {\n      id\n      roles\n      disabled\n    }\n  }\n": types.UpdateUserAccessDocument,
     "\n  mutation SetMemberValues($userId: PublicID!, $values: JSON!) {\n    setMemberValues(userId: $userId, values: $values) {\n      id\n      answers\n    }\n  }\n": types.SetMemberValuesDocument,
     "\n  mutation SetRoadmapAccess($roadmapId: PublicID!, $access: String!, $condition: JSON) {\n    setRoadmapAccess(roadmapId: $roadmapId, access: $access, condition: $condition) {\n      access\n      accessCondition\n    }\n  }\n": types.SetRoadmapAccessDocument,
@@ -253,7 +257,7 @@ export function graphql(source: "\n  query HomeCategories {\n    labels\n    cat
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n    }\n  }\n"): (typeof documents)["\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n    }\n  }\n"];
+export function graphql(source: "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n    }\n  }\n"): (typeof documents)["\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -373,7 +377,15 @@ export function graphql(source: "\n  mutation SignOut {\n    signOut\n  }\n"): (
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      permissions\n    }\n  }\n"): (typeof documents)["\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      permissions\n    }\n  }\n"];
+export function graphql(source: "\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      permissions\n      timeZone\n    }\n  }\n"): (typeof documents)["\n  query SiteHeaderViewer {\n    viewer {\n      email\n      name\n      permissions\n      timeZone\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetProfileTimeZone($timeZone: String) {\n    setTimeZone(timeZone: $timeZone) {\n      timeZone\n    }\n  }\n"): (typeof documents)["\n  mutation SetProfileTimeZone($timeZone: String) {\n    setTimeZone(timeZone: $timeZone) {\n      timeZone\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SyncTimeZone($timeZone: String) {\n    setTimeZone(timeZone: $timeZone) {\n      timeZone\n    }\n  }\n"): (typeof documents)["\n  mutation SyncTimeZone($timeZone: String) {\n    setTimeZone(timeZone: $timeZone) {\n      timeZone\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

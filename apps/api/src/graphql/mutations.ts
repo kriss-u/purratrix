@@ -8,7 +8,7 @@ import { decodeId, mapDocBucketIds } from '../ids.ts'
 import { GraphQLError } from 'graphql'
 import { destroySession, destroyUserSessions } from '../auth/session.ts'
 import { endSessionUrl } from '../auth/oidc.ts'
-import { findUser, saveName, updateUserAccess } from '../users.ts'
+import { findUser, saveName, saveTimeZone, updateUserAccess } from '../users.ts'
 import { reorderAttributes, saveAdminValues, saveAttribute, saveOwnValues, setAttributeState } from '../attributes.ts'
 import { recompileAllPublished } from '../terms/roadmapTerm.ts'
 import { builder } from '../builder.ts'
@@ -342,6 +342,13 @@ builder.mutationFields((t) => ({
       await reorderAttributes(ids.map(String))
       return true
     },
+  }),
+  /** Sets the signed-in person's time zone (an IANA name such as Europe/London), or clears it with null to follow the site's. */
+  setTimeZone: t.field({
+    type: ViewerRef,
+    authScopes: { signedIn: true },
+    args: { timeZone: t.arg.string() },
+    resolve: (_root, { timeZone }, ctx) => saveTimeZone(ctx.viewer!.id, timeZone ?? null),
   }),
   saveName: t.field({
     type: ViewerRef,
