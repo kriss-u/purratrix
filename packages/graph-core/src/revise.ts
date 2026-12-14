@@ -1,0 +1,339 @@
+import { audienceLabel, type Attributes, type ConditionClauseT } from './conditions.ts'
+import { sized } from './outline.ts'
+import type { NodeSpec } from './render/types.ts'
+import type { RoadmapDocT } from './schema.ts'
+
+/**
+ * Edits to a roadmap document in the terms an author (or the assistant) thinks in: add a step after another, give a step a task, start a stage. Each
+ * returns a new document and the ids of what it added or grew, for `formatDoc(..., { mode: 'place', ids })` to fit in without moving the rest of a
+ * hand-made layout. They work on the common shape of a roadmap: one route of steps from `rootNodeId`, each step's tasks in a task group hanging off it on
+ * a dotted connector. Anything they can't do safely in a document of another shape (a branching route, say) is refused with an `EditError` that says
+ * why, in words a model can act on.
+ */
+export class EditError extends Error {}
+
+type Doc = RoadmapDocT
+type Node = Doc['nodes'][number]
+type Edge = Doc['edges'][number]
+type Specs = Record<string, NodeSpec>
+
+export type EditContext = { specs: Specs; attributes: Attributes; newId: () => string }
+export type Edited = { doc: Doc; touched: string[]; id?: string }
+
+export type ItemFields = {
+  title?: string
+  details?: string
+  links?: { label: string; url: string }[]
+  when?: ConditionClauseT[]
+  /** A kind of deadline's key; an empty string takes the deadline off. */
+  deadline?: string
+  /** A node type's key. */
+  type?: string
+}
+
+const ROUTE = 'route'
+const DOTTED = 'dotted'
+const GROUP = 'group_box'
+const COLUMN_GAP = 56
+const GROUP_DROP = 48
+const GROUP_PAD = 16
+const TASK_GAP = 18
+
+/** The types a step on the route can have: the main route's, and the goal. */
+export const stepTypes = (specs: Specs) => Object.keys(specs).filter((k) => specs[k]?.group === 'main_route' || k === 'milestone')
+/** The types a task under a step can have. */
+export const taskTypes = (specs: Specs) => Object.keys(specs).filter((k) => specs[k]?.group === 'tasks' || (specs[k]?.group === 'notes' && k !== 'milestone'))
+
+const routeOut = (doc: Doc, id: string) => doc.edges.filter((e) => e.source === id && e.connectorKey === ROUTE)
+const routeIn = (doc: Doc, id: string) => doc.edges.filter((e) => e.target === id && e.connectorKey === ROUTE)
+const leadStart = (id: string) => `lead:start:${id}`
+
+/** The steps on the route, in order from the first. It stops where the route branches or loops, as a reader's eye would have to choose. */
+export function routeSteps(doc: Doc): Node[] {
+  const byId = new Map(doc.nodes.map((n) => [n.id, n]))
+  const out: Node[] = []
+  const seen = new Set<string>()
+  for (let id: string | undefined = doc.rootNodeId; id && !seen.has(id) && byId.has(id); ) {
+    seen.add(id)
+    out.push(byId.get(id)!)
+    const next = routeOut(doc, id)
+    id = next.length === 1 ? next[0]!.target : undefined
+  }
+  return out
+}
+
+/** The task groups hanging off a step on dotted connectors. */
+const groupsOf = (doc: Doc, stepId: string) =>
+  doc.edges.filter((e) => e.source === stepId && e.connectorKey === DOTTED).map((e) => doc.nodes.find((n) => n.id === e.target)).filter((n): n is Node => !!n && n.typeKey === GROUP)
+const childrenOf = (doc: Doc, id: string) => doc.nodes.filter((n) => n.parentId === id)
+
+/** The stage that starts at a step: glued to the route connector into it, or to its start line when it is the first step. */
+function stagesAt(doc: Doc, stepId: string) {
+  const into = new Set([leadStart(stepId), ...routeIn(doc, stepId).map((e) => e.id)])
+  return doc.stages.filter((s) => s.connectorId && into.has(s.connectorId))
+}
+
+function stepOf(doc: Doc, id: string): Node {
+  const n = doc.nodes.find((x) => x.id === id)
+  if (!n) throw new EditError(`There is no item ${id}.`)
+  if (!routeSteps(doc).includes(n)) throw new EditError(`${id} is not a step on the route (it may be a task, or the route branches before it).`)
+  return n
+}
+
+/** A step's place on the route: the connector into it and out of it, each missing at an end. Refused where the route branches at the step. */
+function link(doc: Doc, id: string) {
+  const ins = routeIn(doc, id)
+  const outs = routeOut(doc, id)
+  if (ins.length > 1 || outs.length > 1) throw new EditError(`The route branches at ${id}; change it in the editor.`)
+  return { into: ins[0], out: outs[0] }
+}
+
+const describeWhen = (when: ConditionClauseT[], attributes: Attributes) => (when.length ? audienceLabel(when, attributes) ?? when.map((w) => `${w.facet} ${w.op} ${w.values.join('/')}`).join(', ') : '')
+
+/**
+ * The document as the assistant reads it: the steps in order with their ids, stages, conditions, deadlines and tasks, and anything not on the route. No
+ * coordinates: layout is not the model's job.
+ */
+export function describeDoc(doc: Doc, attributes: Attributes): string {
+  const lines: string[] = []
+  const steps = routeSteps(doc)
+  const listed = new Set<string>()
+  const facts = (n: Node) =>
+    [
+      n.content.condition.length ? `only for: ${describeWhen(n.content.condition, attributes)} [${n.content.condition.map((w) => `${w.facet} ${w.op} ${w.values.join(',')}`).join('; ')}]` : '',
+      n.content.deadline ? `deadline: ${(n.content.deadline as { type: string }).type}` : '',
+      n.content.details ? `details: ${n.content.details.replace(/\s+/g, ' ').slice(0, 160)}${n.content.details.length > 160 ? '…' : ''}` : '',
+    ].filter(Boolean)
+  steps.forEach((s, i) => {
+    listed.add(s.id)
+    const stage = stagesAt(doc, s.id)[0]
+    if (stage) lines.push(`-- stage "${stage.label}" starts here --`)
+    lines.push(`${i + 1}. [${s.id}] "${s.content.title}" (${s.typeKey})${facts(s).map((f) => `; ${f}`).join('')}`)
+    for (const g of groupsOf(doc, s.id)) {
+      listed.add(g.id)
+      for (const t of childrenOf(doc, g.id)) {
+        listed.add(t.id)
+        lines.push(`   - [${t.id}] "${t.content.title}" (${t.typeKey})${facts(t).map((f) => `; ${f}`).join('')}`)
+      }
+    }
+  })
+  const others = doc.nodes.filter((n) => !listed.has(n.id) && !(n.typeKey === GROUP && !n.content.title))
+  const kids = new Set(others.filter((n) => n.parentId).map((n) => n.id))
+  if (others.length) {
+    lines.push('', 'Not on the route (leave these unless asked):')
+    for (const n of others) if (!kids.has(n.id) || !others.some((o) => o.id === n.parentId)) lines.push(`- [${n.id}] "${n.content.title || '(untitled group)'}" (${n.typeKey})`)
+  }
+  return lines.join('\n') || '(empty)'
+}
+
+/** A node's content with the given fields changed, sized again when it fits its text. A field of a bucket instance changed here becomes its own. */
+function withFields(n: Node, f: ItemFields, ctx: EditContext): Node {
+  const content = { ...n.content }
+  const changed: string[] = []
+  if (f.title !== undefined) (content.title = f.title), changed.push('title')
+  if (f.details !== undefined) (content.details = f.details), changed.push('details')
+  if (f.links !== undefined) (content.links = f.links), changed.push('links')
+  if (f.when !== undefined) (content.condition = f.when), changed.push('condition')
+  if (f.deadline !== undefined) {
+    if (f.deadline) content.deadline = { type: f.deadline }
+    else delete content.deadline
+    changed.push('deadline')
+  }
+  const typeKey = f.type ?? n.typeKey
+  if (f.type !== undefined) changed.push('typeKey')
+  let out: Node = { ...n, typeKey, content }
+  if (n.autoFit !== false && n.typeKey !== GROUP) {
+    const s = sized(n.id, typeKey, content.title, { details: content.details, when: content.condition, deadline: content.deadline ? (content.deadline as { type: string }).type : undefined }, ctx.specs, ctx.attributes)
+    out = { ...out, w: s.w, h: s.h }
+  }
+  if (n.ref) out.overrides = [...new Set([...(n.overrides ?? []), ...changed])]
+  return out
+}
+
+function newStep(ctx: EditContext, f: ItemFields & { title: string }): Node {
+  const id = ctx.newId()
+  const s = sized(id, f.type ?? 'key_step', f.title, { details: f.details, links: f.links, when: f.when, deadline: f.deadline || undefined }, ctx.specs, ctx.attributes)
+  return { ...s, anytime: false } as Node
+}
+
+/** Takes a step off the route, joining its neighbours, and returns the document without the step's connectors. The step itself stays. */
+function detach(doc: Doc, id: string): Doc {
+  const { into, out } = link(doc, id)
+  let stages = doc.stages
+  let edges = doc.edges
+  let nodes = doc.nodes
+  let rootNodeId = doc.rootNodeId
+  const startsOwn = stagesAt(doc, id).map((s) => s.id)
+  if (into && out) {
+    // The connector into the step now goes on to the next step; the next step's own stage, if any, moves onto it, otherwise the step's stage now starts there.
+    const nextStages = doc.stages.filter((s) => s.connectorId === out.id)
+    stages = stages.filter((s) => !(nextStages.length && startsOwn.includes(s.id))).map((s) => (s.connectorId === out.id ? { ...s, connectorId: into.id } : s))
+    edges = edges.filter((e) => e.id !== out.id).map((e) => (e.id === into.id ? { ...e, target: out.target, targetHandle: out.targetHandle, via: undefined, viaAuto: undefined } : e))
+  } else if (out) {
+    // The first step: the next one becomes first and takes the start line and, unless it starts its own, the stage.
+    const nextStages = doc.stages.filter((s) => s.connectorId === out.id)
+    const step = doc.nodes.find((n) => n.id === id)!
+    rootNodeId = out.target
+    stages = stages
+      .filter((s) => !(nextStages.length && startsOwn.includes(s.id)))
+      .map((s) => (s.connectorId === out.id || s.connectorId === leadStart(id) ? { ...s, connectorId: leadStart(out.target) } : s))
+    edges = edges.filter((e) => e.id !== out.id)
+    nodes = nodes.map((n) => (n.id === out.target ? { ...n, startLine: n.startLine ?? step.startLine ?? { side: 'left', length: 60 } } : n.id === id ? { ...n, startLine: undefined } : n))
+  } else if (into) {
+    // The last step: the one before it takes the end line.
+    const step = doc.nodes.find((n) => n.id === id)!
+    stages = stages.filter((s) => !startsOwn.includes(s.id))
+    edges = edges.filter((e) => e.id !== into.id)
+    nodes = nodes.map((n) => (n.id === into.source ? { ...n, endLine: n.endLine ?? step.endLine ?? { side: 'right', length: 60 } } : n.id === id ? { ...n, endLine: undefined } : n))
+  } else {
+    throw new EditError('That is the only step; a roadmap needs at least one.')
+  }
+  return { ...doc, rootNodeId, stages, edges, nodes }
+}
+
+/** Puts a step (already in the document, off the route) on the route after `after`, or first when `after` is null, and moves it (and its task groups) beside it. */
+function attach(doc: Doc, id: string, after: string | null, ctx: EditContext): Doc {
+  const step = doc.nodes.find((n) => n.id === id)!
+  let { nodes, edges, stages, rootNodeId } = doc
+  let at: { x: number; y: number }
+  if (after) {
+    const prev = doc.nodes.find((n) => n.id === after)!
+    const { out } = link(doc, after)
+    at = { x: prev.x + prev.w + COLUMN_GAP, y: prev.y + (prev.h - step.h) / 2 }
+    const handles = out ? { sourceHandle: out.sourceHandle, targetHandle: out.targetHandle } : { sourceHandle: 'right', targetHandle: 'left' }
+    // The old connector now leaves the new step, so a stage glued to it still starts at the same next step.
+    if (out) edges = edges.map((e) => (e.id === out.id ? { ...e, source: id, via: undefined, viaAuto: undefined } : e))
+    edges = [...edges, { id: ctx.newId(), source: after, target: id, connectorKey: ROUTE, ...handles }]
+    if (!out) nodes = nodes.map((n) => (n.id === after ? { ...n, endLine: undefined } : n.id === id ? { ...n, endLine: prev.endLine ?? { side: 'right', length: 60 } } : n))
+  } else {
+    const first = doc.nodes.find((n) => n.id === doc.rootNodeId)!
+    at = { x: first.x - step.w - COLUMN_GAP, y: first.y + (first.h - step.h) / 2 }
+    // The old first step keeps its stage: it moves from the start line onto the connector into it.
+    const into = ctx.newId()
+    edges = [...edges, { id: into, source: id, target: first.id, connectorKey: ROUTE, sourceHandle: 'right', targetHandle: 'left' }]
+    stages = stages.map((s) => (s.connectorId === leadStart(first.id) ? { ...s, connectorId: into } : s))
+    nodes = nodes.map((n) => (n.id === first.id ? { ...n, startLine: undefined } : n.id === id ? { ...n, startLine: first.startLine ?? { side: 'left', length: 60 } } : n))
+    rootNodeId = id
+  }
+  const dx = Math.round(at.x - step.x)
+  const dy = Math.round(at.y - step.y)
+  const moving = new Set([id, ...groupsOf({ ...doc, edges }, id).flatMap((g) => [g.id, ...childrenOf(doc, g.id).map((c) => c.id)])])
+  nodes = nodes.map((n) => (moving.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n))
+  return { ...doc, nodes, edges, stages, rootNodeId }
+}
+
+const moved = (doc: Doc, id: string) => [id, ...groupsOf(doc, id).flatMap((g) => [g.id, ...childrenOf(doc, g.id).map((c) => c.id)])]
+
+export function addStep(doc: Doc, ctx: EditContext, after: string | null, f: ItemFields & { title: string; stage?: string }): Edited {
+  if (after) stepOf(doc, after)
+  if (f.type && !stepTypes(ctx.specs).includes(f.type)) throw new EditError(`"${f.type}" is not a step type. Use one of: ${stepTypes(ctx.specs).join(', ')}.`)
+  const step = newStep(ctx, f)
+  let next = attach({ ...doc, nodes: [...doc.nodes, step] }, step.id, after, ctx)
+  if (f.stage) next = setStage(next, ctx, step.id, f.stage).doc
+  return { doc: next, touched: [step.id], id: step.id }
+}
+
+export function moveStep(doc: Doc, ctx: EditContext, id: string, after: string | null): Edited {
+  stepOf(doc, id)
+  if (after === id) throw new EditError('A step cannot go after itself.')
+  if (after) stepOf(doc, after)
+  const next = attach(detach(doc, id), id, after, ctx)
+  return { doc: next, touched: moved(next, id) }
+}
+
+/** Takes a step off the route with its task groups and their tasks. */
+export function removeStep(doc: Doc, id: string): Edited {
+  stepOf(doc, id)
+  const off = detach(doc, id)
+  const gone = new Set(moved(doc, id))
+  return {
+    doc: { ...off, nodes: off.nodes.filter((n) => !gone.has(n.id)), edges: off.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) },
+    touched: [],
+  }
+}
+
+/** Starts a stage at a step, renames the one that starts there, or (with a null label) takes it away. */
+export function setStage(doc: Doc, ctx: EditContext, stepId: string, label: string | null): Edited {
+  stepOf(doc, stepId)
+  const existing = stagesAt(doc, stepId)
+  if (!label) return { doc: { ...doc, stages: doc.stages.filter((s) => !existing.includes(s)) }, touched: [] }
+  if (existing.length) return { doc: { ...doc, stages: doc.stages.map((s) => (s === existing[0] ? { ...s, label } : s)) }, touched: [] }
+  const into = link(doc, stepId).into
+  const step = doc.nodes.find((n) => n.id === stepId)!
+  const prev = into && doc.nodes.find((n) => n.id === into.source)
+  const across = !prev || Math.abs(step.x - prev.x) >= Math.abs(step.y - prev.y)
+  const stage = {
+    id: ctx.newId(),
+    label,
+    x: 0,
+    y: 0,
+    h: 48,
+    orientation: across ? ('vertical' as const) : ('horizontal' as const),
+    labelSide: across ? ('top' as const) : ('left' as const),
+    connectorId: into ? into.id : leadStart(stepId),
+    at: 0.5,
+  }
+  return { doc: { ...doc, stages: [...doc.stages, stage] }, touched: [] }
+}
+
+/** Changes a step's or a task's fields. Its type stays a step type or a task type, whichever it is. */
+export function updateItem(doc: Doc, ctx: EditContext, id: string, f: ItemFields): Edited {
+  const n = doc.nodes.find((x) => x.id === id)
+  if (!n || n.typeKey === GROUP) throw new EditError(`There is no step or task ${id}.`)
+  if (f.type) {
+    const isStep = routeSteps(doc).includes(n)
+    const allowed = isStep ? stepTypes(ctx.specs) : taskTypes(ctx.specs)
+    if (!allowed.includes(f.type)) throw new EditError(`"${f.type}" can't be used for ${isStep ? 'a step' : 'a task'}. Use one of: ${allowed.join(', ')}.`)
+  }
+  return { doc: { ...doc, nodes: doc.nodes.map((x) => (x.id === id ? withFields(x, f, ctx) : x)) }, touched: [id] }
+}
+
+/** Adds a task at the end of a step's task group, making the group (under the step, on a dotted connector) when the step has none. */
+export function addTask(doc: Doc, ctx: EditContext, stepId: string, f: ItemFields & { title: string; type: string }): Edited {
+  const step = stepOf(doc, stepId)
+  if (!taskTypes(ctx.specs).includes(f.type)) throw new EditError(`"${f.type}" is not a task type. Use one of: ${taskTypes(ctx.specs).join(', ')}.`)
+  let nodes = doc.nodes
+  let edges = doc.edges
+  let group = groupsOf(doc, stepId)[0]
+  if (!group) {
+    const id = ctx.newId()
+    group = { source: 'inline', id, typeKey: GROUP, x: step.x, y: step.y + step.h + GROUP_DROP, w: 160, h: GROUP_PAD * 2, anytime: false, autoFit: true, content: { title: '', details: '', links: [], condition: [], rule: null } } as Node
+    nodes = [...nodes, group]
+    edges = [...edges, { id: ctx.newId(), source: stepId, target: id, sourceHandle: 'bottom', targetHandle: 'top', connectorKey: DOTTED }]
+  }
+  const kids = childrenOf({ ...doc, nodes }, group.id)
+  const id = ctx.newId()
+  const s = sized(id, f.type, f.title, { details: f.details, when: f.when }, ctx.specs, ctx.attributes, 120)
+  const y = kids.length ? Math.max(...kids.map((k) => k.y + k.h)) + TASK_GAP : group.y + GROUP_PAD
+  const task = { ...s, x: group.x + GROUP_PAD, y, parentId: group.id } as Node
+  const g = group
+  nodes = [...nodes.map((n) => (n.id === g.id ? { ...n, w: Math.max(n.w, task.w + GROUP_PAD * 2), h: y + task.h + GROUP_PAD - n.y } : n)), task]
+  return { doc: { ...doc, nodes, edges }, touched: [id, group.id], id }
+}
+
+/** Removes a task; a task group left empty goes too. */
+export function removeTask(doc: Doc, id: string): Edited {
+  const t = doc.nodes.find((n) => n.id === id)
+  if (!t?.parentId) throw new EditError(`${id} is not a task inside a step's group. Use remove_step for steps.`)
+  let nodes = doc.nodes.filter((n) => n.id !== id)
+  let edges = doc.edges.filter((e) => e.source !== id && e.target !== id)
+  const parent = t.parentId
+  if (!nodes.some((n) => n.parentId === parent) && doc.nodes.find((n) => n.id === parent)?.typeKey === GROUP) {
+    nodes = nodes.filter((n) => n.id !== parent)
+    edges = edges.filter((e) => e.source !== parent && e.target !== parent)
+  }
+  return { doc: { ...doc, nodes, edges }, touched: nodes.some((n) => n.id === parent) ? [parent] : [] }
+}
+
+/** What a proposal changes, by node id: steps and tasks added, changed (text, type, condition, deadline) or removed. Moves alone don't count. */
+export function docChanges(before: Doc, after: Doc): { added: string[]; changed: string[]; removed: { id: string; title: string }[] } {
+  const was = new Map(before.nodes.filter((n) => n.typeKey !== GROUP).map((n) => [n.id, n]))
+  const now = after.nodes.filter((n) => n.typeKey !== GROUP)
+  const nowIds = new Set(now.map((n) => n.id))
+  const key = (n: Node) => JSON.stringify([n.typeKey, n.content.title, n.content.details, n.content.links, n.content.condition, n.content.deadline ?? null])
+  return {
+    added: now.filter((n) => !was.has(n.id)).map((n) => n.id),
+    changed: now.filter((n) => was.has(n.id) && key(was.get(n.id)!) !== key(n)).map((n) => n.id),
+    removed: [...was.values()].filter((n) => !nowIds.has(n.id)).map((n) => ({ id: n.id, title: n.content.title })),
+  }
+}

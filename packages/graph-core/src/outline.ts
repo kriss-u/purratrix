@@ -78,7 +78,7 @@ const content = (title: string, o: { details?: string; links?: { label: string; 
 })
 
 /** A step sized the way the editor sizes one: as wide as its title on one line, and tall enough for its condition and deadline. */
-function sized(id: string, typeKey: string, title: string, o: Parameters<typeof content>[1], specs: Specs, attributes: Attributes, minW = 112) {
+export function sized(id: string, typeKey: string, title: string, o: Parameters<typeof content>[1], specs: Specs, attributes: Attributes, minW = 112) {
   const c = content(title, o)
   const deco = { conditionText: conditionPill(c, attributes), deadlineLabel: o.deadline ? 'Sep 30' : undefined }
   const w = fitNodeWidth(title, specs[typeKey], minW, deco)
