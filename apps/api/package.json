@@ -17,6 +17,7 @@
     "db:push": "drizzle-kit push"
   },
   "devDependencies": {
+    "@types/html-to-text": "^9.0.4",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
@@ -26,6 +27,7 @@
     "@escape.tech/graphql-armor": "^3.2.1",
     "@fastify/cookie": "^11.1.5",
     "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^11.3.0",
     "@graphql-yoga/plugin-csrf-prevention": "^4.2.0",
     "@pothos/core": "^4.18.1",
@@ -36,9 +38,12 @@
     "fastify": "^5.12.7",
     "graphql": "^17.1.0",
     "graphql-yoga": "^6.2.0",
+    "html-to-text": "^10.0.1",
     "ioredis": "^6.1.1",
     "jose": "^6.3.1",
+    "mammoth": "^1.13.1",
     "openid-client": "^6.9.1",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   }
