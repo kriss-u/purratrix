@@ -1,5 +1,5 @@
-import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import { conditionPill, renderNode, resolveDeadline, type CompiledNode } from '@purratrix/graph-core'
+import { Handle, Position, useStore, type Node, type NodeProps } from '@xyflow/react'
+import { conditionPill, dueLabel, renderNode, resolveDeadline, type CompiledNode } from '@purratrix/graph-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMeasureVersion } from '@/lib/measure'
 import type { StepData } from '../flow'
@@ -51,8 +51,12 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
   // The step's dates and term.
   const { termDates } = useTerm()
   const deadline = useMemo(() => resolveDeadline(data.content.deadline, termDates), [data.content.deadline, termDates])
+  // A deadline that depends on the person is drawn as its rule, naming the step it counts from by that step's current title.
+  const due = data.content.deadline ? undefined : data.content.due
+  const anchorTitle = useStore((s) => (due?.step ? ((s.nodeLookup.get(due.step)?.data as StepData | undefined)?.content.title ?? undefined) : undefined))
+  const dueText = due ? dueLabel(due, anchorTitle) : undefined
   /** What the step's footer shows; the step is never narrower or shorter than its footer needs. */
-  const deco = { conditionText: conditionPill(data.content, registry.attributes ?? {}), deadlineLabel: deadline?.label }
+  const deco = { conditionText: conditionPill(data.content, registry.attributes ?? {}), deadlineLabel: deadline?.label ?? dueText }
   const { startResize, reclaim, startLineResize } = useStepGestures({ id, data, actions, registry, deco })
   const markup = useMemo(() => {
     const compiled: CompiledNode = {
@@ -67,11 +71,12 @@ export function StepNode({ id, data, selected }: NodeProps<Node<StepData, 'step'
       links: data.content.links,
       condition: data.content.condition,
       deadline,
+      ...(due && dueText && { due: { ...due, label: dueText, sentence: '' } }),
       conditionText: conditionPill(data.content, registry.attributes ?? {}),
       titlePos: data.titlePos,
     }
     return renderNode(compiled, registry.nodes[data.typeKey])
-  }, [id, data, registry, draft, measured, deadline])
+  }, [id, data, registry, draft, measured, deadline, due, dueText])
 
   /** Opens the in-place editor over the drawn title. */
   const beginEdit = () => {

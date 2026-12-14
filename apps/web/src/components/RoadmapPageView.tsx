@@ -6,7 +6,7 @@ import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { placeLabel } from '@/lib/categories'
 
-export type RoadmapView = { id?: string; personal?: { hideInapplicable: boolean; progress?: unknown } | null; title: string; categoryPath: string[]; graph: CompiledGraph }
+export type RoadmapView = { id?: string; personal?: { hideInapplicable: boolean; progress?: unknown; startedOn?: string | null; doneOn?: unknown } | null; title: string; categoryPath: string[]; graph: CompiledGraph }
 
 /**
  * The reader-facing roadmap page: header, legend and the SVG graph with a step drawer.

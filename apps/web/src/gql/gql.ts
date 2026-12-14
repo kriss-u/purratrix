@@ -28,7 +28,7 @@ type Documents = {
     "\n  query AdminUsers {\n    viewer {\n      id\n      email\n      permissions\n    }\n    users {\n      id\n      email\n      name\n      roles\n      providerRoles\n      disabled\n      lastSignInAt\n      createdAt\n      answers\n    }\n    attributes {\n      ...AttributeFields\n    }\n  }\n": typeof types.AdminUsersDocument,
     "\n  query HomeCategories {\n    labels\n    categoryCards {\n      id\n      name\n      abbreviation\n      context\n      top\n      status\n      rows {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n": typeof types.HomeCategoriesDocument,
     "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n    }\n  }\n": typeof types.ProfileDocument,
-    "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
+    "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n        startedOn\n        doneOn\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
     "\n  mutation AccountSignOut {\n    signOut\n  }\n": typeof types.AccountSignOutDocument,
     "\n  query AdminShellViewer {\n    viewer {\n      roles\n      permissions\n    }\n  }\n": typeof types.AdminShellViewerDocument,
     "\n  mutation SaveAttribute($input: JSON!) {\n    saveAttribute(input: $input) {\n      id\n    }\n  }\n": typeof types.SaveAttributeDocument,
@@ -52,7 +52,8 @@ type Documents = {
     "\n  mutation SaveAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": typeof types.SaveAnswersDocument,
     "\n  mutation FollowRoadmap($roadmapId: PublicID!) {\n    followRoadmap(roadmapId: $roadmapId) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n": typeof types.FollowRoadmapDocument,
     "\n  mutation SetHideInapplicable($roadmapId: PublicID!, $hide: Boolean!) {\n    setHideInapplicable(roadmapId: $roadmapId, hide: $hide) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n": typeof types.SetHideInapplicableDocument,
-    "\n  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n": typeof types.SetStepStatusDocument,
+    "\n  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n      doneOn\n    }\n  }\n": typeof types.SetStepStatusDocument,
+    "\n  mutation SetRoadmapStart($roadmapId: PublicID!, $startedOn: String) {\n    setRoadmapStart(roadmapId: $roadmapId, startedOn: $startedOn) {\n      roadmapId\n      startedOn\n    }\n  }\n": typeof types.SetRoadmapStartDocument,
     "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": typeof types.SaveProfileAnswersDocument,
     "\n  mutation UnpublishRoadmap($roadmapId: PublicID!) {\n    unpublishRoadmap(roadmapId: $roadmapId)\n  }\n": typeof types.UnpublishRoadmapDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": typeof types.SignOutDocument,
@@ -109,7 +110,7 @@ const documents: Documents = {
     "\n  query AdminUsers {\n    viewer {\n      id\n      email\n      permissions\n    }\n    users {\n      id\n      email\n      name\n      roles\n      providerRoles\n      disabled\n      lastSignInAt\n      createdAt\n      answers\n    }\n    attributes {\n      ...AttributeFields\n    }\n  }\n": types.AdminUsersDocument,
     "\n  query HomeCategories {\n    labels\n    categoryCards {\n      id\n      name\n      abbreviation\n      context\n      top\n      status\n      rows {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n": types.HomeCategoriesDocument,
     "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n    }\n  }\n": types.ProfileDocument,
-    "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
+    "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n        startedOn\n        doneOn\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
     "\n  mutation AccountSignOut {\n    signOut\n  }\n": types.AccountSignOutDocument,
     "\n  query AdminShellViewer {\n    viewer {\n      roles\n      permissions\n    }\n  }\n": types.AdminShellViewerDocument,
     "\n  mutation SaveAttribute($input: JSON!) {\n    saveAttribute(input: $input) {\n      id\n    }\n  }\n": types.SaveAttributeDocument,
@@ -133,7 +134,8 @@ const documents: Documents = {
     "\n  mutation SaveAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": types.SaveAnswersDocument,
     "\n  mutation FollowRoadmap($roadmapId: PublicID!) {\n    followRoadmap(roadmapId: $roadmapId) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n": types.FollowRoadmapDocument,
     "\n  mutation SetHideInapplicable($roadmapId: PublicID!, $hide: Boolean!) {\n    setHideInapplicable(roadmapId: $roadmapId, hide: $hide) {\n      roadmapId\n      hideInapplicable\n    }\n  }\n": types.SetHideInapplicableDocument,
-    "\n  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n": types.SetStepStatusDocument,
+    "\n  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n      doneOn\n    }\n  }\n": types.SetStepStatusDocument,
+    "\n  mutation SetRoadmapStart($roadmapId: PublicID!, $startedOn: String) {\n    setRoadmapStart(roadmapId: $roadmapId, startedOn: $startedOn) {\n      roadmapId\n      startedOn\n    }\n  }\n": types.SetRoadmapStartDocument,
     "\n  mutation SaveProfileAnswers($answers: JSON!) {\n    saveAnswers(answers: $answers) {\n      answers\n    }\n  }\n": types.SaveProfileAnswersDocument,
     "\n  mutation UnpublishRoadmap($roadmapId: PublicID!) {\n    unpublishRoadmap(roadmapId: $roadmapId)\n  }\n": types.UnpublishRoadmapDocument,
     "\n  mutation SignOut {\n    signOut\n  }\n": types.SignOutDocument,
@@ -249,7 +251,7 @@ export function graphql(source: "\n  query Profile {\n    attributes {\n      ..
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
+export function graphql(source: "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n        startedOn\n        doneOn\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"): (typeof documents)["\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n        startedOn\n        doneOn\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -345,7 +347,11 @@ export function graphql(source: "\n  mutation SetHideInapplicable($roadmapId: Pu
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n"): (typeof documents)["\n  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n    }\n  }\n"];
+export function graphql(source: "\n  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n      doneOn\n    }\n  }\n"): (typeof documents)["\n  mutation SetStepStatus($roadmapId: PublicID!, $nodeId: String!, $status: String) {\n    setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {\n      roadmapId\n      progress\n      doneOn\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetRoadmapStart($roadmapId: PublicID!, $startedOn: String) {\n    setRoadmapStart(roadmapId: $roadmapId, startedOn: $startedOn) {\n      roadmapId\n      startedOn\n    }\n  }\n"): (typeof documents)["\n  mutation SetRoadmapStart($roadmapId: PublicID!, $startedOn: String) {\n    setRoadmapStart(roadmapId: $roadmapId, startedOn: $startedOn) {\n      roadmapId\n      startedOn\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

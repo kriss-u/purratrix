@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ConditionClause, upgradeLegacyCondition } from './conditions.ts'
+import { RelativeDue } from './due.ts'
 
 /** Node types that older roadmaps used for the start and end of the route. They are converted into start and end lines on steps when a document is read. */
 export const LEGACY_MARKER_TYPES = ['start', 'end']
@@ -35,6 +36,8 @@ const NodeContentShape = z.object({
   condition: z.array(ConditionClause).default([]),
   /** A kind of deadline (priority, regular, ...). It follows the roadmap's term unless `date` is set, which overrides it for this step. */
   deadline: z.object({ type: z.string(), date: z.iso.date().optional() }).optional(),
+  /** A deadline that differs per person: so long after they started, or after they finished another step (see `due.ts`). A step has this or `deadline`. */
+  due: RelativeDue.optional(),
   /** A note for a condition the facets cannot say, such as "If you have AP credit". It is drawn on the step after who it is for. */
   conditionText: z.string().max(80).optional(),
   rule: z.null().default(null),
@@ -66,7 +69,7 @@ export const EdgeRef = z.object({ bucketId: z.string(), edgeId: z.string() })
 export type NodeRefT = z.infer<typeof NodeRef>
 
 /** The fields of a step that a link can inherit, and so can be overridden. The step's id, parent and stage are always the roadmap's own. */
-export const INHERITED_NODE_FIELDS = ['title', 'details', 'links', 'checkedOn', 'condition', 'deadline', 'conditionText', 'typeKey', 'anytime', 'autoFit', 'startLine', 'endLine', 'titlePos', 'x', 'y', 'w', 'h'] as const
+export const INHERITED_NODE_FIELDS = ['title', 'details', 'links', 'checkedOn', 'condition', 'deadline', 'due', 'conditionText', 'typeKey', 'anytime', 'autoFit', 'startLine', 'endLine', 'titlePos', 'x', 'y', 'w', 'h'] as const
 export const INHERITED_EDGE_FIELDS = ['connectorKey', 'sourceHandle', 'targetHandle', 'via', 'viaAuto'] as const
 /** How many levels of masters are followed: an instance of an instance of an instance of an instance. */
 export const MAX_REF_DEPTH = 4

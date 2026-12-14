@@ -1,4 +1,5 @@
 import { audienceLabel, type Attributes, type ConditionClauseT } from './conditions.ts'
+import { dueSentence, type RelativeDueT } from './due.ts'
 import { sized } from './outline.ts'
 import type { NodeSpec } from './render/types.ts'
 import type { RoadmapDocT } from './schema.ts'
@@ -25,8 +26,10 @@ export type ItemFields = {
   details?: string
   links?: { label: string; url: string }[]
   when?: ConditionClauseT[]
-  /** A kind of deadline's key; an empty string takes the deadline off. */
+  /** A kind of deadline's key; an empty string takes the deadline off. Setting one takes off a relative deadline. */
   deadline?: string
+  /** A deadline that differs per person; null takes it off. Setting one takes off a kind of deadline. */
+  due?: RelativeDueT | null
   /** A node type's key. */
   type?: string
 }
@@ -102,6 +105,7 @@ export function describeDoc(doc: Doc, attributes: Attributes): string {
     [
       n.content.condition.length ? `only for: ${describeWhen(n.content.condition, attributes)} [${n.content.condition.map((w) => `${w.facet} ${w.op} ${w.values.join(',')}`).join('; ')}]` : '',
       n.content.deadline ? `deadline: ${(n.content.deadline as { type: string }).type}` : '',
+      n.content.due ? `due: ${dueSentence(n.content.due, n.content.due.step ? doc.nodes.find((x) => x.id === n.content.due!.step)?.content.title : undefined)}${n.content.due.step ? ` [${n.content.due.step}]` : ''}` : '',
       n.content.details ? `details: ${n.content.details.replace(/\s+/g, ' ').slice(0, 160)}${n.content.details.length > 160 ? '…' : ''}` : '',
     ].filter(Boolean)
   steps.forEach((s, i) => {
@@ -135,15 +139,26 @@ function withFields(n: Node, f: ItemFields, ctx: EditContext): Node {
   if (f.links !== undefined) (content.links = f.links), changed.push('links')
   if (f.when !== undefined) (content.condition = f.when), changed.push('condition')
   if (f.deadline !== undefined) {
-    if (f.deadline) content.deadline = { type: f.deadline }
-    else delete content.deadline
+    if (f.deadline) {
+      content.deadline = { type: f.deadline }
+      delete content.due
+      changed.push('due')
+    } else delete content.deadline
     changed.push('deadline')
+  }
+  if (f.due !== undefined) {
+    if (f.due) {
+      content.due = f.due
+      delete content.deadline
+      changed.push('deadline')
+    } else delete content.due
+    changed.push('due')
   }
   const typeKey = f.type ?? n.typeKey
   if (f.type !== undefined) changed.push('typeKey')
   let out: Node = { ...n, typeKey, content }
   if (n.autoFit !== false && n.typeKey !== GROUP) {
-    const s = sized(n.id, typeKey, content.title, { details: content.details, when: content.condition, deadline: content.deadline ? (content.deadline as { type: string }).type : undefined }, ctx.specs, ctx.attributes)
+    const s = sized(n.id, typeKey, content.title, { details: content.details, when: content.condition, deadline: content.deadline ? (content.deadline as { type: string }).type : undefined, due: content.due }, ctx.specs, ctx.attributes)
     out = { ...out, w: s.w, h: s.h }
   }
   if (n.ref) out.overrides = [...new Set([...(n.overrides ?? []), ...changed])]
@@ -152,7 +167,7 @@ function withFields(n: Node, f: ItemFields, ctx: EditContext): Node {
 
 function newStep(ctx: EditContext, f: ItemFields & { title: string }): Node {
   const id = ctx.newId()
-  const s = sized(id, f.type ?? 'key_step', f.title, { details: f.details, links: f.links, when: f.when, deadline: f.deadline || undefined }, ctx.specs, ctx.attributes)
+  const s = sized(id, f.type ?? 'key_step', f.title, { details: f.details, links: f.links, when: f.when, deadline: f.deadline || undefined, due: f.deadline ? undefined : (f.due ?? undefined) }, ctx.specs, ctx.attributes)
   return { ...s, anytime: false } as Node
 }
 
@@ -330,7 +345,7 @@ export function docChanges(before: Doc, after: Doc): { added: string[]; changed:
   const was = new Map(before.nodes.filter((n) => n.typeKey !== GROUP).map((n) => [n.id, n]))
   const now = after.nodes.filter((n) => n.typeKey !== GROUP)
   const nowIds = new Set(now.map((n) => n.id))
-  const key = (n: Node) => JSON.stringify([n.typeKey, n.content.title, n.content.details, n.content.links, n.content.condition, n.content.deadline ?? null])
+  const key = (n: Node) => JSON.stringify([n.typeKey, n.content.title, n.content.details, n.content.links, n.content.condition, n.content.deadline ?? null, n.content.due ?? null])
   return {
     added: now.filter((n) => !was.has(n.id)).map((n) => n.id),
     changed: now.filter((n) => was.has(n.id) && key(was.get(n.id)!) !== key(n)).map((n) => n.id),

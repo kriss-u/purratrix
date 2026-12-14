@@ -3,7 +3,7 @@ import type { User } from '../users.ts'
 import { memberValues, type AttributeRecord, type MemberValues } from '../attributes.ts'
 import { builder } from '../builder.ts'
 import { and, eq } from 'drizzle-orm'
-import { getPersonal, getProgress } from '../personal.ts'
+import { getPersonal, getDoneDates, getProgress } from '../personal.ts'
 import type { CategoryRow } from '../categories.ts'
 import type { CategoryCard } from '../categoryTree.ts'
 import { db, roadmap, roadmapPublished } from '../db.ts'
@@ -224,13 +224,17 @@ CategoryCardRef.implement({
   }),
 })
 
-export const PersonalRef = builder.objectRef<{ roadmapId: string; hideInapplicable: boolean }>('PersonalRoadmap')
+export const PersonalRef = builder.objectRef<{ roadmapId: string; hideInapplicable: boolean; startedOn: string | null }>('PersonalRoadmap')
 PersonalRef.implement({
   fields: (t) => ({
     roadmapId: t.expose('roadmapId', { type: 'PublicID' }),
     hideInapplicable: t.exposeBoolean('hideInapplicable'),
     /** What the student has marked, by step id: { stepId: "done" | "in_progress" | "skipped" }. A step with no entry is not started. */
     progress: t.field({ type: 'JSON', resolve: (p, _args, ctx) => (ctx.viewer ? getProgress(ctx.viewer.id, p.roadmapId) : {}) }),
+    /** When the reader started on this roadmap (an ISO date), if they said: what deadlines "within so long of starting" count from. */
+    startedOn: t.exposeString('startedOn', { nullable: true }),
+    /** The day each step was marked done, by step id: { stepId: "2027-03-01" }. Deadlines counted from finishing a step count from these. */
+    doneOn: t.field({ type: 'JSON', resolve: (p, _args, ctx) => (ctx.viewer ? getDoneDates(ctx.viewer.id, p.roadmapId) : {}) }),
   }),
 })
 

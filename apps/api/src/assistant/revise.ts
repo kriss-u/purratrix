@@ -1,5 +1,6 @@
 import {
   addStep,
+  DUE_UNITS,
   addTask,
   ConditionClause,
   describeDoc,
@@ -16,6 +17,7 @@ import {
   type Edited,
   type NodeSpec,
   type Registry,
+  type RelativeDueT,
   type RoadmapDocT,
 } from '@purratrix/graph-core'
 import { formatDoc } from '@purratrix/graph-core/format'
@@ -44,6 +46,11 @@ const Fields = {
   deadline: Key.optional().describe('Key of a kind of deadline; empty string removes the deadline.'),
   links: Links.optional(),
   sources: Cites.optional().describe('Where this came from: source number, page, short exact quote.'),
+  due: z
+    .object({ amount: z.number().int().min(1).max(120), unit: z.enum(DUE_UNITS), after: z.string().max(64).describe('"start", or the id of the step it counts from.') })
+    .optional()
+    .describe('A deadline that depends on the person: so long after they started or after they finish a step. Replaces any kind of deadline.'),
+  remove_due: z.boolean().optional().describe('true takes off the deadline that depends on the person.'),
 }
 
 const TOOLS = {
@@ -146,7 +153,7 @@ export async function proposeRevision(input: ReviseInput): Promise<ReviseResult>
   const title = (id: string) => doc.nodes.find((n) => n.id === id)?.content.title ?? id
   const attrs = () => new Map([...catalog.attributes.map((a) => [a.key, { kind: a.kind, options: new Set(a.options.map((o) => o.key)) }] as const), ...proposals.attributes.map((a) => [a.key, { kind: a.kind, options: new Set(a.options.map((o) => o.key)) }] as const)])
   /** Refuses keys the site doesn't have and the run hasn't proposed, and citations of sources or pages that don't exist. */
-  const checkRefs = (f: { when?: z.infer<typeof When>; deadline?: string; type?: string; sources?: z.infer<typeof Cites> }) => {
+  const checkRefs = (f: { when?: z.infer<typeof When>; deadline?: string; type?: string; sources?: z.infer<typeof Cites>; due?: { after: string } }) => {
     const known = attrs()
     for (const w of f.when ?? []) {
       const a = known.get(w.facet)
@@ -155,6 +162,7 @@ export async function proposeRevision(input: ReviseInput): Promise<ReviseResult>
       if (a.kind === 'number' && (w.op === 'is' || w.op === 'isNot' || w.values.length !== 1 || !Number.isFinite(Number(w.values[0])))) throw new EditError(`"${w.facet}" is a number: use "lt" or "gte" with one number.`)
       if (a.kind === 'choice') for (const v of w.values) if (!a.options.has(v)) throw new EditError(`"${w.facet}" has no option "${v}".`)
     }
+    if (f.due && f.due.after !== 'start' && !doc.nodes.some((n) => n.id === f.due!.after && !n.parentId)) throw new EditError(`"${f.due.after}" is not a step to count a deadline from. Use "start" or a step id.`)
     if (f.deadline && ![...catalog.deadlineKinds, ...proposals.deadlineKinds].some((d) => d.key === f.deadline)) throw new EditError(`Kind of deadline "${f.deadline}" does not exist. Use a listed one or propose_deadline_kind first.`)
     for (const c of f.sources ?? []) {
       const s = sources.find((x) => x.number === c.source)
@@ -166,6 +174,9 @@ export async function proposeRevision(input: ReviseInput): Promise<ReviseResult>
     if (id && list?.length) cites.set(id, list)
   }
   const after = (a: string) => (a === 'start' ? null : a)
+  /** The tools' form of a relative deadline ("start" or a step id) as a document holds it. */
+  const dueOf = (d: { amount: number; unit: (typeof DUE_UNITS)[number]; after: string } | undefined): RelativeDueT | undefined =>
+    d && (d.after === 'start' ? { amount: d.amount, unit: d.unit, after: 'start' } : { amount: d.amount, unit: d.unit, after: 'step', step: d.after })
   const configKeyTaken = (kind: 'attributes' | 'periods' | 'deadlineKinds', key: string) => [...catalog[kind], ...proposals[kind]].some((x) => x.key === key)
 
   /** Applies one tool call to the working copy. Returns the answer for the model and a line for the editor's activity list. */
@@ -193,15 +204,16 @@ export async function proposeRevision(input: ReviseInput): Promise<ReviseResult>
         case 'add_step': {
           const f = parsed.data as z.infer<(typeof TOOLS)['add_step']['args']>
           checkRefs(f)
-          const e = addStep(doc, ctx, after(f.after), f)
+          const e = addStep(doc, ctx, after(f.after), { ...f, due: dueOf(f.due) })
           cite(e.id, f.sources)
           return edit(e, `Added step “${f.title}” ${f.after === 'start' ? 'at the start' : `after “${title(f.after)}”`}`)
         }
         case 'update_item': {
-          const { id, sources: s, ...f } = parsed.data as z.infer<(typeof TOOLS)['update_item']['args']>
-          checkRefs({ ...f, sources: s })
+          const { id, sources: s, due, remove_due, ...f } = parsed.data as z.infer<(typeof TOOLS)['update_item']['args']>
+          checkRefs({ ...f, due, sources: s })
+          if (due?.after === id) throw new EditError('A step cannot count its deadline from itself.')
           const was = title(id)
-          const e = updateItem(doc, ctx, id, f)
+          const e = updateItem(doc, ctx, id, { ...f, ...(due ? { due: dueOf(due) } : remove_due ? { due: null } : {}) })
           cite(id, s)
           return edit(e, `Changed “${was}”${f.title && f.title !== was ? ` to “${f.title}”` : ''}`)
         }

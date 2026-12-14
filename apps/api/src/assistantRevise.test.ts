@@ -129,3 +129,24 @@ test('the steps of an answer still arriving are read as each one is finished', (
   assert.equal(completedSteps(full).length, 2)
   assert.equal(completedSteps('{"summary": "no steps yet"').length, 0)
 })
+
+test('the model sets deadlines that depend on the person, counted from the start or from another step', async () => {
+  const provider = new FakeProvider([
+    {
+      toolCalls: calls(
+        ['update_item', { id: 'p-s2', due: { amount: 2, unit: 'years', after: 'start' } }],
+        ['update_item', { id: 'p-s3', due: { amount: 6, unit: 'months', after: 'p-s2' } }],
+        ['update_item', { id: 'p-s3', due: { amount: 1, unit: 'weeks', after: 'p-s3' } }],
+        ['update_item', { id: 'p-s2', due: { amount: 1, unit: 'weeks', after: 'nowhere' } }],
+      ),
+    },
+    { toolCalls: calls(['update_item', { id: 'p-s2', remove_due: true }], ['finish', { summary: 'Set the deadlines.' }]) },
+  ])
+  const done = await run(provider).result
+  const due = (id: string) => done.doc.nodes.find((n) => n.id === id)!.content.due
+  assert.equal(due('p-s2'), undefined, 'remove_due takes it off')
+  assert.deepEqual(due('p-s3'), { amount: 6, unit: 'months', after: 'step', step: 'p-s2' })
+  const answers = provider.requests[1]!.messages.filter((m) => m.role === 'tool').map((m) => String(m.content))
+  assert.match(answers[2]!, /cannot count its deadline from itself/)
+  assert.match(answers[3]!, /nowhere\\" is not a step/)
+})

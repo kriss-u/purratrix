@@ -4,6 +4,7 @@ import { importItem } from './linkOps.ts'
 import { fitNodeWidth, minNodeHeight } from './render/nodeMetrics.ts'
 import type { NodeSpec } from './render/types.ts'
 import type { RoadmapDocT } from './schema.ts'
+import { DUE_UNITS, dueLabel, type RelativeDueT } from './due.ts'
 
 /**
  * Where a step or task came from: a source by its number in the list the author (or the assistant) was given, and the page and a short quote when
@@ -30,13 +31,29 @@ export const TaskOutline = z.object({
 })
 export type TaskOutline = z.infer<typeof TaskOutline>
 
-/** A step on the main route. `stage` starts a new stage at this step; `deadline` is the key of a kind of deadline. */
+/**
+ * A deadline that differs per person (see due.ts), in an outline: counted from the start, or from finishing another step of the outline, by its number
+ * (1 is the first step).
+ */
+export const OutlineDue = z.object({
+  amount: z.number().int().min(1).max(120),
+  unit: z.enum(DUE_UNITS),
+  after: z.enum(['start', 'step']),
+  step: z.number().int().min(1).max(60).optional(),
+})
+export type OutlineDueT = z.infer<typeof OutlineDue>
+
+/**
+ * A step on the main route. `stage` starts a new stage at this step; `deadline` is the key of a kind of deadline, the same date for everyone in a term;
+ * `due` is a deadline that depends on the person. A step has one or the other.
+ */
 export const StepOutline = z.object({
   title: Title,
   details: Details,
   links: z.array(Link).max(10).optional(),
   when: z.array(ConditionClause).max(8).optional(),
   deadline: z.string().max(64).optional(),
+  due: OutlineDue.optional(),
   stage: z.string().trim().min(1).max(120).optional(),
   tasks: z.array(TaskOutline).max(20).optional(),
   sources: z.array(OutlineCite).max(8).optional(),
@@ -68,19 +85,19 @@ const TASK_GAP = 18
 /** Space between two items of a bucket. */
 const ITEM_GAP = 72
 
-const content = (title: string, o: { details?: string; links?: { label: string; url: string }[]; when?: ConditionClauseT[]; deadline?: string }) => ({
+const content = (title: string, o: { details?: string; links?: { label: string; url: string }[]; when?: ConditionClauseT[]; deadline?: string; due?: RelativeDueT }) => ({
   title,
   details: o.details ?? '',
   links: o.links ?? [],
   condition: o.when ?? [],
   rule: null,
-  ...(o.deadline && { deadline: { type: o.deadline } }),
+  ...(o.deadline ? { deadline: { type: o.deadline } } : o.due ? { due: o.due } : {}),
 })
 
 /** A step sized the way the editor sizes one: as wide as its title on one line, and tall enough for its condition and deadline. */
 export function sized(id: string, typeKey: string, title: string, o: Parameters<typeof content>[1], specs: Specs, attributes: Attributes, minW = 112) {
   const c = content(title, o)
-  const deco = { conditionText: conditionPill(c, attributes), deadlineLabel: o.deadline ? 'Sep 30' : undefined }
+  const deco = { conditionText: conditionPill(c, attributes), deadlineLabel: o.deadline ? 'Sep 30' : o.due ? dueLabel(o.due, 'x'.repeat(18)) : undefined }
   const w = fitNodeWidth(title, specs[typeKey], minW, deco)
   const h = minNodeHeight(title, w, specs[typeKey], deco)
   return { source: 'inline' as const, id, typeKey, x: 0, y: 0, w, h, anytime: typeKey === 'anytime', autoFit: true, content: c }
@@ -134,7 +151,13 @@ const TURN_OUT = 40
  */
 export function outlineToDoc(outline: RoadmapOutline, specs: Specs, attributes: Attributes): RoadmapDocT {
   const p = outline.id
-  const steps = outline.steps.map((s, i) => sized(`${p}-s${i + 1}`, 'key_step', s.title, s, specs, attributes))
+  // A due date counted from another step names it by number here; in the document it names the step's id. One naming no other step is dropped.
+  const due = (d: OutlineDueT | undefined, i: number): RelativeDueT | undefined => {
+    if (!d) return undefined
+    if (d.after === 'start') return { amount: d.amount, unit: d.unit, after: 'start' }
+    return d.step && d.step !== i + 1 && d.step <= outline.steps.length ? { amount: d.amount, unit: d.unit, after: 'step', step: `${p}-s${d.step}` } : undefined
+  }
+  const steps = outline.steps.map((s, i) => sized(`${p}-s${i + 1}`, 'key_step', s.title, { ...s, due: due(s.due, i) }, specs, attributes))
   const goal = sized(`${p}-goal`, 'milestone', outline.goal.title, outline.goal, specs, attributes)
   const route: { node: Node; step?: StepOutline }[] = [...steps.map((node, i) => ({ node: node as Node, step: outline.steps[i] })), { node: goal as Node }]
 

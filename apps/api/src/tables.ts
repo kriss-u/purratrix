@@ -338,6 +338,8 @@ export const userRoadmap = pgTable(
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
     /** Whether steps that do not apply are left out of the map (true) or only faded (false). */
     hideInapplicable: boolean('hide_inapplicable').notNull().default(false),
+    /** When they started on this roadmap, as they gave it: what relative deadlines ("within two years of starting") count from. */
+    startedOn: date('started_on'),
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.roadmapId] })],
@@ -358,6 +360,8 @@ export const stepProgress = pgTable(
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
     nodeId: text('node_id').notNull(),
     status: text('status').notNull(),
+    /** The day a step was marked done (null for any other mark): what deadlines counted from finishing this step count from. */
+    doneOn: date('done_on'),
     updatedAt: timestamp('updated_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [

@@ -1,14 +1,15 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
+import { z } from 'zod'
 import { isStepStatus, type StepStatus } from '@purratrix/graph-core'
 import { db, roadmapPublished, stepProgress, userRoadmap } from './db.ts'
 
-export type PersonalState = { roadmapId: string; hideInapplicable: boolean }
+export type PersonalState = { roadmapId: string; hideInapplicable: boolean; startedOn: string | null }
 
 /** The student's own copy of a roadmap, or null if they have not made one. */
 export async function getPersonal(userId: string, roadmapId: string): Promise<PersonalState | null> {
   const [row] = await db.select().from(userRoadmap).where(and(eq(userRoadmap.userId, userId), eq(userRoadmap.roadmapId, roadmapId))).limit(1)
-  return row ? { roadmapId, hideInapplicable: row.hideInapplicable } : null
+  return row ? { roadmapId, hideInapplicable: row.hideInapplicable, startedOn: row.startedOn } : null
 }
 
 /**
@@ -21,7 +22,7 @@ export async function ensurePersonal(userId: string, roadmapId: string, hideInap
     .values({ userId, roadmapId, hideInapplicable: hideInapplicable ?? false })
     .onConflictDoUpdate({ target: [userRoadmap.userId, userRoadmap.roadmapId], set: hideInapplicable === undefined ? { userId } : { hideInapplicable } })
     .returning()
-  return { roadmapId, hideInapplicable: row!.hideInapplicable }
+  return { roadmapId, hideInapplicable: row!.hideInapplicable, startedOn: row!.startedOn }
 }
 
 /** What the student has marked on a roadmap, by step id. */
@@ -45,7 +46,35 @@ export async function setStepStatus(userId: string, roadmapId: string, nodeId: s
   else
     await db
       .insert(stepProgress)
-      .values({ userId, roadmapId, nodeId, status })
-      .onConflictDoUpdate({ target: [stepProgress.userId, stepProgress.roadmapId, stepProgress.nodeId], set: { status, updatedAt: new Date() } })
+      .values({ userId, roadmapId, nodeId, status, doneOn: status === 'done' ? today() : null })
+      .onConflictDoUpdate({
+        target: [stepProgress.userId, stepProgress.roadmapId, stepProgress.nodeId],
+        // Marking a done step done again keeps the day it was first done; any other mark clears it.
+        set: { status, updatedAt: new Date(), doneOn: status === 'done' ? sql`coalesce(case when ${stepProgress.status} = 'done' then ${stepProgress.doneOn} end, ${today()}::date)` : null },
+      })
   return personal
+}
+
+/** Today in UTC, as an ISO date. Readers' time zones are not known yet, so a step marked done late in the evening may count as the next day. */
+const today = () => new Date().toISOString().slice(0, 10)
+
+/** The day each step was marked done, by step id, for deadlines counted from finishing a step. */
+export async function getDoneDates(userId: string, roadmapId: string): Promise<Record<string, string>> {
+  const rows = await db.select({ nodeId: stepProgress.nodeId, doneOn: stepProgress.doneOn }).from(stepProgress).where(and(eq(stepProgress.userId, userId), eq(stepProgress.roadmapId, roadmapId), eq(stepProgress.status, 'done')))
+  return Object.fromEntries(rows.filter((r) => r.doneOn).map((r) => [r.nodeId, r.doneOn!]))
+}
+
+/** A start date as a reader may give it: a real ISO date, not before 1950 nor more than a year ahead. Null clears it. */
+export const StartedOn = z.iso
+  .date()
+  .refine((d) => d >= '1950-01-01' && d <= new Date(Date.now() + 366 * 86_400_000).toISOString().slice(0, 10), 'Choose a date between 1950 and a year from now')
+  .nullable()
+
+/** Sets when the reader started on a roadmap (or clears it), making their copy of the roadmap if they had none. */
+export async function setStartedOn(userId: string, roadmapId: string, startedOn: string | null): Promise<PersonalState> {
+  const parsed = StartedOn.safeParse(startedOn)
+  if (!parsed.success) throw new GraphQLError('Choose a date between 1950 and a year from now', { extensions: { code: 'BAD_USER_INPUT' } })
+  await ensurePersonal(userId, roadmapId)
+  await db.update(userRoadmap).set({ startedOn: parsed.data }).where(and(eq(userRoadmap.userId, userId), eq(userRoadmap.roadmapId, roadmapId)))
+  return (await getPersonal(userId, roadmapId))!
 }

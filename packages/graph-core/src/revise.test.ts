@@ -148,3 +148,16 @@ test('placing what changed fits the new steps in without moving the others much'
     assert.ok(!overlap, `${a.content.title} does not sit on ${n.content.title}`)
   }
 })
+
+test('relative deadlines: set, swapped with a kind of deadline, shown to the model and counted as a change', () => {
+  const before = start()
+  let doc = updateItem(before, ctx, 'p-s3', { due: { amount: 6, unit: 'months', after: 'step', step: 'p-s2' } }).doc
+  assert.deepEqual(doc.nodes.find((n) => n.id === 'p-s3')!.content.due, { amount: 6, unit: 'months', after: 'step', step: 'p-s2' })
+  assert.match(describeDoc(doc, {}), /\[p-s3\] "Defend the proposal" \(key_step\); due: Within 6 months of finishing “Pass the qualifier” \[p-s2\]/)
+  assert.deepEqual(docChanges(before, doc).changed, ['p-s3'])
+  doc = updateItem(doc, ctx, 'p-s3', { deadline: 'proposal_due' }).doc
+  assert.equal(doc.nodes.find((n) => n.id === 'p-s3')!.content.due, undefined, 'a kind of deadline replaces a relative one')
+  doc = updateItem(doc, ctx, 'p-s3', { due: { amount: 2, unit: 'years', after: 'start' } }).doc
+  assert.equal(doc.nodes.find((n) => n.id === 'p-s3')!.content.deadline, undefined, '... and the other way round')
+  sound(doc)
+})
