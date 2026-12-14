@@ -18,13 +18,29 @@ async function roadmapsUsing(type: string): Promise<number> {
   return result.rows[0]?.n ?? 0
 }
 
+/** A kind of deadline as the admin's list shows it. */
+export type DeadlineTypeListing = typeof deadlineType.$inferSelect & {
+  /** How many roadmaps have a step of this kind, in their draft or published version. */
+  inUse: number
+}
+
+/** A kind of deadline as an admin saves it. */
+export type DeadlineTypeInput = {
+  /** Its key: a lower-case letter, then up to 31 lower-case letters, digits and underscores. Fixed once made. */
+  key: string
+  /** Its name. */
+  name: string
+  /** What it is for; left out keeps the saved one. */
+  description?: string | null
+}
+
 /** The active kinds of deadline, in order. */
 export async function loadDeadlineTypes() {
   return db.select().from(deadlineType).where(eq(deadlineType.state, 'active')).orderBy(asc(deadlineType.position), asc(deadlineType.name))
 }
 
 /** Every kind of deadline, archived ones included, with the number of roadmaps whose draft or published version has a step of that kind. */
-export async function listDeadlineTypes() {
+export async function listDeadlineTypes(): Promise<DeadlineTypeListing[]> {
   const rows = await db.select().from(deadlineType).orderBy(asc(deadlineType.position), asc(deadlineType.name))
   return Promise.all(rows.map(async (r) => ({ ...r, inUse: await roadmapsUsing(r.key) })))
 }
@@ -33,7 +49,7 @@ export async function listDeadlineTypes() {
  * Creates a kind of deadline, or renames one and brings it back if it was archived. The key is fixed once made, since steps refer to it. When it
  * falls is set per schedule. A description left out keeps the saved one.
  */
-export async function saveDeadlineType(input: { key: string; name: string; description?: string | null }) {
+export async function saveDeadlineType(input: DeadlineTypeInput) {
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(input.key)) throw bad('The key must start with a letter and use only lowercase letters, numbers and underscores')
   const name = input.name.trim()
   if (!name || name.length > 60) throw bad('Give the deadline a name of up to 60 characters')

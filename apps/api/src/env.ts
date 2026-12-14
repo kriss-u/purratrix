@@ -21,12 +21,19 @@ const list = z
       .filter(Boolean),
   )
 
+/** Every setting the API reads from the environment, with its default. `.env.example` lists them all. */
 const EnvSchema = z.object({
+  /** `production` turns on the strict checks: secure cookies, no development keys, no plain-HTTP provider, no introspection. */
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /** The Postgres connection string. */
   DATABASE_URL: z.string(),
+  /** The Valkey (or Redis) connection string, for sessions, rate limits, the job queue and run events. */
   REDIS_URL: z.string().default('redis://localhost:6379'),
+  /** The port the API listens on. */
   PORT: z.coerce.number().int().default(4000),
+  /** The address the API listens on. */
   HOST: z.string().default('0.0.0.0'),
+  /** How much the API logs. */
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
   /** The URL people open in the browser, with no trailing slash. Redirects, cookies and CSRF checks are built from it. */
@@ -46,17 +53,22 @@ const EnvSchema = z.object({
 
   /** Keys HMACs the API computes itself (rate-limit buckets and the like). Sessions are opaque ids, not signed values. */
   SESSION_SECRET: secret('SESSION_SECRET', 'dev-only-session-secret-0123456789abcdef'),
-  /** Seconds a session may sit unused before it ends, and the most it can live in total. */
+  /** Seconds a session may sit unused before it ends. A week by default. */
   SESSION_IDLE_TTL: z.coerce.number().int().positive().default(60 * 60 * 24 * 7),
+  /** Seconds a session may live in total, however much it is used. Thirty days by default. */
   SESSION_ABSOLUTE_TTL: z.coerce.number().int().positive().default(60 * 60 * 24 * 30),
+  /** Send the session cookie only over HTTPS. On in production; turn it off only for local development over plain HTTP. */
   COOKIE_SECURE: z.stringbool().default(isProduction),
 
   /** The OpenID Connect provider. Defaults point at the Keycloak realm from docker-compose.yml. */
   OIDC_ISSUER: z.url().default('http://localhost:8080/realms/purratrix'),
   /** Where the API itself reaches the provider when that differs from the public issuer (inside Docker, say). Issuer checks still use OIDC_ISSUER. */
   OIDC_INTERNAL_ISSUER: z.url().optional(),
+  /** The client id Purratrix is registered under at the provider. */
   OIDC_CLIENT_ID: z.string().default('purratrix'),
+  /** The client's secret at the provider. Required in production. */
   OIDC_CLIENT_SECRET: secret('OIDC_CLIENT_SECRET', 'dev-only-oidc-client-secret-0123456789abcdef'),
+  /** The scopes asked for at sign-in, space-separated. */
   OIDC_SCOPES: z.string().default('openid email profile'),
   /**
    * A claim in the ID token holding role names. Roles found there are granted on top of the ones given in Purratrix. Defaults to `roles`, the
@@ -88,17 +100,21 @@ const EnvSchema = z.object({
   AI_BASE_URL: z.url().optional().transform((v) => v?.replace(/\/+$/, '')),
   /** Sent as a bearer token. Local servers such as Ollama need none. */
   AI_API_KEY: z.string().optional(),
+  /** The model's name, as the service knows it (`gemini-2.5-flash`, `llama3.1`). Set it with AI_BASE_URL or not at all. */
   AI_MODEL: z.string().optional(),
   /** Ask for JSON with `response_format: json_object`. Turn it off for a server that refuses the field; answers are still checked. */
   AI_JSON_MODE: z.stringbool().default(true),
-  /** The most a run may send in one request (sources included), its longest answer, and runs a day for the whole site, to keep the bill known. */
+  /** The most tokens a run may send in one request, sources included. Larger sources are refused before anything is sent, to keep the bill known. */
   AI_MAX_CONTEXT_TOKENS: z.coerce.number().int().min(2000).default(100_000),
+  /** The most tokens one answer may have. */
   AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).default(8000),
+  /** Runs a day for the whole site. 0 lets nobody start one. */
   AI_MAX_RUNS_PER_DAY: z.coerce.number().int().min(0).default(50),
   /** Seconds to wait for one answer. Local models on a small machine can be slow. */
   AI_TIMEOUT_SECONDS: z.coerce.number().int().min(10).default(300),
-  // A revision calls the model again after each round of edits, sending the whole conversation each time: these cap one run's total and its rounds.
+  /** The most tokens one revision may use in all. A revision sends the whole conversation again after each round of edits, so this grows quickly. */
   AI_MAX_RUN_TOKENS: z.coerce.number().int().min(2000).default(400_000),
+  /** The most times one revision may call the model. */
   AI_MAX_TOOL_STEPS: z.coerce.number().int().min(1).max(100).default(25),
   /** Work through queued runs inside the API process. Turn it off when `node src/worker.ts` runs them in a process of its own. */
   AI_WORKER: z.stringbool().default(true),
@@ -113,5 +129,7 @@ if (!parsed.success) {
   process.exit(1)
 }
 
+/** The API's settings, read from the environment once at start-up and checked. The process exits with a list of problems if any is wrong. */
 export const env = parsed.data
+/** The type of `env`. */
 export type Env = typeof env

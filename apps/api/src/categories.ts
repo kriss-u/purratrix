@@ -3,6 +3,8 @@ import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { category, db, roadmap, roadmapPublished, schedule } from './db.ts'
 import { buildTree, categoryCards, isActive, MAX_DEPTH, pathOf, placementProblem, subtree, type CategoryCard, type CategoryNode, type Tree } from './categoryTree.ts'
 import { cleanDescription } from './description.ts'
+import type { EffectiveSchedule } from './terms/schedules.ts'
+import type { RoadmapAccess } from './access.ts'
 
 /**
  * Turns a name into a URL slug. Apostrophes are dropped, so Master's becomes masters, not master-s.
@@ -39,8 +41,11 @@ export async function loadTree(tx: Executor = db): Promise<Tree> {
   return buildTree(rows)
 }
 
+/** A category as the admin's list shows it: the row, where it sits in the tree, and what it holds. */
 export type CategoryRow = CategoryNode & {
+  /** How deep it is: 1 at the top. */
   depth: number
+  /** The names from the top of the tree down to it, itself included. */
   path: string[]
   /** Roadmaps in this category itself. */
   roadmaps: number
@@ -51,7 +56,7 @@ export type CategoryRow = CategoryNode & {
   /** Whether a sub-category can go under this one without the tree getting too deep. */
   canHaveChildren: boolean
   /** The schedule roadmaps here follow unless they set their own: this category's, or the nearest one above it (`inherited`). */
-  schedule: { id: string; name: string; inherited: boolean; from: string | null } | null
+  schedule: EffectiveSchedule | null
 }
 
 /**
@@ -99,10 +104,18 @@ export async function categoryPaths(): Promise<Map<string, string[]>> {
   return new Map([...tree.byId.keys()].map((id) => [id, pathOf(tree, id)]))
 }
 
+/** A category a roadmap can go in, and the names from the top of the tree down to it. */
+export type CategoryPlace = {
+  /** The category's id. */
+  id: string
+  /** The names from the top down, itself included. */
+  path: string[]
+}
+
 /**
  * A category a roadmap can be put in, with its path, or a refusal. It and every category above it must be active.
  */
-export async function activeCategory(id: string, tx: Executor = db): Promise<{ id: string; path: string[] }> {
+export async function activeCategory(id: string, tx: Executor = db): Promise<CategoryPlace> {
   const tree = await loadTree(tx)
   if (!tree.byId.has(id) || !isActive(tree, id)) throw bad('Choose a category from the list')
   return { id, path: pathOf(tree, id) }
@@ -112,7 +125,7 @@ export async function activeCategory(id: string, tx: Executor = db): Promise<{ i
  * The home page cards (see categoryCards in categoryTree.ts), from the published roadmaps `visible` keeps: the ones the reader can open, so a card never
  * names a roadmap they are not allowed to see.
  */
-export async function homeCards(visible: <T extends { access: string; accessCondition: unknown }>(rows: T[]) => Promise<T[]>): Promise<CategoryCard[]> {
+export async function homeCards(visible: <T extends RoadmapAccess>(rows: T[]) => Promise<T[]>): Promise<CategoryCard[]> {
   const [tree, published] = await Promise.all([
     loadTree(),
     db
@@ -154,18 +167,27 @@ async function guarded<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** A category as an editor saves it. Each value is checked and cleaned here. */
+export type CategoryInput = {
+  /** The category to change; empty to add one. */
+  id?: string | null
+  /** Where a new category goes; empty for the top. Ignored when changing one (see moveCategory). */
+  parentId?: string | null
+  /** Its name. */
+  name: string
+  /** A short form of the name; left out keeps the saved one. */
+  abbreviation?: string | null
+  /** What it is for; left out keeps the saved one. */
+  description?: string | null
+  /** Whether the home page announces it; left out keeps the saved value. */
+  comingSoon?: boolean | null
+}
+
 /**
  * Adds a category under `parentId` (or at the top), at the end of its siblings; or, given `id`, renames it and sets its abbreviation, description and
  * whether it is announced (each left out keeps its saved value). Moving is separate (moveCategory), so a rename never moves anything by accident.
  */
-export async function saveCategory(input: {
-  id?: string | null
-  parentId?: string | null
-  name: string
-  abbreviation?: string | null
-  description?: string | null
-  comingSoon?: boolean | null
-}): Promise<string> {
+export async function saveCategory(input: CategoryInput): Promise<string> {
   const name = cleanName(input.name)
   const abbreviation = cleanAbbreviation(input.abbreviation)
   const description = cleanDescription(input.description)

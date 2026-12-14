@@ -13,10 +13,50 @@ import { redis } from '../redis.ts'
  *
  * Text in events may come from the model, so it is shown only as text. Events hold no database ids: steps by document id, sources by number.
  */
-export type RunEvent = { type: 'status' | 'text' | 'tool' | 'step' | 'usage' | 'preview' | 'done' | 'failed'; text?: string; ok?: boolean; n?: number }
+export type RunEvent = {
+  /** What happened (see above). */
+  type: 'status' | 'text' | 'tool' | 'step' | 'usage' | 'preview' | 'done' | 'failed'
+  /** What to show, for the kinds that say something. Cut to 2,000 characters. */
+  text?: string
+  /** For `tool`: whether the edit was made. */
+  ok?: boolean
+  /** For `usage` and `preview`: the count. */
+  n?: number
+}
+
+/** An event as read back, with its stream id. */
+export type StoredRunEvent = RunEvent & {
+  /** Its id in the stream, which a later read asks from. */
+  id: string
+}
+
+/** A page of a run's events. */
+export type RunEventPage = {
+  /** The events, oldest first. */
+  events: StoredRunEvent[]
+  /** The id to ask from next time; the same as asked when nothing is new. */
+  cursor: string | null
+}
+
+/** A log in memory, with what was written to it for a test to check. */
+export type MemoryLog = RunLog & {
+  /** Every event, in order. */
+  events: RunEvent[]
+  /** Every working copy, in order. */
+  previews: RoadmapDocT[]
+}
+
+/** Gathers the model's text into larger events (see `textStream`). */
+export type TextStream = {
+  /** Adds a piece of text, sending what has gathered when enough time has passed. */
+  push(delta: string): void
+  /** Sends what is left and waits until every event is written. */
+  flush(): Promise<void>
+}
 
 /** Where a run reports to. Valkey in the API; a list in tests. */
 export interface RunLog {
+  /** Adds an event. */
   emit(event: RunEvent): Promise<void>
   /** Keeps the working copy for the canvas overlay and announces it. */
   preview(doc: RoadmapDocT): Promise<void>
@@ -28,10 +68,12 @@ export interface RunLog {
 const KEEP_SECONDS = 24 * 60 * 60
 /** The most events kept for one run; older ones go first. */
 const MAX_EVENTS = 1000
+/** The longest text one event holds. */
 const MAX_TEXT = 2000
 
 const key = (runId: string, part: 'events' | 'preview' | 'stop') => `assistant:run:${runId}:${part}`
 
+/** The log of a run in Valkey: a capped stream of events, the latest working copy and the stop flag, all kept a day. */
 export function valkeyLog(runId: string): RunLog {
   let previews = 0
   const emit = async (event: RunEvent) => {
@@ -50,7 +92,7 @@ export function valkeyLog(runId: string): RunLog {
 }
 
 /** Events after `after` (an id from an earlier read), oldest first, with the id to ask from next time. */
-export async function readEvents(runId: string, after: string | null, limit = 200): Promise<{ events: (RunEvent & { id: string })[]; cursor: string | null }> {
+export async function readEvents(runId: string, after: string | null, limit = 200): Promise<RunEventPage> {
   const rows = await redis.xrange(key(runId, 'events'), after ? `(${after}` : '-', '+', 'COUNT', limit)
   const events = rows.flatMap(([id, fields]) => {
     try {
@@ -62,15 +104,19 @@ export async function readEvents(runId: string, after: string | null, limit = 20
   return { events, cursor: events.at(-1)?.id ?? after }
 }
 
+/** The run's latest working copy, while it is kept. */
 export async function readPreview(runId: string): Promise<RoadmapDocT | null> {
   const raw = await redis.get(key(runId, 'preview'))
   return raw ? (JSON.parse(raw) as RoadmapDocT) : null
 }
 
-export const requestStop = (runId: string) => redis.set(key(runId, 'stop'), '1', 'EX', KEEP_SECONDS)
+/** Asks a run to stop. It notices between model calls and keeps what it did so far. */
+export const requestStop = async (runId: string): Promise<void> => {
+  await redis.set(key(runId, 'stop'), '1', 'EX', KEEP_SECONDS)
+}
 
 /** A log that keeps everything in memory, for tests and for code that runs a proposal without a queue. */
-export function memoryLog(stopAfter?: () => boolean): RunLog & { events: RunEvent[]; previews: RoadmapDocT[] } {
+export function memoryLog(stopAfter?: () => boolean): MemoryLog {
   const events: RunEvent[] = []
   const previews: RoadmapDocT[] = []
   return {
@@ -88,7 +134,7 @@ export function memoryLog(stopAfter?: () => boolean): RunLog & { events: RunEven
 /**
  * Passes the model's text on in pieces of a few words, at most twice a second, rather than one event per token. `flush` sends what is left.
  */
-export function textStream(log: RunLog, everyMs = 500) {
+export function textStream(log: RunLog, everyMs = 500): TextStream {
   let pending = ''
   let last = 0
   let sending: Promise<void> = Promise.resolve()

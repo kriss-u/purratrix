@@ -6,6 +6,7 @@ import { roadmap, roadmapSource } from '../tables.ts'
 import { extractText, SourceError, type SourceErrorCode } from './extract.ts'
 import { fetchSource } from './fetchUrl.ts'
 
+/** The most sources one roadmap may have, so a run's request stays a size a model can read. */
 export const MAX_SOURCES_PER_ROADMAP = 20
 
 /** What editors are told for each refusal. None of it repeats the file, the page or the server's answer. */
@@ -25,7 +26,45 @@ export function sourceGraphQLError(e: unknown): unknown {
   return e
 }
 
-export type SourceSummary = { id: string; kind: string; name: string; url: string | null; contentType: string; chars: number; pages: number; fetchedAt: Date }
+/** A source as editors see it in the list, without its text. */
+export type SourceSummary = {
+  /** The source's id. */
+  id: string
+  /** `file` for an upload, `url` for a web page. */
+  kind: string
+  /** Its file name, or the page's host and last path part. */
+  name: string
+  /** Where a web page was fetched from; null for a file. */
+  url: string | null
+  /** The type its text was read as, such as `application/pdf`. */
+  contentType: string
+  /** How many characters of text were read. */
+  chars: number
+  /** How many pages it has (1 for a source without pages). */
+  pages: number
+  /** When the text was read. */
+  fetchedAt: Date
+}
+
+/** A file an editor uploaded. */
+export type UploadedFile = {
+  /** Its name, as the browser sent it. */
+  name: string
+  /** Its type, as the browser sent it. The bytes are sniffed first; the type and name only settle what the bytes leave open. */
+  contentType: string
+  /** Its bytes. */
+  bytes: Uint8Array
+}
+
+/** A source's text, for a run. */
+export type SourceText = {
+  /** The source's id. */
+  id: string
+  /** Its name. */
+  name: string
+  /** Its text, one entry a page. */
+  pages: string[]
+}
 
 async function roomFor(roadmapId: string) {
   const [found] = await db.select({ id: roadmap.id }).from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
@@ -65,7 +104,7 @@ function summary(r: typeof roadmapSource.$inferSelect): SourceSummary {
 }
 
 /** Reads an uploaded file and keeps its text as a source of the roadmap. */
-export async function addFileSource(roadmapId: string, userId: string, file: { name: string; contentType: string; bytes: Uint8Array }): Promise<SourceSummary> {
+export async function addFileSource(roadmapId: string, userId: string, file: UploadedFile): Promise<SourceSummary> {
   await roomFor(roadmapId)
   return store(roadmapId, userId, { kind: 'file', name: cleanName(file.name), url: null, contentType: file.contentType, bytes: file.bytes })
 }
@@ -79,12 +118,13 @@ export async function addUrlSource(roadmapId: string, userId: string, url: strin
   return store(roadmapId, userId, { kind: 'url', name: `${u.hostname}: ${name}`.slice(0, 200), url: got.url, contentType: got.contentType, bytes: got.bytes })
 }
 
+/** A roadmap's sources, oldest first. */
 export async function listSources(roadmapId: string): Promise<SourceSummary[]> {
   return (await db.select().from(roadmapSource).where(eq(roadmapSource.roadmapId, roadmapId)).orderBy(asc(roadmapSource.createdAt))).map(summary)
 }
 
 /** The sources' text, for a run. */
-export async function sourceTexts(roadmapId: string, ids?: string[]): Promise<{ id: string; name: string; pages: string[] }[]> {
+export async function sourceTexts(roadmapId: string, ids?: string[]): Promise<SourceText[]> {
   const rows = await db.select().from(roadmapSource).where(eq(roadmapSource.roadmapId, roadmapId)).orderBy(asc(roadmapSource.createdAt))
   return rows.filter((r) => !ids || ids.includes(r.id)).map((r) => ({ id: r.id, name: r.name, pages: r.textPages as string[] }))
 }

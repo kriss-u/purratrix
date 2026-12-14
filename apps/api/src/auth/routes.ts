@@ -38,6 +38,7 @@ const flowCookie = { path: '/', httpOnly: true, sameSite: 'lax' as const, secure
 /** The URL the provider sent the browser back to, rebuilt on PUBLIC_URL so a forged Host header cannot change what is checked. */
 const currentUrl = (req: FastifyRequest) => new URL(req.url, env.PUBLIC_URL)
 
+/** Registers the sign-in, callback, sign-out and back-channel logout routes under `/auth`. */
 export async function authRoutes(app: FastifyInstance) {
   // Logout tokens arrive form-encoded. Parsed here only, so no other route accepts form bodies.
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: 16 * 1024 }, (_req, body, done) => {

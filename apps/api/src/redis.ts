@@ -4,7 +4,14 @@ import { env } from './env.ts'
 /**
  * The shared connection to Valkey (or Redis). Sessions, rate limits and short-lived sign-in state live here.
  */
-export const newRedis = (options: { maxRetriesPerRequest?: number | null } = {}) =>
+/** How to open a connection. */
+export type RedisOptions = {
+  /** How many times a command is retried while reconnecting; null retries for ever, which BullMQ requires. Defaults to 3. */
+  maxRetriesPerRequest?: number | null
+}
+
+/** Opens a new connection; BullMQ needs connections of its own. */
+export const newRedis = (options: RedisOptions = {}): Redis =>
   new Redis(env.REDIS_URL, {
     // Connect on first use, so scripts that only import the schema (print-schema) do not hold the process open.
     lazyConnect: true,
@@ -12,4 +19,5 @@ export const newRedis = (options: { maxRetriesPerRequest?: number | null } = {})
     maxRetriesPerRequest: options.maxRetriesPerRequest === undefined ? 3 : options.maxRetriesPerRequest,
   })
 
+/** The connection everything else shares. */
 export const redis = newRedis()

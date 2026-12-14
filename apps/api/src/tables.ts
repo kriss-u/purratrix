@@ -1,12 +1,19 @@
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
+/**
+ * The node and connector types: how each kind of step and line is drawn, what it means to readers, and its key. Admins edit them under Node types.
+ */
 export const registryEntry = pgTable(
   'registry_entry',
   {
+    /** `node` for a node type, `connector` for a connector type. */
     kind: text('kind').notNull(),
+    /** The type's key, which documents store. Never changes once made. */
     key: text('key').notNull(),
+    /** How it is drawn (graph-core's `NodeSpec` or `ConnectorSpec`). */
     spec: jsonb('spec').notNull(),
+    /** `active`, or `archived` to keep it out of the editor's palette while documents that use it still draw. */
     state: text('state').notNull().default('active'),
     /**
      * The key that picks this node type or connector from the keyboard: one capital letter or digit, pressed after a leader key (T for a node type, L for a line).
@@ -31,11 +38,15 @@ export const registryEntry = pgTable(
 export const period = pgTable(
   'period',
   {
+    /** The period's key, which terms store. */
     key: text('key').primaryKey(),
+    /** Its name, such as Fall. */
     name: text('name').notNull(),
     /** What it is for, in plain text, for editors and the assistant (see description.ts). */
     description: text('description'),
+    /** Order in the admin's list. */
     position: integer('position').notNull().default(0),
+    /** `active`, or `archived` to keep it from new terms while terms that use it keep working. */
     state: text('state').notNull().default('active'),
   },
   (t) => [
@@ -50,11 +61,15 @@ export const period = pgTable(
 export const deadlineType = pgTable(
   'deadline_type',
   {
+    /** The kind's key, which steps store in `content.deadline.type`. */
     key: text('key').primaryKey(),
+    /** Its name, such as Priority deadline. */
     name: text('name').notNull(),
     /** What it is for, in plain text, for editors and the assistant (see description.ts). */
     description: text('description'),
+    /** Order in the admin's list. */
     position: integer('position').notNull().default(0),
+    /** `active`, or `archived` to keep it from new steps while steps that use it keep their dates. */
     state: text('state').notNull().default('active'),
   },
   (t) => [
@@ -72,10 +87,13 @@ export const deadlineType = pgTable(
 export const schedule = pgTable(
   'schedule',
   {
+    /** The schedule's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** Its name, such as Graduate admissions. */
     name: text('name').notNull(),
     /** What it is for, in plain text, for editors and the assistant (see description.ts). */
     description: text('description'),
+    /** When it was made. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [
@@ -89,17 +107,23 @@ export const schedule = pgTable(
 export const deadlineRule = pgTable(
   'deadline_rule',
   {
+    /** The schedule the rule belongs to. */
     scheduleId: uuid('schedule_id')
       .notNull()
       .references(() => schedule.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The kind of deadline it dates. */
     deadlineTypeKey: text('deadline_type_key')
       .notNull()
       .references(() => deadlineType.key, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The period it dates it in. */
     periodKey: text('period_key')
       .notNull()
       .references(() => period.key, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The month, 1 to 12. */
     month: integer('month').notNull(),
+    /** The day of the month, 1 to 31; a day past the month's end falls on its last day. */
     day: integer('day').notNull(),
+    /** Years from the term's year, -2 to 1: the Fall 2027 priority deadline in December 2026 is -1. */
     yearOffset: integer('year_offset').notNull().default(0),
   },
   (t) => [
@@ -110,11 +134,15 @@ export const deadlineRule = pgTable(
   ],
 )
 
+/** The category tree, up to four levels deep: where roadmaps are listed, and what the home page's cards and filters are made of. */
 export const category = pgTable(
   'category',
   {
+    /** The category's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** The category above it; empty at the top of the tree. */
     parentId: uuid('parent_id'),
+    /** Its name, unique among its siblings ignoring case. */
     name: text('name').notNull(),
     /** A short form of the name, such as CSE for Computer Science and Engineering. */
     abbreviation: text('abbreviation'),
@@ -129,7 +157,9 @@ export const category = pgTable(
     comingSoon: boolean('coming_soon').notNull().default(false),
     /** The schedule for everything under this category that does not set its own. Empty takes the parent's. A schedule in use cannot be deleted. */
     scheduleId: uuid('schedule_id').references(() => schedule.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    /** `active` or `archived`. */
     state: text('state').notNull().default('active'),
+    /** When it was made. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [
@@ -144,22 +174,29 @@ export const category = pgTable(
   ],
 )
 
+/** A roadmap: where it is listed, its term and schedule, who can open it, and which version is published. Its documents are in `roadmap_version`. */
 export const roadmap = pgTable('roadmap', {
+  /** The roadmap's id. */
   id: uuid('id').primaryKey().default(sql`uuidv7()`),
+  /** The last part of its web address, `/roadmaps/<slug>`. */
   slug: text('slug').notNull().unique('roadmap_slug_key'),
+  /** Its title. */
   title: text('title').notNull(),
   /** Where the roadmap is listed. A category that holds roadmaps cannot be deleted. */
   categoryId: uuid('category_id')
     .notNull()
     .references(() => category.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+  /** Unused; always `{}`. Kept from before roadmaps had terms and categories, so old rows still read. */
   context: jsonb('context').notNull().default({}),
   /** A schedule for this roadmap alone, in place of the one its category passes down. Empty follows the category. */
   scheduleId: uuid('schedule_id').references(() => schedule.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
   /** The term the roadmap is for: a period and a year, such as Fall 2027. Both empty until one is chosen. */
   periodKey: text('period_key').references(() => period.key, { onDelete: 'restrict', onUpdate: 'cascade' }),
+  /** The year of its term; empty exactly when `period_key` is. */
   termYear: integer('term_year'),
   /** When true the term, schedule and deadline dates cannot be changed. Publishing locks them, and an editor can unlock them. */
   deadlinesLocked: boolean('deadlines_locked').notNull().default(false),
+  /** The version readers see; empty while nothing is published. */
   publishedVersionId: uuid('published_version_id'),
   /**
    * Who can open the published roadmap: everyone (guests too), anyone signed in, or only people whose attributes match `accessCondition`. The API
@@ -168,6 +205,7 @@ export const roadmap = pgTable('roadmap', {
   access: text('access').notNull().default('public'),
   /** For `cohorts`: clauses on admin- or sign-in-set attributes, by attribute and option key (never ids), that must all hold. */
   accessCondition: jsonb('access_condition').notNull().default([]),
+  /** When it was made. */
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 }, (t) => [
   check('roadmap_access_check', sql`${t.access} in ('public', 'signedIn', 'cohorts')`),
@@ -178,41 +216,59 @@ export const roadmap = pgTable('roadmap', {
 export const roadmapDeadline = pgTable(
   'roadmap_deadline',
   {
+    /** The roadmap the date is for. */
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The kind of deadline it dates. */
     deadlineTypeKey: text('deadline_type_key')
       .notNull()
       .references(() => deadlineType.key, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    /** The date, overriding what the schedule says for the roadmap's term. */
     date: date('date', { mode: 'string' }).notNull(),
   },
   (t) => [primaryKey({ name: 'roadmap_deadline_pkey', columns: [t.roadmapId, t.deadlineTypeKey] })],
 )
 
+/** The versions of a roadmap's document: at most one draft, the published one, and the ones published before it. */
 export const roadmapVersion = pgTable(
   'roadmap_version',
   {
+    /** The version's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** The roadmap it is a version of. */
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** 1 for the first version, counting up. */
     number: integer('number').notNull(),
+    /** `draft`, `published` or `archived` (published before, since replaced). */
     state: text('state').notNull(),
+    /** Counts the draft's saves: a save names the rev it was read at and is refused if another came in between. */
     rev: integer('rev').notNull().default(0),
+    /** The document (graph-core's `RoadmapDoc`), without bucket ids, which are in `roadmap_version_link`. */
     doc: jsonb('doc').notNull(),
+    /** An optional name for the version. Nothing sets it yet. */
     label: text('label'),
+    /** When it was made. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [unique('roadmap_version_roadmap_id_number_key').on(t.roadmapId, t.number)],
 )
 
+/** The published version of each roadmap, compiled once at publish time, so reading a roadmap is a single row. */
 export const roadmapPublished = pgTable('roadmap_published', {
+  /** The roadmap. */
   roadmapId: uuid('roadmap_id')
     .primaryKey()
     .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  /** The version it was compiled from. */
   versionId: uuid('version_id').notNull(),
+  /** How many times it has been compiled: it is compiled again when the roadmap's dates or a bucket it links to change. */
   compileRev: integer('compile_rev').notNull(),
+  /** The compiled graph (graph-core's `CompiledGraph`), with bucket links read in. */
   graph: jsonb('graph').notNull(),
+  /** When it was compiled. */
   compiledAt: timestamp('compiled_at', { precision: 3 }).notNull().defaultNow(),
 })
 
@@ -221,26 +277,37 @@ export const roadmapPublished = pgTable('roadmap_published', {
  * Roadmaps follow the newest published version of the bucket. Its content lives in `bucket_version`.
  */
 export const bucket = pgTable('bucket', {
+  /** The bucket's id. */
   id: uuid('id').primaryKey().default(sql`uuidv7()`),
+  /** The last part of its address in the admin. */
   slug: text('slug').notNull().unique('bucket_slug_key'),
+  /** Its title. */
   title: text('title').notNull(),
+  /** `active` or `archived`. */
   state: text('state').notNull().default('active'),
+  /** When it was made. */
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })
 
+/** The versions of a bucket's document, as `roadmap_version` is for roadmaps. */
 export const bucketVersion = pgTable(
   'bucket_version',
   {
+    /** The version's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** The bucket it is a version of. */
     bucketId: uuid('bucket_id')
       .notNull()
       .references(() => bucket.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** 1 for the first version, counting up. */
     number: integer('number').notNull(),
     /** draft, published or archived. Roadmaps always follow the newest published version. */
     state: text('state').notNull(),
+    /** Counts the draft's saves, as for roadmaps. */
     rev: integer('rev').notNull().default(0),
     /** A roadmap document that also lists the importable `items`. */
     doc: jsonb('doc').notNull(),
+    /** When it was made. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [unique('bucket_version_bucket_id_number_key').on(t.bucketId, t.number)],
@@ -254,11 +321,15 @@ export const bucketVersion = pgTable(
 export const roadmapVersionLink = pgTable(
   'roadmap_version_link',
   {
+    /** The roadmap version whose document has the link. */
     versionId: uuid('version_id')
       .notNull()
       .references(() => roadmapVersion.id, { onDelete: 'cascade' }),
+    /** `node` for a linked step, `edge` for a linked connector. */
     elementKind: text('element_kind').notNull(),
+    /** The step's or connector's id in the document. */
     elementId: text('element_id').notNull(),
+    /** The bucket it is linked to. */
     bucketId: uuid('bucket_id')
       .notNull()
       .references(() => bucket.id, { onDelete: 'restrict' }),
@@ -274,11 +345,15 @@ export const roadmapVersionLink = pgTable(
 export const bucketVersionLink = pgTable(
   'bucket_version_link',
   {
+    /** The bucket version whose document has the link. */
     versionId: uuid('version_id')
       .notNull()
       .references(() => bucketVersion.id, { onDelete: 'cascade' }),
+    /** `node` for a linked step, `edge` for a linked connector. */
     elementKind: text('element_kind').notNull(),
+    /** The step's or connector's id in the document. */
     elementId: text('element_id').notNull(),
+    /** The bucket it is linked to. */
     bucketId: uuid('bucket_id')
       .notNull()
       .references(() => bucket.id, { onDelete: 'restrict' }),
@@ -294,7 +369,9 @@ export const bucketVersionLink = pgTable(
 export const siteLabel = pgTable(
   'site_label',
   {
+    /** The label's key (graph-core's `LabelKey`). */
     key: text('key').primaryKey(),
+    /** What it says instead of the default: 1 to 40 characters. */
     value: text('value').notNull(),
   },
   (t) => [check('site_label_value_check', sql`char_length(${t.value}) between 1 and 40`)],
@@ -305,6 +382,7 @@ export const siteLabel = pgTable(
  * Their attribute values (what they said about themselves, or what an admin or the provider set) are in `member_attribute`.
  */
 export const appUser = pgTable('app_user', {
+  /** The person's id. */
   id: uuid('id').primaryKey().default(sql`uuidv7()`),
   /** The provider's issuer and subject, `<iss>|<sub>`: the stable key for a person. Null only for accounts made before single sign-on. */
   subject: text('subject').unique('app_user_subject_key'),
@@ -318,7 +396,9 @@ export const appUser = pgTable('app_user', {
   providerRoles: text('provider_roles').array().notNull().default(sql`'{}'::text[]`),
   /** A disabled account cannot sign in and its sessions end at once. */
   disabled: boolean('disabled').notNull().default(false),
+  /** When they last signed in; empty if never. */
   lastSignInAt: timestamp('last_sign_in_at', { precision: 3 }),
+  /** When the account was made: at their first sign-in, or when an admin added them. */
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })
 
@@ -330,9 +410,11 @@ export const appUser = pgTable('app_user', {
 export const userRoadmap = pgTable(
   'user_roadmap',
   {
+    /** The reader. */
     userId: uuid('user_id')
       .notNull()
       .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The roadmap. */
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
@@ -340,6 +422,7 @@ export const userRoadmap = pgTable(
     hideInapplicable: boolean('hide_inapplicable').notNull().default(false),
     /** When they started on this roadmap, as they gave it: what relative deadlines ("within two years of starting") count from. */
     startedOn: date('started_on'),
+    /** When they started following it. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.roadmapId] })],
@@ -352,16 +435,21 @@ export const userRoadmap = pgTable(
 export const stepProgress = pgTable(
   'step_progress',
   {
+    /** The reader. */
     userId: uuid('user_id')
       .notNull()
       .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The roadmap. */
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The step's id in the roadmap's document. */
     nodeId: text('node_id').notNull(),
+    /** `in_progress`, `done` or `skipped`. */
     status: text('status').notNull(),
     /** The day a step was marked done (null for any other mark): what deadlines counted from finishing this step count from. */
     doneOn: date('done_on'),
+    /** When it was last marked. */
     updatedAt: timestamp('updated_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [
@@ -377,8 +465,11 @@ export const stepProgress = pgTable(
 export const attribute = pgTable(
   'attribute',
   {
+    /** The attribute's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** Its key, which step conditions in documents refer to. Never changes once made. */
     key: text('key').notNull().unique('attribute_key_key'),
+    /** Its name, such as Residency. */
     name: text('name').notNull(),
     /** The question a person is asked, as a sentence. */
     question: text('question').notNull(),
@@ -388,12 +479,17 @@ export const attribute = pgTable(
     kind: text('kind').notNull().default('choice'),
     min: doublePrecision('min'),
     max: doublePrecision('max'),
+    /** For a number: the hint in the empty field. */
     placeholder: text('placeholder'),
     /** Who gives the value: the person (self), an admin, or the identity provider at sign-in (idp, read from `idp_claim`). */
     source: text('source').notNull().default('self'),
+    /** For `idp`: the sign-in claim the value is read from. */
     idpClaim: text('idp_claim'),
+    /** Order in the admin's list. */
     position: integer('position').notNull().default(0),
+    /** `active` or `archived`. */
     state: text('state').notNull().default('active'),
+    /** When it was made. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [
@@ -409,15 +505,21 @@ export const attribute = pgTable(
 export const attributeOption = pgTable(
   'attribute_option',
   {
+    /** The option's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** The attribute it is an option of. */
     attributeId: uuid('attribute_id')
       .notNull()
       .references(() => attribute.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** Its key, which step conditions refer to. Never changes once made. */
     key: text('key').notNull(),
+    /** Its name, such as International. */
     label: text('label').notNull(),
     /** How a person says it about themselves, for the button that gives it: "I am an international student". */
     statement: text('statement'),
+    /** For an `idp` attribute: the claim value that puts someone in this option. */
     idpValue: text('idp_value'),
+    /** Order among the attribute's options. */
     position: integer('position').notNull().default(0),
   },
   (t) => [
@@ -432,15 +534,20 @@ export const attributeOption = pgTable(
 export const memberAttribute = pgTable(
   'member_attribute',
   {
+    /** The person. */
     userId: uuid('user_id')
       .notNull()
       .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The attribute. */
     attributeId: uuid('attribute_id')
       .notNull()
       .references(() => attribute.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** Their option, for a choice attribute. */
     optionId: uuid('option_id'),
     numberValue: doublePrecision('number_value'),
+    /** Who set it: `self`, `admin` or `idp`. */
     source: text('source').notNull(),
+    /** When it was last set. */
     updatedAt: timestamp('updated_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [
@@ -460,22 +567,31 @@ export const memberAttribute = pgTable(
 export const roadmapSource = pgTable(
   'roadmap_source',
   {
+    /** The source's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** The roadmap it is a source for. */
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** `file` for an upload, `url` for a web page. */
     kind: text('kind').notNull(),
+    /** The file's name or the page's title, as shown to editors. */
     name: text('name').notNull(),
     /** Where a web page was fetched from; empty for files. */
     url: text('url'),
+    /** The type the text was read as, such as `application/pdf`. */
     contentType: text('content_type').notNull(),
     /** Hex SHA-256 of the bytes that were read. */
     sha256: text('sha256').notNull(),
     /** The text, one string a page (a file with no pages is one page). */
     textPages: jsonb('text_pages').notNull(),
+    /** How many characters of text were read. */
     chars: integer('chars').notNull(),
+    /** When the text was read. */
     fetchedAt: timestamp('fetched_at', { precision: 3 }).notNull().defaultNow(),
+    /** The editor who added it; empty once their account is gone. */
     createdBy: uuid('created_by').references(() => appUser.id, { onDelete: 'set null', onUpdate: 'cascade' }),
+    /** When it was added. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [
@@ -493,15 +609,21 @@ export const roadmapSource = pgTable(
 export const stepSource = pgTable(
   'step_source',
   {
+    /** The citation's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** The roadmap whose draft has the step. */
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The step's id in the document. */
     nodeId: text('node_id').notNull(),
+    /** The source it came from. */
     sourceId: uuid('source_id')
       .notNull()
       .references(() => roadmapSource.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The page, from 1, when the source has pages. */
     page: integer('page'),
+    /** A short exact quote that supports it. */
     quote: text('quote'),
   },
   (t) => [index('step_source_roadmap_node_idx').on(t.roadmapId, t.nodeId), check('step_source_quote_check', sql`length(${t.quote}) <= 300`)],
@@ -514,12 +636,17 @@ export const stepSource = pgTable(
 export const assistantRun = pgTable(
   'assistant_run',
   {
+    /** The run's id. */
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    /** The roadmap it is for. */
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** `draft` (from sources), `revise` (change the draft) or `recheck` (scheduled check of sources). */
     kind: text('kind').notNull(),
+    /** `queued`, `running`, `ready` (to review), `applied`, `discarded` or `failed`. */
     status: text('status').notNull().default('queued'),
+    /** What the editor asked for. */
     instruction: text('instruction'),
     /** The draft's rev the run started from: applying fails if the draft has moved on since. */
     baseRev: integer('base_rev'),
@@ -531,12 +658,19 @@ export const assistantRun = pgTable(
     citations: jsonb('citations'),
     /** For a revision: the steps and tasks it adds, changes and removes, worked out when it finished, so the review still shows them after the draft moves on. */
     changes: jsonb('changes'),
+    /** What the model says it did. */
     summary: text('summary'),
+    /** Tokens sent to the model. */
     tokensIn: integer('tokens_in').notNull().default(0),
+    /** Tokens received from it. */
     tokensOut: integer('tokens_out').notNull().default(0),
+    /** Why it failed or stopped early, as a code (never the provider's text). */
     errorCode: text('error_code'),
+    /** The editor who started it; empty once their account is gone. */
     createdBy: uuid('created_by').references(() => appUser.id, { onDelete: 'set null', onUpdate: 'cascade' }),
+    /** When it was started. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+    /** When it finished, failed or was stopped. */
     finishedAt: timestamp('finished_at', { precision: 3 }),
   },
   (t) => [
@@ -551,10 +685,13 @@ export const assistantRun = pgTable(
 export const assistantRunSource = pgTable(
   'assistant_run_source',
   {
+    /** The run. */
     runId: uuid('run_id')
       .notNull()
       .references(() => assistantRun.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The number the model saw the source under, from 1. */
     number: integer('number').notNull(),
+    /** The source. */
     sourceId: uuid('source_id')
       .notNull()
       .references(() => roadmapSource.id, { onDelete: 'cascade', onUpdate: 'cascade' }),

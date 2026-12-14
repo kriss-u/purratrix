@@ -16,16 +16,27 @@ import { redis } from '../redis.ts'
 /** With HTTPS the `__Host-` prefix pins the cookie to this exact host and path, so a sibling subdomain cannot set or shadow it. */
 export const SESSION_COOKIE = env.COOKIE_SECURE ? '__Host-purratrix_session' : 'purratrix_session'
 
+/** What a session holds in Valkey: who it is for, and when it ends. Checked whenever it is read. */
 const SessionData = z.object({
+  /** The person signed in. */
   userId: z.uuid(),
   /** The provider's session id, for back-channel logout. */
   sid: z.string().optional(),
   /** Sent back to the provider on sign-out so it can end its own session without asking. */
   idToken: z.string().optional(),
+  /** When it began, in milliseconds since 1970. */
   createdAt: z.number(),
+  /** When it ends whatever happens (SESSION_ABSOLUTE_TTL after it began), in milliseconds since 1970. */
   expiresAt: z.number(),
 })
+/** What a session holds (see `SessionData`). */
 export type SessionData = z.infer<typeof SessionData>
+
+/** A session as read for a request, with the hash of its id, which is its key in Valkey. */
+export type ActiveSession = SessionData & {
+  /** The hash of the session id. The id itself is only ever in the cookie. */
+  hash: string
+}
 
 const key = (hash: string) => `session:${hash}`
 const sidKey = (sid: string) => `session-sid:${sid}`
@@ -61,7 +72,7 @@ function readCookie(req: FastifyRequest): string | null {
 }
 
 /** The session behind the request's cookie, sliding its idle timeout forward, or null. */
-export async function readSession(req: FastifyRequest): Promise<(SessionData & { hash: string }) | null> {
+export async function readSession(req: FastifyRequest): Promise<ActiveSession | null> {
   const id = readCookie(req)
   if (!id) return null
   const hash = hashId(id)

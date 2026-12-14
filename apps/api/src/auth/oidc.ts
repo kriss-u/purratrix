@@ -34,13 +34,39 @@ export function oidcConfig(): Promise<client.Configuration> {
   return configuration
 }
 
-export const callbackUrl = () => `${env.PUBLIC_URL}/auth/callback`
+/** Where the provider sends the browser back after sign-in. It must be registered with the provider exactly. */
+export const callbackUrl = (): string => `${env.PUBLIC_URL}/auth/callback`
 
 /** One sign-in attempt: what the callback must see again to accept the answer. */
-export type Flow = { state: string; nonce: string; verifier: string; next: string }
+export type Flow = {
+  /** A random value the provider sends back, tying the answer to this attempt (CSRF protection). */
+  state: string
+  /** A random value the ID token must carry, so an old token can't be replayed. */
+  nonce: string
+  /** The PKCE code verifier, proving the code exchange comes from whoever started the sign-in. */
+  verifier: string
+  /** Where to go after signing in: a path on this site, already checked with `safeNext`. */
+  next: string
+}
+
+/** How to start a sign-in. */
+export type SignInOptions = {
+  /** Open the provider's registration page instead of its login page, where the provider supports it. */
+  signUp?: boolean
+  /** Skip the provider's own page and go straight to one brokered provider (Keycloak's `kc_idp_hint`). */
+  idpHint?: string
+}
+
+/** The provider's address for this sign-in, and what the callback will check. */
+export type SignInStart = {
+  /** Where to send the browser. */
+  url: URL
+  /** What to keep for the callback. */
+  flow: Flow
+}
 
 /** Builds the URL that sends the browser to the provider, and the values the callback will check. */
-export async function beginSignIn(next: string, options: { signUp?: boolean; idpHint?: string } = {}): Promise<{ url: URL; flow: Flow }> {
+export async function beginSignIn(next: string, options: SignInOptions = {}): Promise<SignInStart> {
   const config = await oidcConfig()
   const flow: Flow = { state: client.randomState(), nonce: client.randomNonce(), verifier: client.randomPKCECodeVerifier(), next }
   const params: Record<string, string> = {
@@ -58,13 +84,21 @@ export async function beginSignIn(next: string, options: { signUp?: boolean; idp
   return { url: client.buildAuthorizationUrl(config, params), flow }
 }
 
+/** Who signed in, as the provider's ID token says. */
 export type SignInResult = {
+  /** `<issuer>|<subject>`: the stable key for the person, since a subject is unique only within its issuer. */
   subject: string
+  /** Their email address, lower case, if the provider sent one. */
   email: string | null
+  /** Whether the provider says it owns the address (`email_verified`). */
   emailVerified: boolean
+  /** Their name, or their user name when the provider has no name. */
   name: string
+  /** Role names from the claim OIDC_ROLES_CLAIM names, if any. */
   roles: string[]
+  /** The provider's session id, which a back-channel logout names to end this session. */
   sid?: string
+  /** The raw ID token, kept with the session for the logout hint. */
   idToken?: string
   /** Everything the ID token said, for attributes that read their value from a claim (see attributes.ts). Never logged or stored as is. */
   claims: Record<string, unknown>
@@ -113,11 +147,21 @@ let jwks: ReturnType<typeof createRemoteJWKSet> | null = null
 
 const BACKCHANNEL_EVENT = 'http://schemas.openid.net/event/backchannel-logout'
 
+/** What a verified back-channel logout token says. */
+export type LogoutToken = {
+  /** The provider session to end, if it names one. */
+  sid?: string
+  /** The person, if it names them. */
+  sub?: string
+  /** The token's id, remembered for a while so the same token can't be used twice. */
+  jti: string
+}
+
 /**
  * Checks a back-channel logout token (OIDC Back-Channel Logout 1.0, section 2.6): signed by the provider, meant for this client, recent,
  * carrying the logout event and no nonce. Returns its `sid` and `sub` and `jti` for the caller to act on.
  */
-export async function verifyLogoutToken(token: string): Promise<{ sid?: string; sub?: string; jti: string }> {
+export async function verifyLogoutToken(token: string): Promise<LogoutToken> {
   const config = await oidcConfig()
   const jwksUri = config.serverMetadata().jwks_uri
   if (!jwksUri) throw new Error('The provider publishes no JWKS')

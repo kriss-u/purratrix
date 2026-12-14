@@ -43,7 +43,15 @@ const MAX_REDIRECTS = 3
 const TIMEOUT_MS = 20_000
 const ACCEPTED = /^(text\/html|application\/xhtml\+xml|text\/plain|text\/markdown|application\/pdf|application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document)\b/i
 
-export type Fetched = { url: string; contentType: string; bytes: Uint8Array }
+/** What was fetched. */
+export type Fetched = {
+  /** Where it was in the end, after redirects. */
+  url: string
+  /** The type the server said it is. */
+  contentType: string
+  /** Its bytes. */
+  bytes: Uint8Array
+}
 
 /** Checks a URL before anything is fetched: http or https on the usual ports, no user name or password in it, and not an address literal that is blocked. */
 export function checkUrl(raw: string, anyPort = false): URL {

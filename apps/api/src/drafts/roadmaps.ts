@@ -26,7 +26,7 @@ async function chosenTerm(input: { period?: string | null; year?: number | null 
 async function insertRoadmap(
   tx: Executor,
   input: { title: string; categoryId: string; term: TermT | null; scheduleId?: string | null; doc?: RoadmapDocT; termDates?: Record<string, string> },
-) {
+): Promise<CreatedRoadmap> {
   const { path } = await activeCategory(input.categoryId, tx)
   const base = slugify(path.slice(-2).join(' ')) || 'roadmap'
   let slug = base
@@ -44,8 +44,40 @@ async function insertRoadmap(
   return { ...created!, categoryPath: path }
 }
 
+/** A roadmap just made, with the names of the categories it is in. */
+export type CreatedRoadmap = typeof roadmap.$inferSelect & {
+  /** The category names from the top of the tree down to its own. */
+  categoryPath: string[]
+}
+
+/** Where a new roadmap goes, and for which term. */
+export type RoadmapPlacement = {
+  /** The category it goes in. */
+  categoryId: string
+  /** The period of its term; empty for none. Set it with `year`. */
+  period?: string | null
+  /** The year of its term; empty for none. Set it with `period`. */
+  year?: number | null
+}
+
+/** A new roadmap: its title, where it goes, and its term. */
+export type NewRoadmapInput = RoadmapPlacement & {
+  /** Its title. */
+  title: string
+}
+
+/** What copying a category did. */
+export type ClonedCategory = {
+  /** The new category's id. */
+  categoryId: string
+  /** How many roadmaps were copied. */
+  copied: number
+  /** Always 0: every roadmap is copied, or nothing is. */
+  skipped: number
+}
+
 /** Creates a roadmap in a category, optionally for a term, with a unique slug, the schedule's dates for the term and an empty draft. */
-export async function createRoadmap(input: { title: string; categoryId: string; period?: string | null; year?: number | null }) {
+export async function createRoadmap(input: NewRoadmapInput): Promise<CreatedRoadmap> {
   const term = await chosenTerm(input)
   return db.transaction((tx) => insertRoadmap(tx, { title: input.title, categoryId: input.categoryId, term }))
 }
@@ -61,7 +93,7 @@ async function latestDoc(roadmapId: string): Promise<RoadmapDocT> {
  * source's own schedule if it has one. With the same term and schedule it keeps the source's dates; otherwise it gets the schedule's dates for the
  * term, and it is refused if a step follows a kind of deadline the schedule gives no date in that period (add the rule first).
  */
-export async function cloneRoadmap(sourceId: string, input: { categoryId: string; period?: string | null; year?: number | null }) {
+export async function cloneRoadmap(sourceId: string, input: RoadmapPlacement): Promise<CreatedRoadmap> {
   const [source] = await db.select().from(roadmap).where(eq(roadmap.id, sourceId)).limit(1)
   if (!source) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
   const term = await chosenTerm(input)
@@ -89,7 +121,7 @@ export async function cloneRoadmap(sourceId: string, input: { categoryId: string
  * Copies a category under a new name, next to itself, with its sub-categories and all of their roadmaps. Each roadmap copy keeps its term, schedule
  * and deadline dates and is an unpublished draft of the roadmap's newest document. Either everything is copied or nothing is.
  */
-export async function cloneCategory(sourceId: string, name: string) {
+export async function cloneCategory(sourceId: string, name: string): Promise<ClonedCategory> {
   return db.transaction(async (tx) => {
     const ids = await copyBranch(tx, sourceId, name)
     const roadmaps = await tx.select().from(roadmap).where(inArray(roadmap.categoryId, [...ids.keys()])).orderBy(asc(roadmap.createdAt))
