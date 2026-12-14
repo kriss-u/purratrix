@@ -66,8 +66,10 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
   const [health, setHealth] = useState('')
   const [access, setAccess] = useState('')
 
-  // Below the top-level category, which most lists share: two levels for a program and its level, more for a track under a level.
-  const nameOf = (r: RoadmapRow) => (within ? r.categoryPath.slice(within.length).join(', ') || r.title : r.categoryPath.length > 2 ? r.categoryPath.slice(1).join(', ') : placeLabel(r.categoryPath))
+  // The roadmap's own category, with the categories above it (below this page's, if it is a category page) as a muted trail.
+  const relative = (r: RoadmapRow) => r.categoryPath.slice(within?.length ?? 0)
+  const nameOf = (r: RoadmapRow) => relative(r).at(-1) ?? r.title
+  const trailOf = (r: RoadmapRow) => relative(r).slice(0, -1)
   const under = useMemo(() => categories.find((c) => c.id === categoryId)?.path, [categories, categoryId])
   const shown = useMemo(
     () =>
@@ -83,7 +85,7 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
     [roadmaps, under, level, status, health, access, search],
   )
   const { sorted, sort, toggle } = useTableSort(shown, {
-    name: (r) => nameOf(r),
+    name: (r) => relative(r).join(' › ') || r.title,
     term: (r) => (r.term ? termYearKey(r.term as TermT) : null),
     status: (r) => (r.isPublished ? 'Published' : 'Draft'),
     health: (r) => (r.needsReview ? 1 : 0),
@@ -130,7 +132,10 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
             )}
             {sorted.map((r) => (
               <Table.Row key={r.id}>
-                <Table.Cell pl="6" fontWeight="semibold">{nameOf(r)}</Table.Cell>
+                <Table.Cell pl="6">
+                  {trailOf(r).length > 0 && <Text fontSize="xs" color="fg.muted" lineHeight="1.2">{trailOf(r).join(' › ')}</Text>}
+                  <Text fontWeight="semibold">{nameOf(r)}</Text>
+                </Table.Cell>
                 <Table.Cell fontSize="sm" color="gray.700">{r.term ? termLabel(r.term as TermT) : 'Not set'}</Table.Cell>
                 <Table.Cell>
                   <Text as="span" bg={r.isPublished ? 'black' : 'transparent'} color={r.isPublished ? 'white' : 'black'} borderWidth="1px" borderColor="black" borderRadius="sm" px="2" py="0.5" fontSize="sm">

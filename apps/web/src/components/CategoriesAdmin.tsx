@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { graphql } from '@/gql'
 import { ArchiveIcon, ChevronDownIcon, CloneIcon, EditIcon, OpenIcon, PlusIcon, RevertIcon } from './editor/icons'
 import { matchesSearch, TableFilters } from './TableFilters'
+import { treeLayout, TreeCellContent } from './CategoryTree'
 
 const SaveCategoryMutation = graphql(`
   mutation SaveCategory($id: PublicID, $parentId: PublicID, $name: String!, $abbreviation: String, $comingSoon: Boolean) {
@@ -105,8 +106,17 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
   const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
   const busy = saving.loading || moving.loading || removing.loading || cloning.loading
 
-  // While searching the tree is flattened to the matches, each named with its full path.
-  const shown = search ? categories.filter((c) => matchesSearch(search, c.name, c.abbreviation)) : categories
+  // Categories whose sub-categories are folded away. While searching the tree is flattened to the matches, each with the path above it.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const tree = treeLayout(categories)
+  const shown = search ? categories.filter((c) => matchesSearch(search, c.name, c.abbreviation)) : categories.filter((c) => !tree.hidden(c, collapsed))
+  const toggle = (id: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  const parents = categories.filter((c) => tree.hasChildren(c))
   const siblings = (c: CategoryRow) => categories.filter((s) => (s.parentId ?? null) === (c.parentId ?? null))
   const below = (c: CategoryRow) => new Set(categories.filter((d) => c.path.every((n, i) => d.path[i] === n)).map((d) => d.id))
 
@@ -159,6 +169,12 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
       {pageError && <Text role="alert" color="fg.error" fontSize="sm">{pageError}</Text>}
 
       <TableFilters search={search} onSearch={setSearch} placeholder="Search name or abbreviation" shown={shown.length} total={categories.length} />
+      {!search && parents.length > 0 && (
+        <Flex gap="2" mt="-3">
+          <Button size="xs" variant="ghost" onClick={() => setCollapsed(new Set())} disabled={collapsed.size === 0}>Expand all</Button>
+          <Button size="xs" variant="ghost" onClick={() => setCollapsed(new Set(parents.map((c) => c.id)))} disabled={collapsed.size === parents.length}>Collapse all</Button>
+        </Flex>
+      )}
 
       <Box borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" overflowX="auto">
         <Table.Root size="lg" minW="max-content">
@@ -184,10 +200,19 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
               const parentArchived = !!c.parentId && categories.find((p) => p.id === c.parentId)?.state !== 'active'
               return (
                 <Table.Row key={c.id} opacity={archived ? 0.6 : 1}>
-                  <Table.Cell pl={search ? '6' : `${6 + (c.depth - 1) * 6}`} fontWeight={c.depth === 1 ? 'semibold' : 'medium'}>
-                    <NextLink href={`/admin/categories/${c.id}`} title={`Open ${c.name}`} style={{ textDecoration: 'underline' }}>
-                      {search ? c.path.join(' › ') : c.name}
-                    </NextLink>
+                  <Table.Cell pl="4" py="0" fontWeight={c.depth === 1 && !search ? 'semibold' : 'medium'}>
+                    <TreeCellContent
+                      guides={search ? [] : tree.guides(c)}
+                      expandable={!search && tree.hasChildren(c)}
+                      expanded={!collapsed.has(c.id)}
+                      onToggle={() => toggle(c.id)}
+                      label={c.name}
+                      trail={search ? c.path.slice(0, -1) : undefined}
+                    >
+                      <NextLink href={`/admin/categories/${c.id}`} title={`Open ${c.name}`} style={{ textDecoration: 'underline' }}>
+                        {c.name}
+                      </NextLink>
+                    </TreeCellContent>
                   </Table.Cell>
                   <Table.Cell>{c.abbreviation ?? <Text as="span" color="gray.500">Not set</Text>}</Table.Cell>
                   <Table.Cell color="gray.700" title={c.totalRoadmaps !== c.roadmaps ? `${c.roadmaps} here, the rest in categories under it` : undefined}>{c.totalRoadmaps}</Table.Cell>
