@@ -2,7 +2,6 @@
 
 import { Button } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { useRouter } from 'next/navigation'
 import { graphql } from '@/gql'
 
 const SignOutMutation = graphql(`
@@ -12,10 +11,9 @@ const SignOutMutation = graphql(`
 `)
 
 /**
- * Ends the session and goes to `to`: the editor sign in page unless told otherwise.
+ * Ends the session, then goes to the identity provider's end-session page so its session ends too (or home, if it has none).
  */
-export function SignOutButton({ to = '/admin/login' }: { to?: string }) {
-  const router = useRouter()
+export function SignOutButton() {
   const [signOut, { loading }] = useMutation(SignOutMutation)
   return (
     <Button
@@ -23,9 +21,8 @@ export function SignOutButton({ to = '/admin/login' }: { to?: string }) {
       variant="outline"
       loading={loading}
       onClick={async () => {
-        await signOut()
-        router.replace(to)
-        router.refresh()
+        const result = await signOut().catch(() => null)
+        window.location.assign(result?.data?.signOut ?? '/')
       }}
     >
       Sign out

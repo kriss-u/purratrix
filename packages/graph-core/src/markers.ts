@@ -1,4 +1,4 @@
-import { LEGACY_MARKER_TYPES, type LeadLineT, type RoadmapDocT } from './schema'
+import { LEGACY_MARKER_TYPES, type LeadLineT, type RoadmapDocT } from './schema.ts'
 
 type NodeLike = { id: string; typeKey: string; startLine?: unknown }
 type EdgeLike = { source: string; target: string; connectorKey: string }

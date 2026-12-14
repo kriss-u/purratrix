@@ -6,7 +6,7 @@ export const SNAP_REACH_PX = 6
 export const GUIDE_COLOR = '#f24e8f'
 export const NO_GUIDES = { lines: [] as Guide[], boxes: [] as GuideBox[] }
 
-export const DRAG_TYPE = 'application/x-ecm-palette'
+export const DRAG_TYPE = 'application/x-purratrix-palette'
 export const STAGE_KEY = '__stage__'
 
 export const HISTORY_LIMIT = 100

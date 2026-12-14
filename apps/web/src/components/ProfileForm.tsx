@@ -2,7 +2,7 @@
 
 import { Stack, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
-import { FACETS, type Answers } from '@ecm/graph-core'
+import type { Answers, Attributes } from '@purratrix/graph-core'
 import { useState } from 'react'
 import { FacetQuestions } from '@/components/FacetQuestions'
 import { graphql } from '@/gql'
@@ -15,14 +15,17 @@ const SaveAnswersMutation = graphql(`
   }
 `)
 
-/** Every question we can ask, with the student's current answers. Each press saves at once. */
-export function ProfileForm({ initial }: { initial: Answers }) {
+/** Every question we can ask, with the person's current values. Each press saves at once; values set by an admin or by sign-in are shown, not asked. */
+export function ProfileForm({ initial, attributes }: { initial: Answers; attributes: Attributes }) {
+  const locked = new Set(Object.keys(attributes).filter((k) => (attributes[k]!.source ?? 'self') !== 'self'))
   const [answers, setAnswers] = useState(initial)
   const [save, { loading, error }] = useMutation(SaveAnswersMutation)
   return (
     <Stack gap="4">
       <FacetQuestions
-        facets={Object.keys(FACETS)}
+        facets={Object.keys(attributes)}
+        attributes={attributes}
+        locked={locked}
         answers={answers}
         busy={loading}
         onAnswer={async (facet, value) => {

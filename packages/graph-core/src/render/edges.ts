@@ -1,6 +1,6 @@
-import type { CompiledEdge, CompiledNode } from '../compile'
-import { axisOfSide, orthogonalize, pathHits, routeAround } from '../route'
-import { type ConnectorSpec } from './types'
+import type { CompiledEdge, CompiledNode } from '../compile.ts'
+import { axisOfSide, orthogonalize, pathHits, routeAround } from '../route.ts'
+import { type ConnectorSpec } from './types.ts'
 
 /**
  * Builds an SVG path through the given points with rounded corners of the given radius.

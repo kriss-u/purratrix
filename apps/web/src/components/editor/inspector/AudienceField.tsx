@@ -1,5 +1,6 @@
 import { Checkbox, Input, Stack, Text } from '@chakra-ui/react'
-import { FACETS, audienceLabel, withClause, type ClauseOp, type ConditionClauseT } from '@ecm/graph-core'
+import { audienceLabel, withClause, type Attributes, type ClauseOp, type ConditionClauseT } from '@purratrix/graph-core'
+import { useRegistry } from '../RegistryContext'
 import { SelectField } from './SelectField'
 
 type Mode = 'all' | ClauseOp
@@ -7,16 +8,36 @@ type Mode = 'all' | ClauseOp
 /**
  * Who a step is for. For each question about the applicant (such as residency) the author picks everyone, only some answers, or everyone except some.
  * Several answers can be ticked. The words readers see are made from this, so they are never typed twice.
+ *
+ * Roadmap access reuses it with `attributes` narrowed to the ones people cannot answer themselves, and its own heading and wording.
  */
-export function AudienceField({ condition, onChange }: { condition: ConditionClauseT[]; onChange: (condition: ConditionClauseT[]) => void }) {
-  const label = audienceLabel(condition)
+export function AudienceField({
+  condition,
+  onChange,
+  attributes: only,
+  heading = 'Who needs this step?',
+  emptyText = 'Everyone. To make a step for some people only, define attributes under Admin, Attributes.',
+  summary = (label) => (label ? `Readers see: ${label}.` : 'Shown to everyone, with no condition.'),
+}: {
+  condition: ConditionClauseT[]
+  onChange: (condition: ConditionClauseT[]) => void
+  attributes?: Attributes
+  heading?: string
+  emptyText?: string
+  summary?: (label: string | undefined) => string
+}) {
+  const registryAttributes = useRegistry().attributes
+  const attributes = only ?? registryAttributes ?? {}
+  const label = audienceLabel(condition, attributes)
   return (
     <Stack gap="2">
-      <Text fontSize="sm" fontWeight="semibold">Who needs this step?</Text>
-      {Object.entries(FACETS).map(([key, facet]) => {
+      <Text fontSize="sm" fontWeight="semibold">{heading}</Text>
+      {Object.keys(attributes).length === 0 && <Text fontSize="sm" color="fg.muted">{emptyText}</Text>}
+      {Object.entries(attributes).map(([key, facet]) => {
         const clause = condition.find((c) => c.facet === key)
         const mode: Mode = clause?.op ?? 'all'
         const picked = clause?.values ?? []
+        const set = (op: ClauseOp | undefined, values: string[]) => onChange(withClause(condition, key, op, values))
         if (facet.kind === 'number') {
           // A number question (a GPA): everyone, or only those under or at/above a limit.
           const limit = picked[0] ?? ''
@@ -34,7 +55,6 @@ export function AudienceField({ condition, onChange }: { condition: ConditionCla
             </Stack>
           )
         }
-        const set = (op: ClauseOp | undefined, values: string[]) => onChange(withClause(condition, key, op, values))
         return (
           <Stack key={key} gap="2">
             <SelectField
@@ -69,7 +89,7 @@ export function AudienceField({ condition, onChange }: { condition: ConditionCla
           </Stack>
         )
       })}
-      <Text fontSize="xs" color="fg.muted">{label ? `Readers see: ${label}.` : 'Shown to everyone, with no condition.'}</Text>
+      <Text fontSize="xs" color="fg.muted">{summary(label)}</Text>
     </Stack>
   )
 }

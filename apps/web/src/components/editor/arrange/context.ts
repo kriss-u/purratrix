@@ -1,4 +1,4 @@
-import { DENSITIES, routeChain, type Density } from '@ecm/graph-core'
+import { DENSITIES, routeChain, type Density } from '@purratrix/graph-core'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
 import type { Box } from './shared'
 

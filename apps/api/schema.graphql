@@ -1,5 +1,28 @@
+type Attribute {
+  id: PublicID!
+  idpClaim: String
+  key: String!
+  kind: String!
+  max: Float
+  min: Float
+  name: String!
+  noun: String!
+  options: [AttributeOption!]!
+  placeholder: String
+  question: String!
+  source: String!
+  state: String!
+}
+
+type AttributeOption {
+  idpValue: String
+  key: String!
+  label: String!
+  statement: String
+}
+
 type Bucket {
-  id: ID!
+  id: PublicID!
   inUse: Int!
   isPublished: Boolean!
   items: Int!
@@ -9,28 +32,60 @@ type Bucket {
 }
 
 type BucketDraft {
-  bucketId: ID!
+  bucketId: PublicID!
   doc: JSON!
   isPublished: Boolean!
   problems: [String!]!
   rev: Int!
   title: String!
-  versionId: ID!
+  versionId: PublicID!
+}
+
+type Category {
+  abbreviation: String
+  canHaveChildren: Boolean!
+  comingSoon: Boolean!
+  depth: Int!
+  id: PublicID!
+  name: String!
+  ownSchedule: Boolean!
+  parentId: PublicID
+  path: [String!]!
+  position: Int!
+  published: Int!
+  roadmaps: Int!
+  schedule: ScheduleUse
+  state: String!
+  totalRoadmaps: Int!
+}
+
+type CategoryCard {
+  abbreviation: String
+  context: [String!]!
+  id: PublicID!
+  name: String!
+  rows: [CategoryCardRow!]!
+  status: String!
+  top: String
+}
+
+type CategoryCardRoadmap {
+  slug: String!
+  title: String!
+}
+
+type CategoryCardRow {
+  key: PublicID!
+  name: String!
+  roadmaps: [CategoryCardRoadmap!]!
+  status: String!
 }
 
 type DeadlineType {
   inUse: Int!
   key: String!
   name: String!
-  rules: JSON!
-  state: String!
-}
-
-type DegreeLevel {
-  abbreviation: String
-  inUse: Int!
-  key: String!
-  name: String!
+  position: Int!
   state: String!
 }
 
@@ -40,103 +95,97 @@ type DiscardDraftResult {
 }
 
 type Draft {
+  access: String!
+  accessCondition: JSON!
+  categoryPath: [String!]!
   deadlinesLocked: Boolean!
-  degree: String!
-  degreeLevel: String
   doc: JSON!
   isPublished: Boolean!
   issues: JSON!
-  program: String!
+  ownScheduleId: PublicID
   rev: Int!
-  roadmapId: ID!
+  roadmapId: PublicID!
+  schedule: ScheduleUse
   term: JSON
   termDates: JSON!
   title: String!
-  versionId: ID!
+  versionId: PublicID!
 }
 
 scalar JSON
 
 type Mutation {
-  archiveBucket(bucketId: ID!): Boolean!
-  archiveDeadlineType(key: String!): DeadlineType
-  archiveDegreeLevel(key: String!): DegreeLevel
-  archiveProgram(id: ID!): Boolean!
-  cloneProgram(id: ID!, name: String!): Program!
-  cloneRoadmap(degreeLevel: String!, programId: ID!, roadmapId: ID!, season: String!, year: Int!): RoadmapSummary!
-  copyDeadlineRules(fromLevel: String!, key: String!, toLevel: String!): DeadlineType!
+  archiveBucket(bucketId: PublicID!): Boolean!
+  archiveDeadlineType(archived: Boolean, key: String!): DeadlineType!
+  cloneCategory(id: PublicID!, name: String!): Category!
+  cloneRoadmap(categoryId: PublicID!, period: String, roadmapId: PublicID!, year: Int): RoadmapSummary!
+  copySchedule(id: PublicID!, name: String!): Schedule!
   createBucket(title: String!): Bucket!
-  createRoadmap(degreeLevel: String!, programId: ID!, season: String!, title: String!, year: Int!): RoadmapSummary!
-  discardDraft(roadmapId: ID!): DiscardDraftResult!
-  followRoadmap(roadmapId: ID!): PersonalRoadmap!
-  publishBucket(bucketId: ID!): PublishBucketResult!
-  publishRoadmap(confirmHeldBack: Boolean, roadmapId: ID!): PublishResult!
-  renameBucket(bucketId: ID!, title: String!): Boolean!
-  restoreBucket(bucketId: ID!): Boolean!
+  createRoadmap(categoryId: PublicID!, period: String, title: String!, year: Int): RoadmapSummary!
+  deleteCategory(id: PublicID!): Boolean!
+  deleteSchedule(id: PublicID!): Boolean!
+  discardDraft(roadmapId: PublicID!): DiscardDraftResult!
+  followRoadmap(roadmapId: PublicID!): PersonalRoadmap!
+  moveCategory(id: PublicID!, parentId: PublicID): Category!
+  publishBucket(bucketId: PublicID!): PublishBucketResult!
+  publishRoadmap(confirmHeldBack: Boolean, roadmapId: PublicID!): PublishResult!
+  renameBucket(bucketId: PublicID!, title: String!): Boolean!
+  reorderAttributes(ids: [PublicID!]!): Boolean!
+  reorderCategories(ids: [PublicID!]!): Boolean!
+  reorderPeriods(keys: [String!]!): [Period!]!
+  restoreBucket(bucketId: PublicID!): Boolean!
   saveAnswers(answers: JSON!): Viewer!
-  saveBucketDraft(baseRev: Int!, bucketId: ID!, doc: JSON!): SaveBucketResult!
-  saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
-  saveDegreeLevel(abbreviation: String, key: String!, name: String!): DegreeLevel!
-  saveDraft(baseRev: Int!, doc: JSON!, roadmapId: ID!): SaveDraftResult!
+  saveAttribute(input: JSON!): Attribute!
+  saveBucketDraft(baseRev: Int!, bucketId: PublicID!, doc: JSON!): SaveBucketResult!
+  saveCategory(abbreviation: String, comingSoon: Boolean, id: PublicID, name: String!, parentId: PublicID): Category!
+  saveDeadlineType(key: String!, name: String!): DeadlineType!
+  saveDraft(baseRev: Int!, doc: JSON!, roadmapId: PublicID!): SaveDraftResult!
+  saveName(name: String!): Viewer!
   saveNodeType(border: String!, borderWidth: Float!, fill: String!, group: String!, key: String!, meaning: String!, name: String!, order: Int): RegistryEntry!
-  saveProgram(abbreviation: String, id: ID, name: String!): Program!
-  setDeadlinesLocked(locked: Boolean!, roadmapId: ID!): TermState!
-  setHideInapplicable(hide: Boolean!, roadmapId: ID!): PersonalRoadmap!
-  setProgramListing(college: String, comingSoon: Boolean!, id: ID!, levels: [String!]!): Program!
-  setRoadmapTerm(degreeLevel: String!, roadmapId: ID!, season: String!, year: Int!): TermState!
-  setStepStatus(nodeId: String!, roadmapId: ID!, status: String): PersonalRoadmap!
-  setTermDate(date: String, roadmapId: ID!, type: String!): TermState!
-  signIn(email: String!, password: String!): Viewer!
-  signOut: Boolean!
-  signUp(email: String!, name: String!, password: String!): Viewer!
-  unpublishRoadmap(roadmapId: ID!): Boolean!
+  savePeriod(key: String!, name: String!): Period!
+  saveSchedule(id: PublicID, name: String!): Schedule!
+  setAttributeArchived(archived: Boolean!, id: PublicID!): Attribute!
+  setCategoryArchived(archived: Boolean!, id: PublicID!): Category!
+  setCategorySchedule(id: PublicID!, scheduleId: PublicID): Category!
+  setDeadlinesLocked(locked: Boolean!, roadmapId: PublicID!): TermState!
+  setHideInapplicable(hide: Boolean!, roadmapId: PublicID!): PersonalRoadmap!
+  setLabels(labels: JSON!): JSON!
+  setMemberValues(userId: PublicID!, values: JSON!): User!
+  setPeriodArchived(archived: Boolean!, key: String!): Period!
+  setRoadmapAccess(access: String!, condition: JSON, roadmapId: PublicID!): RoadmapAccess!
+  setRoadmapTerm(period: String!, roadmapId: PublicID!, scheduleId: PublicID, year: Int!): TermState!
+  setScheduleRule(period: String!, rule: JSON, scheduleId: PublicID!, type: String!): Schedule!
+  setStepStatus(nodeId: String!, roadmapId: PublicID!, status: String): PersonalRoadmap!
+  setTermDate(date: String, roadmapId: PublicID!, type: String!): TermState!
+  signOut: String!
+  signOutEverywhere: String!
+  unpublishRoadmap(roadmapId: PublicID!): Boolean!
+  updateUserAccess(disabled: Boolean, roles: [String!], userId: PublicID!): User!
 }
 
 type NextDraft {
   rev: Int!
-  versionId: ID!
+  versionId: PublicID!
+}
+
+type Period {
+  inUse: Int!
+  key: String!
+  name: String!
+  position: Int!
+  state: String!
 }
 
 type PersonalRoadmap {
   hideInapplicable: Boolean!
   progress: JSON!
-  roadmapId: ID!
+  roadmapId: PublicID!
 }
 
-type Program {
-  abbreviation: String
-  college: String
-  comingSoon: Boolean!
-  comingSoonLevels: [String!]!
-  id: ID!
-  inUse: Int!
-  name: String!
-  publishedLevels: [String!]!
-  slug: String!
-  state: String!
-}
-
-type ProgramCard {
-  abbreviation: String
-  college: String
-  id: ID!
-  levels: [ProgramCardLevel!]!
-  name: String!
-  slug: String!
-  status: String!
-}
-
-type ProgramCardLevel {
-  key: String!
-  name: String!
-  roadmaps: [ProgramCardRoadmap!]!
-  status: String!
-}
-
-type ProgramCardRoadmap {
-  slug: String!
-  title: String!
-}
+"""
+An opaque id. Pass it back as given; its contents mean nothing outside this API.
+"""
+scalar PublicID
 
 type PublishBucketResult {
   blockedRoadmaps: [String!]!
@@ -155,34 +204,38 @@ type PublishResult {
 
 type PublishedBucket {
   doc: JSON!
-  id: ID!
+  id: PublicID!
   title: String!
 }
 
 type PublishedRoadmap {
-  degree: String!
+  categoryPath: [String!]!
   graph: JSON!
-  id: ID!
+  id: PublicID!
   personal: PersonalRoadmap
-  program: String!
   slug: String!
   title: String!
 }
 
 type Query {
+  adminAttributes: [Attribute!]!
   adminRoadmaps: [RoadmapSummary!]!
-  bucketDraft(bucketId: ID!): BucketDraft!
+  attributes: [Attribute!]!
+  bucketDraft(bucketId: PublicID!): BucketDraft!
   buckets: [Bucket!]!
+  categories: [Category!]!
+  categoryCards: [CategoryCard!]!
   deadlineTypes: [DeadlineType!]!
-  degreeLevels: [DegreeLevel!]!
-  draft(roadmapId: ID!): Draft!
+  draft(roadmapId: PublicID!): Draft!
   health: Boolean!
-  programCards: [ProgramCard!]!
-  programs: [Program!]!
+  labels: JSON!
+  periods: [Period!]!
   publishedBuckets: [PublishedBucket!]!
   registry: [RegistryEntry!]!
   roadmap(slug: String!): PublishedRoadmap
   roadmaps: [RoadmapSummary!]!
+  schedules: [Schedule!]!
+  users: [User!]!
   viewer: Viewer
 }
 
@@ -194,14 +247,18 @@ type RegistryEntry {
   state: String!
 }
 
+type RoadmapAccess {
+  access: String!
+  accessCondition: JSON!
+}
+
 type RoadmapSummary {
-  degree: String!
-  degreeLevel: String
-  id: ID!
+  access: String!
+  categoryId: PublicID!
+  categoryPath: [String!]!
+  id: PublicID!
   isPublished: Boolean!
   needsReview: Boolean!
-  program: String!
-  programId: ID!
   slug: String!
   term: JSON
   title: String!
@@ -217,16 +274,48 @@ type SaveDraftResult {
   rev: Int!
 }
 
+type Schedule {
+  categories: Int!
+  id: PublicID!
+  name: String!
+  roadmaps: Int!
+  rules: JSON!
+}
+
+type ScheduleUse {
+  from: String
+  id: PublicID!
+  inherited: Boolean!
+  name: String!
+}
+
 type TermState {
-  degreeLevel: String
   locked: Boolean!
+  ownScheduleId: PublicID
+  schedule: ScheduleUse
   term: JSON
   termDates: JSON!
 }
 
+type User {
+  answerSources: JSON!
+  answers: JSON!
+  createdAt: String!
+  disabled: Boolean!
+  email: String!
+  id: PublicID!
+  lastSignInAt: String
+  name: String!
+  providerRoles: [String!]!
+  roles: [String!]!
+}
+
 type Viewer {
+  answerSources: JSON!
   answers: JSON!
   email: String!
+  id: PublicID!
   name: String!
-  role: String!
+  permissions: [String!]!
+  roles: [String!]!
 }

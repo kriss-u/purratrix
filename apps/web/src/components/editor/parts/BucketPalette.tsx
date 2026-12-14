@@ -1,6 +1,6 @@
 import { Box, Button, Flex, Input, Stack, Text } from '@chakra-ui/react'
 import { useState } from 'react'
-import type { RoadmapDocT } from '@ecm/graph-core'
+import type { RoadmapDocT } from '@purratrix/graph-core'
 import type { LibraryBucket } from '../editorTypes'
 
 /** In a roadmap: the items that buckets offer, each with an Import button. The imported steps stay linked to the bucket. */

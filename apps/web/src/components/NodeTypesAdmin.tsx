@@ -2,7 +2,7 @@
 
 import { useMutation } from '@apollo/client/react'
 import { Box, Button, Dialog, Field, Flex, Heading, HStack, Input, NativeSelect, Portal, Stack, Table, Text, Textarea } from '@chakra-ui/react'
-import { NODE_GROUPS, type NodeSpec, type Registry } from '@ecm/graph-core'
+import { NODE_GROUPS, type NodeSpec, type Registry } from '@purratrix/graph-core'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
@@ -160,7 +160,7 @@ function NodeTypeDialog({ draft, setDraft, error, saving, onSubmit }: { draft: D
                   <Field.Root required>
                     <Field.Label>What it means</Field.Label>
                     <Textarea value={draft.meaning} maxLength={200} rows={2} onChange={(e) => setDraft({ ...draft, meaning: e.target.value })} borderColor="gray.400" />
-                    <Field.HelperText fontSize="xs">One plain sentence for a student reading the legend. Say what they do with it, not how it is drawn.</Field.HelperText>
+                    <Field.HelperText fontSize="xs">One plain sentence for someone reading the legend. Say what they do with it, not how it is drawn.</Field.HelperText>
                   </Field.Root>
                   <HStack gap="4" align="flex-start">
                       <Field.Root flex="1">

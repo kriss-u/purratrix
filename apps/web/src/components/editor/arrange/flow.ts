@@ -1,4 +1,4 @@
-import { type Density, type Registry } from '@ecm/graph-core'
+import { type Density, type Registry } from '@purratrix/graph-core'
 import { autoRoute, autoSides, clearStages, fitGroups, nearestConnector, placeStages, pushForLabels, resolveOverlaps, squareUpBends } from '../layout'
 import { type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
 import { fitHeights } from './fit'

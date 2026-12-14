@@ -1,19 +1,22 @@
 import { Container, Flex, Heading, Text } from '@chakra-ui/react'
-import { ProgramGrid } from '@/components/ProgramGrid'
+import { labelsWith } from '@purratrix/graph-core'
+import { CategoryGrid } from '@/components/CategoryGrid'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { graphql } from '@/gql'
 import { serverQuery } from '@/lib/server-api'
 
-const ProgramsQuery = graphql(`
-  query HomePrograms {
-    programCards {
+const HomeQuery = graphql(`
+  query HomeCategories {
+    labels
+    categoryCards {
       id
       name
       abbreviation
-      college
+      context
+      top
       status
-      levels {
+      rows {
         key
         name
         status
@@ -29,24 +32,25 @@ const ProgramsQuery = graphql(`
 export const dynamic = 'force-dynamic'
 
 /**
- * Home page: a short pitch and a card for every program with a roadmap or announced as coming soon.
+ * Home page: a short pitch and a card for every category with a roadmap or announced as coming soon.
  */
 export default async function HomePage() {
-  const { programCards } = await serverQuery(ProgramsQuery)
+  const { categoryCards, labels: stored } = await serverQuery(HomeQuery)
+  const labels = labelsWith(stored as Record<string, unknown>)
   return (
     <Flex direction="column" minH="100vh">
       <SiteHeader />
       <Container maxW="1280px" px="0" pt="16" flex="1">
         <Heading as="h1" fontSize="5xl" fontWeight="bold" letterSpacing="-0.02em" maxW="640px" lineHeight="1.1">
-          From first interest to first job
+          From first step to finish line
         </Heading>
         <Text mt="5" fontSize="xl" color="gray.600" maxW="620px">
-          One ordered path through LSU, from application to career, with deadlines and official links in one place.
+          Every step of a process as one ordered map, with deadlines and official links in one place.
         </Text>
         <Heading as="h2" fontSize="2xl" mt="16" mb="5">
-          Browse programs
+          {labels.browse}
         </Heading>
-        <ProgramGrid programs={programCards} />
+        <CategoryGrid cards={categoryCards} labels={labels} />
       </Container>
       <SiteFooter />
     </Flex>

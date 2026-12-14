@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ConditionClause, upgradeLegacyCondition } from './conditions'
+import { ConditionClause, upgradeLegacyCondition } from './conditions.ts'
 
 /** Node types that older roadmaps used for the start and end of the route. They are converted into start and end lines on steps when a document is read. */
 export const LEGACY_MARKER_TYPES = ['start', 'end']
@@ -52,6 +52,9 @@ export const NodeContent = z.preprocess((input) => {
  * A link from a step to the step it is an instance of, in a bucket (a document of reusable items). The step keeps a full copy of its values, but any
  * field not listed in its `overrides` is read from the master every time the roadmap is compiled; a listed field is the step's own, even when empty.
  * Masters can be instances too, up to `MAX_REF_DEPTH` levels.
+ *
+ * The API stores `bucketId` in a link table with a foreign key to the bucket, not in the stored document, and puts it back whenever it reads one, so
+ * every document this schema sees has it.
  */
 export const NodeRef = z.object({
   bucketId: z.string(),

@@ -1,17 +1,33 @@
 import { Badge, Box, Button, Flex, Link, Stack, Text } from '@chakra-ui/react'
 import NextLink from 'next/link'
+import { graphql } from '@/gql'
+import { serverQuery } from '@/lib/server-api'
 import { Logo } from './Logo'
 import { SignOutButton } from './SignOutButton'
 
-const NAV = ['Roadmaps', 'Programs', 'Deadlines', 'Buckets', 'Node types', 'Reports', 'Sources', 'Settings']
-const LINKS: Record<string, string> = { Roadmaps: '/admin', Programs: '/admin/programs', Deadlines: '/admin/deadlines', Buckets: '/admin/buckets', 'Node types': '/admin/node-types' }
+const NAV = ['Roadmaps', 'Categories', 'Schedules', 'Buckets', 'Node types', 'Attributes', 'Labels', 'Users']
+const LINKS: Record<string, string> = { Roadmaps: '/admin', Categories: '/admin/categories', Schedules: '/admin/schedules', Buckets: '/admin/buckets', 'Node types': '/admin/node-types', Attributes: '/admin/attributes', Labels: '/admin/labels', Users: '/admin/users' }
+/** Sections only some roles may open; the rest need content:write, which every admin page already checks. */
+const NEEDS: Record<string, string> = { Users: 'users:manage' }
+
+const ShellViewer = graphql(`
+  query AdminShellViewer {
+    viewer {
+      roles
+      permissions
+    }
+  }
+`)
 
 /**
- * The admin page frame: a sidebar on the left with the Admin badge, section navigation and the signed in editor, and the page's content beside it.
+ * The admin page frame: a sidebar on the left with the Admin badge, the sections the viewer may open and who is signed in, and the page's content beside it.
  * `current` names the section to highlight.
  */
-export function AdminShell({ email, current, children }: { email: string; current: string; children: React.ReactNode }) {
+export async function AdminShell({ email, current, children }: { email: string; current: string; children: React.ReactNode }) {
   const initials = email.slice(0, 2).toUpperCase()
+  const { viewer } = await serverQuery(ShellViewer)
+  const permissions = viewer?.permissions ?? []
+  const roleLabel = viewer?.roles.includes('admin') ? 'Admin' : 'Editor'
   return (
     <Flex minH="100vh">
       <Flex
@@ -39,7 +55,7 @@ export function AdminShell({ email, current, children }: { email: string; curren
           </Link>
         </Flex>
         <Stack as="nav" aria-label="Admin" gap="1" flex="1" overflowY="auto">
-          {NAV.map((item) =>
+          {NAV.filter((item) => !NEEDS[item] || permissions.includes(NEEDS[item]!)).map((item) =>
             LINKS[item] ? (
               <Button key={item} asChild size="sm" variant={item === current ? 'solid' : 'ghost'} justifyContent="flex-start" w="full" aria-current={item === current ? 'page' : undefined}>
                 <NextLink href={LINKS[item]!}>{item}</NextLink>
@@ -54,7 +70,7 @@ export function AdminShell({ email, current, children }: { email: string; curren
             <Flex w="36px" h="36px" flexShrink={0} borderRadius="full" bg="gray.100" align="center" justify="center" fontWeight="semibold" fontSize="sm" aria-hidden>{initials}</Flex>
             <Box minW="0">
               <Text fontWeight="medium" fontSize="sm" truncate title={email}>{email}</Text>
-              <Text fontSize="xs" color="gray.600">Editor</Text>
+              <Text fontSize="xs" color="gray.600">{roleLabel}</Text>
             </Box>
           </Flex>
           <SignOutButton />

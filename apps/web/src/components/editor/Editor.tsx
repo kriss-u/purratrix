@@ -5,7 +5,7 @@ import '@xyflow/react/dist/style.css'
 import './editor.css'
 import { Box, Flex } from '@chakra-ui/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BLOCK_TYPE_KEY, LEGACY_MARKER_TYPES, LINE_LEADER, NODE_LEADER, compileRoadmap } from '@ecm/graph-core'
+import { BLOCK_TYPE_KEY, LEGACY_MARKER_TYPES, LINE_LEADER, NODE_LEADER, compileRoadmap } from '@purratrix/graph-core'
 import { ExportDialog } from '../ExportDialog'
 import { computeDropHint } from './dropHint'
 import { reconnectRadiusFor } from './editorConstants'
@@ -44,6 +44,8 @@ import { getSelection } from './selection'
 import { ShortcutsDialog } from '../ShortcutsDialog'
 import { StartEndDialog } from './StartEndDialog'
 import { TermDialog } from './TermDialog'
+import { AccessDialog } from './AccessDialog'
+import { placeLabel } from '@/lib/categories'
 import { useEditorBackend } from './useEditorBackend'
 
 export type { EditorProps, LibraryBucket } from './editorTypes'
@@ -66,12 +68,14 @@ function EditorInner(props: EditorProps) {
   const d = useEditorDoc(props)
   const { nodes, edges, setNodes, setEdges, doc, isBucket } = d
 
-  const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates, locked: props.deadlinesLocked })
+  const [termState, setTermState] = useState<TermState>({ term: props.term, schedule: props.schedule, ownScheduleId: props.ownScheduleId, termDates: props.termDates, locked: props.deadlinesLocked })
   const [termOpen, setTermOpen] = useState(false)
+  const [accessOpen, setAccessOpen] = useState(false)
+  const [access, setAccess] = useState(props.access ?? { access: 'public' as const, condition: [] })
   const [exportOpen, setExportOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   // The map as readers would see it, compiled from what is on the canvas right now (linked steps read, deadlines resolved).
-  const exportGraph = useCallback(() => compileRoadmap(doc, new Set(Object.keys(registry.nodes)), termState.termDates, d.buckets, isBucket).graph, [doc, registry, termState.termDates, d.buckets, isBucket])
+  const exportGraph = useCallback(() => compileRoadmap(doc, { knownTypes: new Set(Object.keys(registry.nodes)), termDates: termState.termDates, buckets: d.buckets, asBucket: isBucket, attributes: registry.attributes }).graph, [doc, registry, termState.termDates, d.buckets, isBucket])
 
   const local = useLocalIssues({ doc, valid: d.valid, registry, termDates: termState.termDates, buckets: d.buckets, isBucket: isBucket })
   const autosave = useAutosave({ backend, docJson: d.docJson, latestJson: d.latestJson, valid: d.valid, initialJson: d.initialJson, rev: props.rev, base: d.base, registry, setNodes, setEdges })
@@ -397,10 +401,11 @@ function EditorInner(props: EditorProps) {
                     add.setArmed(null)
                     add.startDrag(key)
                   }}
-                  program={props.program}
-                  degree={props.degree}
+                  categoryPath={props.categoryPath}
                   termState={termState}
                   onOpenTerm={() => setTermOpen(true)}
+                  access={access}
+                  onOpenAccess={() => setAccessOpen(true)}
                   bucketTitle={props.bucket?.title ?? ''}
                   rename={backend.rename}
                   onBanner={publishing.setBanner}
@@ -578,7 +583,8 @@ function EditorInner(props: EditorProps) {
               onPublish={() => void publishing.publish(true)}
             />
             <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} isMac={keys.isMac} mode="editor" />
-            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.bucket?.title ?? `${props.program} ${props.degree}`} />
+            <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} getGraph={exportGraph} registry={registry} title={props.bucket?.title ?? placeLabel(props.categoryPath, ' ')} />
+            {!isBucket && <AccessDialog open={accessOpen} onClose={() => setAccessOpen(false)} roadmapId={props.roadmapId} registry={registry} value={access} onChange={setAccess} />}
             {!isBucket && <TermDialog open={termOpen} onClose={() => setTermOpen(false)} roadmapId={props.roadmapId} registry={registry} state={termState} onChange={setTermState} isPublished={publishing.published} />}
           </NodeActionsProvider>
         </TermProvider>

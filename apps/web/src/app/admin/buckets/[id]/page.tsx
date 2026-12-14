@@ -1,14 +1,16 @@
+import { ensurePermission } from '@/lib/auth'
 import { notFound, redirect } from 'next/navigation'
 import { EditorLoader } from '@/components/editor/EditorLoader'
 import { graphql } from '@/gql'
+import { toAttributes } from '@/lib/attributes'
 import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
 const BucketEditorQuery = graphql(`
-  query EditorBucket($id: ID!) {
+  query EditorBucket($id: PublicID!) {
     viewer {
       email
-      role
+      permissions
     }
     bucketDraft(bucketId: $id) {
       bucketId
@@ -17,6 +19,9 @@ const BucketEditorQuery = graphql(`
       doc
       title
       isPublished
+    }
+    attributes {
+      ...AttributeFields
     }
     registry {
       kind
@@ -35,8 +40,9 @@ export const dynamic = 'force-dynamic'
  */
 export default async function BucketEditorPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
+  await ensurePermission('content:write', '/admin/buckets')
   const data = await serverQuery(BucketEditorQuery, { id }).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
   if (!data.bucketDraft) notFound()
   const draft = data.bucketDraft
   return (
@@ -47,15 +53,15 @@ export default async function BucketEditorPage({ params }: { params: Promise<{ i
       rev={draft.rev}
       doc={draft.doc}
       title={draft.title}
-      program=""
-      degree=""
+      categoryPath={[]}
       slug=""
       isPublished={draft.isPublished}
-      degreeLevel={null}
+      schedule={null}
+      ownScheduleId={null}
       term={null}
       termDates={{}}
       deadlinesLocked={false}
-      registry={buildRegistry(data.registry)}
+      registry={buildRegistry(data.registry, toAttributes(data.attributes))}
     />
   )
 }

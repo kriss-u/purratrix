@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compileRoadmap, parseRoadmapDoc, resolveRefs, type BucketInput, type RoadmapDocT } from '@ecm/graph-core'
+import { compileRoadmap, parseRoadmapDoc, resolveRefs, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
 
 const step = (id: string, title: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
   source: 'inline' as const, id, typeKey: 'mandatory', x, y, w: 160, h: 32, content: { title, details: `${title} details`, links: [], condition: [], rule: null }, ...extra,
@@ -95,11 +95,11 @@ test('instances of instances work to four levels and a loop is reported', () => 
 
 test('the compiler applies links', () => {
   const d = doc([step('r', 'Start', 0, 0), inst('i', 'i20', 300, 0)], [{ id: 'e', source: 'r', target: 'i', connectorKey: 'route' }])
-  const { graph } = compileRoadmap(d, undefined, {}, buckets)
+  const { graph } = compileRoadmap(d, { termDates: {}, buckets })
   assert.equal(graph.nodes.find((n) => n.id === 'i')?.title, 'Obtain I-20')
 })
 
-import { detach, hideMember, importItem, ownLayout, resetField, trackOverrides } from '@ecm/graph-core'
+import { detach, hideMember, importItem, ownLayout, resetField, trackOverrides } from '@purratrix/graph-core'
 const ids = () => { let i = 0; return () => `n${++i}` }
 
 test('importing an item makes linked copies of every member and connector', () => {
@@ -168,7 +168,7 @@ test('own layout can be claimed for a whole item', () => {
   assert.ok(d.edges[0]!.overrides!.includes('via'))
 })
 
-import { itemFromSelection } from '@ecm/graph-core'
+import { itemFromSelection } from '@purratrix/graph-core'
 test('an item can be made from a selection', () => {
   let i = 0
   const group = itemFromSelection(bucketDoc, ['g'], '', () => `i${++i}`)!
@@ -177,4 +177,17 @@ test('an item can be made from a selection', () => {
   assert.equal(pair.rootId, 'toefl')
   assert.deepEqual(pair.memberIds, ['toefl', 'ielts'])
   assert.equal(itemFromSelection(bucketDoc, ['nope'], '', () => 'x'), null)
+})
+
+test('a published graph has the edges copied in from a bucket, but no link to the bucket or its id', async () => {
+  const { randomUUID } = await import('node:crypto')
+  const bucketId = randomUUID()
+  const linked = new Map<string, BucketInput>([[bucketId, { id: bucketId, title: 'International', doc: bucketDoc }]])
+  const d = doc([step('r', 'Start', 0, 0), step('a', 'cached', 300, 0, { typeKey: 'subroadmap_group', w: 300, h: 200, ref: { bucketId, nodeId: 'g' } })], [{ id: 'e', source: 'r', target: 'a', connectorKey: 'route' }])
+  assert.ok(resolveRefs(d, linked).doc.edges.some((e) => e.ref?.bucketId === bucketId), 'linking copies the bucket edge in with its link')
+  const { graph } = compileRoadmap(d, { termDates: {}, buckets: linked })
+  const copied = graph.edges.find((e) => e.id === 'a/e1')
+  assert.deepEqual(copied && { source: copied.source, target: copied.target, bends: copied.via?.length }, { source: 'a/toefl', target: 'a/ielts', bends: 1 })
+  assert.ok(!JSON.stringify(graph).includes(bucketId), 'readers must not receive the bucket id')
+  assert.ok(graph.edges.every((e) => !('ref' in e) && !('overrides' in e)))
 })

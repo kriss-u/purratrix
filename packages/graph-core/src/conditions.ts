@@ -23,7 +23,16 @@ export type ConditionClauseT = z.infer<typeof ConditionClause>
 
 export type ClauseOp = ConditionClauseT['op']
 
+/** Where a person's value for an attribute comes from: they answer it, an admin sets it, or the identity provider asserts it at sign-in. */
+export type AttributeSource = 'self' | 'admin' | 'idp'
+
+/**
+ * An attribute: a question about a person that steps can depend on, such as residency or seniority. Editors define them; the options of a choice
+ * attribute are its cohorts. Keys never change once made, because step conditions in documents refer to them.
+ */
 export type FacetSpec = {
+  /** Who gives the value. Only `self` attributes can be answered by the person; the others are shown to them read-only. Defaults to `self`. */
+  source?: AttributeSource
   /** Whether the answer is one of the listed `values` (the default) or a number between `min` and `max`. */
   kind?: 'choice' | 'number'
   /** For a number: the range an answer must fall in, and what to show in the empty field. */
@@ -41,28 +50,16 @@ export type FacetSpec = {
   values: Record<string, string>
 }
 
-/**
- * The questions a step can depend on, the same for every roadmap. New ones are added here (later they can move to the registry); the editor, the
- * generated text and any later personalization all read this one list.
- */
-export const FACETS: Record<string, FacetSpec> = {
-  residency: {
-    name: 'Residency',
-    question: 'Are you a domestic or an international student?',
-    noun: 'students',
-    values: { domestic: 'Domestic', international: 'International' },
-    statements: { domestic: 'I am a domestic student', international: 'I am an international student' },
-  },
-  // One GPA question for each level of study a roadmap can ask about, because a student can have several and they are not the same number.
-  gpa_highschool: { kind: 'number', min: 0, max: 6, placeholder: 'e.g. 3.4', name: 'High school GPA', question: 'What is your weighted high school GPA?', noun: 'High school GPA', values: {} },
-  gpa_undergrad: { kind: 'number', min: 0, max: 6, placeholder: 'e.g. 3.4', name: 'Undergraduate GPA', question: 'What is your undergraduate GPA?', noun: 'Undergraduate GPA', values: {} },
-}
+export type AttributeSpec = FacetSpec
+
+/** The attributes a deployment has defined, by key, in the order editors listed them. They come from the API; nothing here is built in. */
+export type Attributes = Record<string, FacetSpec>
 
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 /** The words for one clause, for example "International students only". A facet or value that is no longer defined is written as it was stored. */
-export function clauseLabel(c: ConditionClauseT): string {
-  const spec = FACETS[c.facet]
+export function clauseLabel(c: ConditionClauseT, attributes: Attributes): string {
+  const spec = attributes[c.facet]
   if (c.op === 'lt' || c.op === 'gte') return `${spec?.noun ?? c.facet} ${c.op === 'lt' ? 'under' : ''} ${c.values[0] ?? ''}${c.op === 'gte' ? ' or higher' : ''}`.replace(/\s+/g, ' ').trim()
   const words = c.values.map((v) => spec?.values[v] ?? v)
   const who = words.map((w, i) => (i === 0 ? w : lower(w))).join(' or ')
@@ -71,13 +68,13 @@ export function clauseLabel(c: ConditionClauseT): string {
 }
 
 /** Who the step is for as one line, or undefined when it is for everyone. */
-export function audienceLabel(condition: ConditionClauseT[] | undefined): string | undefined {
-  return condition?.length ? condition.map(clauseLabel).join('; ') : undefined
+export function audienceLabel(condition: ConditionClauseT[] | undefined, attributes: Attributes): string | undefined {
+  return condition?.length ? condition.map((c) => clauseLabel(c, attributes)).join('; ') : undefined
 }
 
 /** The text of the condition pill drawn on a step: who it is for, then the author's own note. Undefined when the step has neither. */
-export function conditionPill(c: { condition?: ConditionClauseT[]; conditionText?: string }): string | undefined {
-  return [audienceLabel(c.condition), c.conditionText?.trim()].filter(Boolean).join(' · ') || undefined
+export function conditionPill(c: { condition?: ConditionClauseT[]; conditionText?: string }, attributes: Attributes): string | undefined {
+  return [audienceLabel(c.condition, attributes), c.conditionText?.trim()].filter(Boolean).join(' · ') || undefined
 }
 
 /** What a student has told us about themselves: the value they chose for each facet, by facet key. A facet they have not answered is simply absent. */
@@ -106,18 +103,18 @@ export function matchesCondition(condition: ConditionClauseT[] | undefined, answ
   return (condition ?? []).every((c) => clauseMatches(c, answers) !== false)
 }
 
-/** The facets that some step in the list depends on, in the order the facets are defined. These are the questions worth asking a student about this roadmap. */
-export function facetsUsed(conditions: (ConditionClauseT[] | undefined)[]): string[] {
+/** The attributes that some step in the list depends on, in the order they are defined. These are the questions worth asking about this roadmap. */
+export function facetsUsed(conditions: (ConditionClauseT[] | undefined)[], attributes: Attributes): string[] {
   const used = new Set(conditions.flatMap((c) => (c ?? []).map((x) => x.facet)))
-  return Object.keys(FACETS).filter((k) => used.has(k))
+  return Object.keys(attributes).filter((k) => used.has(k))
 }
 
 /** Keeps only answers that name a defined facet and a value it allows (one of its choices, or a number in its range), so stored answers can be trusted. */
-export function cleanAnswers(input: unknown): Answers {
+export function cleanAnswers(input: unknown, attributes: Attributes): Answers {
   const out: Answers = {}
   if (!input || typeof input !== 'object') return out
   for (const [facet, value] of Object.entries(input as Record<string, unknown>)) {
-    const spec = FACETS[facet]
+    const spec = attributes[facet]
     if (!spec || typeof value !== 'string') continue
     if (spec.kind === 'number') {
       const n = Number(value)

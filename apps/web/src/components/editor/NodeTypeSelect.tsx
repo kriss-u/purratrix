@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Field, Flex, Menu, Portal } from '@chakra-ui/react'
-import { renderNode, type CompiledNode, type NodeSpec } from '@ecm/graph-core'
+import { renderNode, type CompiledNode, type NodeSpec } from '@purratrix/graph-core'
 
 const W = 180
 const H = 44

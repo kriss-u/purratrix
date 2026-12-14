@@ -1,7 +1,7 @@
 'use client'
 
 import { Box, Button, Flex, Text } from '@chakra-ui/react'
-import { STATUS_COLORS, type StepStatus } from '@ecm/graph-core'
+import { STATUS_COLORS, type StepStatus } from '@purratrix/graph-core'
 import NextLink from 'next/link'
 import { StatusIcon } from '@/components/StatusIcon'
 

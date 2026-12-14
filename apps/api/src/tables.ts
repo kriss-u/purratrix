@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 export const registryEntry = pgTable(
   'registry_entry',
@@ -23,66 +23,161 @@ export const registryEntry = pgTable(
 )
 
 /**
- * A program (Computer Science, Biology, ...). Roadmaps point at one, so a name is typed once and spelled the same everywhere.
+ * A place in the tree readers browse: a school, a department, a program, a degree level, a track. Any organisation names its own levels, so the
+ * table does not know what each level means. The tree is at most four deep and has no loops; a trigger (migration 0021) enforces both, and the API
+ * checks first to give a clear message (categoryTree.ts).
  */
-export const program = pgTable('program', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  slug: text('slug').notNull().unique('program_slug_key'),
-  name: text('name').notNull().unique('program_name_key'),
-  /** A short form of the name, such as CSE for Computer Science and Engineering. Empty until an editor sets one; unique when set. */
-  abbreviation: text('abbreviation').unique('program_abbreviation_key'),
-  /** The college that offers it (Engineering, Science, ...), for grouping on the home page. Empty until an editor sets one. */
-  college: text('college'),
-  /**
-   * Whether the home page announces this program as coming soon while it has no published roadmap. Off keeps a program being set up out of sight.
-   * A published roadmap makes the program "available" whatever this says.
-   */
-  comingSoon: boolean('coming_soon').notNull().default(false),
-  state: text('state').notNull().default('active'),
-  createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
-})
+/** A period a term can be in, such as Fall, Q1 or Cohort A, in the order admins list them. The key is fixed once made. */
+export const period = pgTable(
+  'period',
+  {
+    key: text('key').primaryKey(),
+    name: text('name').notNull(),
+    position: integer('position').notNull().default(0),
+    state: text('state').notNull().default('active'),
+  },
+  (t) => [
+    check('period_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,31}$'`),
+    check('period_name_check', sql`length(${t.name}) between 1 and 60`),
+    check('period_state_check', sql`${t.state} in ('active', 'archived')`),
+  ],
+)
+
+/** A kind of deadline (priority, regular...). Steps name it by key; when it falls is up to each schedule. */
+export const deadlineType = pgTable(
+  'deadline_type',
+  {
+    key: text('key').primaryKey(),
+    name: text('name').notNull(),
+    position: integer('position').notNull().default(0),
+    state: text('state').notNull().default('active'),
+  },
+  (t) => [
+    check('deadline_type_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,31}$'`),
+    check('deadline_type_name_check', sql`length(${t.name}) between 1 and 60`),
+    check('deadline_type_state_check', sql`${t.state} in ('active', 'archived')`),
+  ],
+)
 
 /**
- * A degree level an editor has announced as coming soon for a program (CSE Master's, say). The level is coming soon only until a roadmap of that level is
- * published for the program; after that the row is ignored, so nobody has to remember to switch it off.
+ * A named set of deadline rules, such as "Undergraduate admissions". A category can set one for everything under it, and a roadmap can override it;
+ * a roadmap's default deadline dates come from the nearest one.
  */
-export const programComingSoonLevel = pgTable(
-  'program_coming_soon_level',
+export const schedule = pgTable(
+  'schedule',
   {
-    programId: uuid('program_id')
-      .notNull()
-      .references(() => program.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
-    /** A degree level key from the registry, such as masters. */
-    degreeLevel: text('degree_level').notNull(),
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    name: text('name').notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.programId, t.degreeLevel] })],
+  (t) => [uniqueIndex('schedule_name_key').on(sql`lower(${t.name})`), check('schedule_name_check', sql`length(${t.name}) between 1 and 80`)],
+)
+
+/** When one kind of deadline falls in one period under a schedule: a month and day, and the year relative to the term's year. */
+export const deadlineRule = pgTable(
+  'deadline_rule',
+  {
+    scheduleId: uuid('schedule_id')
+      .notNull()
+      .references(() => schedule.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    deadlineTypeKey: text('deadline_type_key')
+      .notNull()
+      .references(() => deadlineType.key, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    periodKey: text('period_key')
+      .notNull()
+      .references(() => period.key, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    month: integer('month').notNull(),
+    day: integer('day').notNull(),
+    yearOffset: integer('year_offset').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ name: 'deadline_rule_pkey', columns: [t.scheduleId, t.deadlineTypeKey, t.periodKey] }),
+    check('deadline_rule_month_check', sql`${t.month} between 1 and 12`),
+    check('deadline_rule_day_check', sql`${t.day} between 1 and 31`),
+    check('deadline_rule_year_offset_check', sql`${t.yearOffset} between -2 and 1`),
+  ],
+)
+
+export const category = pgTable(
+  'category',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    parentId: uuid('parent_id'),
+    name: text('name').notNull(),
+    /** A short form of the name, such as CSE for Computer Science and Engineering. */
+    abbreviation: text('abbreviation'),
+    /** Order among its siblings. */
+    position: integer('position').notNull().default(0),
+    /**
+     * Whether the home page announces this category as coming soon while nothing is published in it. Off keeps a category being set up out of sight;
+     * a published roadmap makes it available whatever this says, so nobody has to remember to switch it off.
+     */
+    comingSoon: boolean('coming_soon').notNull().default(false),
+    /** The schedule for everything under this category that does not set its own. Empty takes the parent's. A schedule in use cannot be deleted. */
+    scheduleId: uuid('schedule_id').references(() => schedule.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    state: text('state').notNull().default('active'),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: 'category_parent_id_fk', columns: [t.parentId], foreignColumns: [t.id] }).onDelete('cascade').onUpdate('cascade'),
+    // Sibling names are unique ignoring case; the top of the tree counts as one parent. Abbreviations may repeat (BS for several bachelor's levels).
+    uniqueIndex('category_sibling_name_key').on(sql`coalesce(${t.parentId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${t.name})`),
+    check('category_name_check', sql`length(${t.name}) between 1 and 80`),
+    check('category_abbreviation_check', sql`length(${t.abbreviation}) between 1 and 12`),
+    check('category_state_check', sql`${t.state} in ('active', 'archived')`),
+    check('category_parent_check', sql`${t.parentId} is distinct from ${t.id}`),
+  ],
 )
 
 export const roadmap = pgTable('roadmap', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  id: uuid('id').primaryKey().default(sql`uuidv7()`),
   slug: text('slug').notNull().unique('roadmap_slug_key'),
   title: text('title').notNull(),
-  programId: uuid('program_id')
+  /** Where the roadmap is listed. A category that holds roadmaps cannot be deleted. */
+  categoryId: uuid('category_id')
     .notNull()
-    .references(() => program.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
-  degree: text('degree').notNull(),
+    .references(() => category.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
   context: jsonb('context').notNull().default({}),
-  /** The degree level (a registry key such as masters). It decides which default deadline rules the roadmap's term uses. */
-  degreeLevel: text('degree_level'),
-  /** The term the roadmap is for, such as { season: 'fall', year: 2027 }. Empty until one is chosen. */
-  term: jsonb('term'),
-  /** The date of each kind of deadline for the term, by deadline type. They start as the defaults for the term and can be edited. */
-  termDates: jsonb('term_dates').notNull().default({}),
-  /** When true the term, degree level and deadline dates cannot be changed. Publishing locks them, and an editor can unlock them. */
+  /** A schedule for this roadmap alone, in place of the one its category passes down. Empty follows the category. */
+  scheduleId: uuid('schedule_id').references(() => schedule.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+  /** The term the roadmap is for: a period and a year, such as Fall 2027. Both empty until one is chosen. */
+  periodKey: text('period_key').references(() => period.key, { onDelete: 'restrict', onUpdate: 'cascade' }),
+  termYear: integer('term_year'),
+  /** When true the term, schedule and deadline dates cannot be changed. Publishing locks them, and an editor can unlock them. */
   deadlinesLocked: boolean('deadlines_locked').notNull().default(false),
   publishedVersionId: uuid('published_version_id'),
+  /**
+   * Who can open the published roadmap: everyone (guests too), anyone signed in, or only people whose attributes match `accessCondition`. The API
+   * enforces it everywhere a roadmap is read (see access.ts).
+   */
+  access: text('access').notNull().default('public'),
+  /** For `cohorts`: clauses on admin- or sign-in-set attributes, by attribute and option key (never ids), that must all hold. */
+  accessCondition: jsonb('access_condition').notNull().default([]),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
-})
+}, (t) => [
+  check('roadmap_access_check', sql`${t.access} in ('public', 'signedIn', 'cohorts')`),
+  check('roadmap_term_check', sql`(${t.periodKey} is null) = (${t.termYear} is null) and (${t.termYear} is null or ${t.termYear} between 2000 and 2200)`),
+])
+
+/** The date of each kind of deadline for a roadmap's term. They start as the schedule's dates and can be edited one by one. */
+export const roadmapDeadline = pgTable(
+  'roadmap_deadline',
+  {
+    roadmapId: uuid('roadmap_id')
+      .notNull()
+      .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    deadlineTypeKey: text('deadline_type_key')
+      .notNull()
+      .references(() => deadlineType.key, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    date: date('date', { mode: 'string' }).notNull(),
+  },
+  (t) => [primaryKey({ name: 'roadmap_deadline_pkey', columns: [t.roadmapId, t.deadlineTypeKey] })],
+)
 
 export const roadmapVersion = pgTable(
   'roadmap_version',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
@@ -111,7 +206,7 @@ export const roadmapPublished = pgTable('roadmap_published', {
  * Roadmaps follow the newest published version of the bucket. Its content lives in `bucket_version`.
  */
 export const bucket = pgTable('bucket', {
-  id: uuid('id').primaryKey().defaultRandom(),
+  id: uuid('id').primaryKey().default(sql`uuidv7()`),
   slug: text('slug').notNull().unique('bucket_slug_key'),
   title: text('title').notNull(),
   state: text('state').notNull().default('active'),
@@ -121,7 +216,7 @@ export const bucket = pgTable('bucket', {
 export const bucketVersion = pgTable(
   'bucket_version',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
     bucketId: uuid('bucket_id')
       .notNull()
       .references(() => bucket.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
@@ -137,17 +232,78 @@ export const bucketVersion = pgTable(
 )
 
 /**
- * A student account. Editors are not stored here: the one editor account comes from the environment.
- * `answers` holds what the student has told us about themselves, one value per facet (see `FACETS` in graph-core), asked for only when a roadmap needs it.
+ * The bucket links in a roadmap version's document: which bucket each linked step (`node`) or connector (`edge`) comes from. The document keeps the
+ * rest of the link (the master's id and the anchor) but not the bucket id, so no database id is stored in JSON, the database refuses to delete a bucket
+ * that anything links to, and "which roadmaps use this bucket" is a join. Links are merged back into the document whenever it is read.
+ */
+export const roadmapVersionLink = pgTable(
+  'roadmap_version_link',
+  {
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => roadmapVersion.id, { onDelete: 'cascade' }),
+    elementKind: text('element_kind').notNull(),
+    elementId: text('element_id').notNull(),
+    bucketId: uuid('bucket_id')
+      .notNull()
+      .references(() => bucket.id, { onDelete: 'restrict' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.elementKind, t.elementId] }),
+    index('roadmap_version_link_bucket_id_idx').on(t.bucketId),
+    check('roadmap_version_link_kind_check', sql`${t.elementKind} in ('node', 'edge')`),
+  ],
+)
+
+/** The same for a bucket version's document, since a bucket can link to the items of another. */
+export const bucketVersionLink = pgTable(
+  'bucket_version_link',
+  {
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => bucketVersion.id, { onDelete: 'cascade' }),
+    elementKind: text('element_kind').notNull(),
+    elementId: text('element_id').notNull(),
+    bucketId: uuid('bucket_id')
+      .notNull()
+      .references(() => bucket.id, { onDelete: 'restrict' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.elementKind, t.elementId] }),
+    index('bucket_version_link_bucket_id_idx').on(t.bucketId),
+    check('bucket_version_link_kind_check', sql`${t.elementKind} in ('node', 'edge')`),
+  ],
+)
+
+/** The words readers see that each organisation names differently (see LABELS in graph-core). A key with no row shows its default. */
+export const siteLabel = pgTable(
+  'site_label',
+  {
+    key: text('key').primaryKey(),
+    value: text('value').notNull(),
+  },
+  (t) => [check('site_label_value_check', sql`char_length(${t.value}) between 1 and 40`)],
+)
+
+/**
+ * Everyone who has signed in. Identity lives with the OpenID Connect provider; this row holds what Purratrix itself knows about the person.
+ * Their attribute values (what they said about themselves, or what an admin or the provider set) are in `member_attribute`.
  */
 export const appUser = pgTable('app_user', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  /** Always stored lower case and trimmed, so one address cannot register twice. */
+  id: uuid('id').primaryKey().default(sql`uuidv7()`),
+  /** The provider's issuer and subject, `<iss>|<sub>`: the stable key for a person. Null only for accounts made before single sign-on. */
+  subject: text('subject').unique('app_user_subject_key'),
+  /** Always stored lower case and trimmed. Copied from the provider at each sign-in; never used to authenticate. */
   email: text('email').notNull().unique('app_user_email_key'),
-  passwordHash: text('password_hash').notNull(),
-  /** What the student asked to be called. Shown in the header and on the profile. */
+  /** What the person asked to be called. Shown in the header and on the profile. */
   name: text('name').notNull().default(''),
-  answers: jsonb('answers').notNull().default({}),
+  /** Roles granted in Purratrix by an admin. */
+  roles: text('roles').array().notNull().default(sql`'{}'::text[]`),
+  /** Roles the identity provider asserted at the last sign-in (see OIDC_ROLES_CLAIM). Replaced at every sign-in, never edited here. */
+  providerRoles: text('provider_roles').array().notNull().default(sql`'{}'::text[]`),
+  /** A disabled account cannot sign in and its sessions end at once. */
+  disabled: boolean('disabled').notNull().default(false),
+  lastSignInAt: timestamp('last_sign_in_at', { precision: 3 }),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 })
 
@@ -192,5 +348,88 @@ export const stepProgress = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.roadmapId, t.nodeId] }),
     check('step_progress_status_check', sql`${t.status} in ('in_progress', 'done', 'skipped')`),
+  ],
+)
+
+/**
+ * An attribute editors define: a question about a person that steps can depend on (residency, seniority, team). A choice attribute's options are its
+ * cohorts. `key` is what step conditions in documents refer to, so it never changes; archive an attribute instead of deleting it.
+ */
+export const attribute = pgTable(
+  'attribute',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    key: text('key').notNull().unique('attribute_key_key'),
+    name: text('name').notNull(),
+    /** The question a person is asked, as a sentence. */
+    question: text('question').notNull(),
+    /** What the people are called in a sentence ("students", "engineers"), for text such as "International students only". */
+    noun: text('noun').notNull(),
+    /** choice: one of the options; number: a number between `min` and `max`. */
+    kind: text('kind').notNull().default('choice'),
+    min: doublePrecision('min'),
+    max: doublePrecision('max'),
+    placeholder: text('placeholder'),
+    /** Who gives the value: the person (self), an admin, or the identity provider at sign-in (idp, read from `idp_claim`). */
+    source: text('source').notNull().default('self'),
+    idpClaim: text('idp_claim'),
+    position: integer('position').notNull().default(0),
+    state: text('state').notNull().default('active'),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('attribute_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('attribute_kind_check', sql`${t.kind} in ('choice', 'number')`),
+    check('attribute_source_check', sql`${t.source} in ('self', 'admin', 'idp')`),
+    check('attribute_idp_claim_check', sql`(${t.source} = 'idp') = (${t.idpClaim} is not null)`),
+    check('attribute_state_check', sql`${t.state} in ('active', 'archived')`),
+  ],
+)
+
+/** One option of a choice attribute: a cohort, such as International. `idp_value` is the claim value that puts someone in it when the source is idp. */
+export const attributeOption = pgTable(
+  'attribute_option',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    attributeId: uuid('attribute_id')
+      .notNull()
+      .references(() => attribute.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    key: text('key').notNull(),
+    label: text('label').notNull(),
+    /** How a person says it about themselves, for the button that gives it: "I am an international student". */
+    statement: text('statement'),
+    idpValue: text('idp_value'),
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [
+    unique('attribute_option_attribute_id_key_key').on(t.attributeId, t.key),
+    // Lets member_attribute check that an option belongs to the attribute it is stored under.
+    unique('attribute_option_id_attribute_id_key').on(t.id, t.attributeId),
+    check('attribute_option_key_check', sql`${t.key} ~ '^[a-z0-9][a-z0-9_]{0,39}$'`),
+  ],
+)
+
+/** A person's value for one attribute: an option of it, or a number. `source` says who set it; only the person changes their own `self` values. */
+export const memberAttribute = pgTable(
+  'member_attribute',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    attributeId: uuid('attribute_id')
+      .notNull()
+      .references(() => attribute.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    optionId: uuid('option_id'),
+    numberValue: doublePrecision('number_value'),
+    source: text('source').notNull(),
+    updatedAt: timestamp('updated_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.attributeId] }),
+    foreignKey({ name: 'member_attribute_option_fk', columns: [t.optionId, t.attributeId], foreignColumns: [attributeOption.id, attributeOption.attributeId] })
+      .onDelete('cascade')
+      .onUpdate('cascade'),
+    check('member_attribute_one_value_check', sql`(${t.optionId} is null) <> (${t.numberValue} is null)`),
+    check('member_attribute_source_check', sql`${t.source} in ('self', 'admin', 'idp')`),
   ],
 )

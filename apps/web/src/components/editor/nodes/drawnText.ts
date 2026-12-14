@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { hasDrawnIcon, plainWeight, type NodeSpec } from '@ecm/graph-core'
+import { hasDrawnIcon, plainWeight, type NodeSpec } from '@purratrix/graph-core'
 
 /** The font a piece of text is really drawn in, read from the page, so editing it in place can use exactly the same one. */
 export type DrawnFont = { family: string; size: string; weight: string; style: string; stretch: string; color: string; letterSpacing: string }

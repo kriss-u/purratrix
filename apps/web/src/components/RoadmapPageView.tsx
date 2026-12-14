@@ -1,17 +1,19 @@
 import { Box, Flex, Heading, Text } from '@chakra-ui/react'
-import type { CompiledGraph, Registry } from '@ecm/graph-core'
+import type { CompiledGraph, Registry } from '@purratrix/graph-core'
 import type { ReactNode } from 'react'
 import { PersonalizedRoadmap, type PersonalViewer } from '@/components/PersonalizedRoadmap'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
+import { placeLabel } from '@/lib/categories'
 
-export type RoadmapView = { id?: string; personal?: { hideInapplicable: boolean; progress?: unknown } | null; title: string; program: string; degree: string; graph: CompiledGraph }
+export type RoadmapView = { id?: string; personal?: { hideInapplicable: boolean; progress?: unknown } | null; title: string; categoryPath: string[]; graph: CompiledGraph }
 
 /**
  * The reader-facing roadmap page: header, legend and the SVG graph with a step drawer.
- * The public page and the admin draft preview both render this, so the preview matches what visitors will see.
+ * The public page and the admin draft preview both render this, so the preview matches what visitors will see. In `preview` the editor can try answers
+ * to check who each step is for; they are never saved.
  */
-export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null }: { roadmap: RoadmapView; registry: Registry; top?: ReactNode; viewer?: PersonalViewer }) {
+export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null, preview = false }: { roadmap: RoadmapView; registry: Registry; top?: ReactNode; viewer?: PersonalViewer; preview?: boolean }) {
   const graph = roadmap.graph
   return (
     <Flex direction="column" minH="100dvh">
@@ -21,8 +23,9 @@ export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null }: 
         <PersonalizedRoadmap
           graph={graph}
           registry={reg}
-          title={`${roadmap.program} ${roadmap.degree}`}
+          title={placeLabel(roadmap.categoryPath, ' ')}
           viewer={viewer}
+          preview={preview}
           roadmapId={roadmap.id}
           personal={roadmap.personal ?? null}
           heading={
@@ -31,7 +34,7 @@ export function RoadmapPageView({ roadmap, registry: reg, top, viewer = null }: 
             {roadmap.title}
           </Heading>
           <Text fontSize="sm" color="gray.600">
-            {roadmap.program} / {roadmap.degree.split(' ')[0]}
+            {placeLabel(roadmap.categoryPath, ' / ')}
           </Text>
         </Flex>
           }

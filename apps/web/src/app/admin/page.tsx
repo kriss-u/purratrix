@@ -1,5 +1,6 @@
+import { notFound } from 'next/navigation'
 import { Button, Flex, Heading } from '@chakra-ui/react'
-import { redirect } from 'next/navigation'
+import { ensurePermission } from '@/lib/auth'
 import { AdminShell } from '@/components/AdminShell'
 import { NewRoadmapDialog } from '@/components/NewRoadmapDialog'
 import { RoadmapsTable } from '@/components/RoadmapsTable'
@@ -10,31 +11,29 @@ const AdminQuery = graphql(`
   query AdminRoadmaps {
     viewer {
       email
-      role
+      permissions
     }
-    degreeLevels {
+    periods {
       key
       name
-      abbreviation
       state
     }
-    programs {
+    categories {
       id
-      name
-      abbreviation
+      path
+      depth
       state
     }
     adminRoadmaps {
       id
       slug
       title
-      programId
-      program
-      degreeLevel
-      degree
+      categoryId
+      categoryPath
       term
       isPublished
       needsReview
+      access
     }
   }
 `)
@@ -45,8 +44,9 @@ export const dynamic = 'force-dynamic'
  * Admin roadmap list laid out like the hi-fi ADM-01 screen. Health and editing arrive with the editor.
  */
 export default async function AdminPage() {
+  await ensurePermission('content:write', '/admin')
   const data = await serverQuery(AdminQuery).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
 
   return (
     <AdminShell email={data.viewer.email} current="Roadmaps">
@@ -54,10 +54,10 @@ export default async function AdminPage() {
           <Heading as="h1" fontSize="3xl" fontWeight="bold">Roadmaps</Heading>
           <Flex gap="3">
             <Button variant="outline" disabled>Import from template</Button>
-            <NewRoadmapDialog levels={data.degreeLevels.filter((l) => l.state === 'active')} programs={data.programs.filter((p) => p.state === 'active')} />
+            <NewRoadmapDialog periods={data.periods} categories={data.categories} />
           </Flex>
         </Flex>
-        <RoadmapsTable roadmaps={data.adminRoadmaps} levels={data.degreeLevels} programs={data.programs} showProgram emptyText="No roadmaps yet. Create one to get started." />
+        <RoadmapsTable roadmaps={data.adminRoadmaps} periods={data.periods} categories={data.categories} emptyText="No roadmaps yet. Create one to get started." />
     </AdminShell>
   )
 }

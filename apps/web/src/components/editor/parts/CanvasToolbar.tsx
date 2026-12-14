@@ -6,7 +6,7 @@ import type { FlowEdge, FlowNode } from '../convert'
 import type { ConnectorChoice, Tool } from '../hooks/useEditorKeys'
 import { BalancedIcon, ChevronDownIcon, CompactIcon, ComfortableIcon, CursorIcon, DottedIcon, EndsIcon, GridIcon, RouteIcon, ShrinkNodeIcon, SpreadIcon, StepTypeLineIcon, TidyGroupIcon, HandIcon, RedoIcon, RevertIcon, UndoIcon } from '../icons'
 import { ToolButton } from './ToolButton'
-import { LINE_LEADER } from '@ecm/graph-core'
+import { LINE_LEADER } from '@purratrix/graph-core'
 import { combosOf, comboText, hint, shortcut } from '@/lib/shortcuts'
 
 const FORMAT_OPTIONS: { key: keyof FormatOptions; name: string; hint: string; icon: React.ReactNode }[] = [

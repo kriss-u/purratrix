@@ -1,4 +1,4 @@
-import { measureText, stageGeometry, pathHits, pointAlong, projectOnPolyline, stageAtPoint, stageCenter } from '@ecm/graph-core'
+import { measureText, stageGeometry, pathHits, pointAlong, projectOnPolyline, stageAtPoint, stageCenter } from '@purratrix/graph-core'
 import { stageAnchor, stageCorner, type StageSide, type FlowEdge, type FlowNode, type StageData } from '../convert'
 import { type Pt } from './types'
 import { absBox, polylineOf, gluePath, runsSideways } from './geometry'

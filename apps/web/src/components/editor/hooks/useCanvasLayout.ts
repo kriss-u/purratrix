@@ -1,5 +1,5 @@
 import { useReactFlow } from '@xyflow/react'
-import type { Registry, RoadmapDocT } from '@ecm/graph-core'
+import type { Registry, RoadmapDocT } from '@purratrix/graph-core'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { arrangeFlow, BUCKET_ROOT, distributeGroupItems, fitHeights, formatNodes, shrinkNodes, type Density, type FormatOptions } from '../arrange'

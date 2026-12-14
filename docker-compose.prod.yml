@@ -1,91 +1,208 @@
-# Own project name so the hosted stack never shares containers or the pgdata volume with `pnpm dev`.
-name: edu-career-map-prod
+# The full stack for one server: Caddy (TLS) in front of the web app, the API and Keycloak; Postgres, Valkey and nightly backups behind.
+#
+#   cp .env.example .env   # fill in every value marked "required"
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Only Caddy publishes ports to the network; Keycloak's admin console is published on the server's loopback for SSH access. See docs/deploy.md.
+name: ${COMPOSE_PROJECT_NAME:-purratrix}
+
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
 
 x-api-env: &api-env
-  # load-env.ts builds DATABASE_URL from these, URL-encoding the password.
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  NODE_ENV: production
   DB_HOST: db
-  SESSION_SECRET: ${SESSION_SECRET}
-  EDITOR_EMAIL: ${EDITOR_EMAIL}
-  EDITOR_PASSWORD_HASH: ${EDITOR_PASSWORD_HASH}
-  COOKIE_SECURE: ${PROD_COOKIE_SECURE:-true}  # served over https by the Cloudflare tunnel
+  POSTGRES_USER: ${POSTGRES_USER:-purratrix}
+  POSTGRES_DB: ${POSTGRES_DB:-purratrix}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+  REDIS_URL: redis://:${VALKEY_PASSWORD:?required}@valkey:6379
+  PUBLIC_URL: https://${SITE_ADDRESS:?required}
+  TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+  SESSION_SECRET: ${SESSION_SECRET:?required}
+  ID_ENCRYPTION_KEYS: ${ID_ENCRYPTION_KEYS:?required}
+  COOKIE_SECURE: "true"
+  OIDC_ISSUER: ${OIDC_ISSUER:-https://${SITE_ADDRESS}/idp/realms/purratrix}
+  OIDC_INTERNAL_ISSUER: ${OIDC_INTERNAL_ISSUER:-http://keycloak:8080/idp/realms/purratrix}
+  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-purratrix}
+  OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?required}
+  OIDC_ROLES_CLAIM: ${OIDC_ROLES_CLAIM:-roles}
+  OIDC_TRUST_EMAIL: ${OIDC_TRUST_EMAIL:-false}
+  OIDC_ALLOW_INSECURE: "true"  # only the internal hop to Keycloak is plain HTTP; browsers always see HTTPS
+  BOOTSTRAP_ADMIN_EMAILS: ${BOOTSTRAP_ADMIN_EMAILS:-}
+  GRAPHQL_INTROSPECTION: ${GRAPHQL_INTROSPECTION:-false}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
 
 services:
+  caddy:
+    <<: *hardened
+    image: caddy:2.11-alpine
+    cap_add: [NET_BIND_SERVICE]
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?required}
+      TLS_MODE: ${TLS_MODE:-internal}
+      ADMIN_ALLOW_CIDRS: ${ADMIN_ALLOW_CIDRS:-127.0.0.1/32}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    read_only: true
+    tmpfs: [/tmp]
+    depends_on:
+      web: { condition: service_healthy }
+      api: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
+  web:
+    <<: *hardened
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      API_URL: http://api:4000/graphql
+    read_only: true
+    tmpfs: [/tmp, /app/apps/web/.next/cache]
+    healthcheck:
+      test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1:3000/"]
+      interval: 15s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      api: { condition: service_healthy }
+
+  api:
+    <<: *hardened
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment: *api-env
+    read_only: true
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1:4000/readyz"]
+      interval: 10s
+      retries: 5
+      start_period: 15s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      valkey: { condition: service_healthy }
+
+  migrate:
+    <<: *hardened
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    command: ["node_modules/.bin/drizzle-kit", "migrate"]
+    environment: *api-env
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+
+  keycloak:
+    <<: *hardened
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?required}
+      KC_HTTP_ENABLED: "true"            # TLS ends at Caddy, on the same private network
+      KC_HTTP_RELATIVE_PATH: /idp
+      KC_HOSTNAME: https://${SITE_ADDRESS}/idp
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"  # the API reaches Keycloak at http://keycloak:8080 while tokens still name the public issuer
+      # The admin console lives at its own address, published on the server's loopback only: ssh -L 8090:localhost:8090 <server>,
+      # then open http://localhost:8090/idp/admin. It is never served through Caddy.
+      KC_HOSTNAME_ADMIN: http://localhost:${KC_ADMIN_PORT:-8090}/idp
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?required}
+      # Read by the realm import (deploy/keycloak/purratrix-realm.json) on first start only.
+      PUBLIC_URL: https://${SITE_ADDRESS}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?required}
+      KC_REALM_SSL_REQUIRED: external
+      KC_REGISTRATION_ALLOWED: ${KC_REGISTRATION_ALLOWED:-true}
+      KC_BACKCHANNEL_LOGOUT_URL: http://api:4000/auth/backchannel-logout
+      KC_SMTP_HOST: ${SMTP_HOST:?required}
+      KC_SMTP_PORT: ${SMTP_PORT:-587}
+      KC_SMTP_FROM: ${SMTP_FROM:?required}
+      KC_SMTP_AUTH: ${SMTP_AUTH:-true}
+      KC_SMTP_USER: ${SMTP_USER:-}
+      KC_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      KC_SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      KC_SMTP_SSL: ${SMTP_SSL:-false}
+    ports: ["127.0.0.1:${KC_ADMIN_PORT:-8090}:8080"]
+    volumes:
+      - ./deploy/keycloak/purratrix-realm.json:/opt/keycloak/data/import/purratrix-realm.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /idp/health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 15s
+      retries: 20
+      start_period: 60s
+    depends_on:
+      db: { condition: service_healthy }
+
   db:
     image: postgres:18
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
-      POSTGRES_USER: ecm
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ecm
-    volumes: [pgdata:/var/lib/postgresql]
+      POSTGRES_USER: ${POSTGRES_USER:-purratrix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:-purratrix}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?required}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./deploy/postgres/10-keycloak.sh:/docker-entrypoint-initdb.d/10-keycloak.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ecm"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
       interval: 5s
       retries: 10
+    shm_size: 256mb
 
-  migrate:
-    build: { context: ., dockerfile: apps/api/Dockerfile }
-    command: ["pnpm", "--filter", "@ecm/api", "db:deploy"]
-    environment: *api-env
-    depends_on: { db: { condition: service_healthy } }
-    restart: "no"
-
-  api:
-    build: { context: ., dockerfile: apps/api/Dockerfile }
-    restart: unless-stopped
-    environment: *api-env
-    depends_on: { migrate: { condition: service_completed_successfully } }
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/healthz"]
-      interval: 10s
-      retries: 5
-
-  web:
-    build: { context: ., dockerfile: apps/web/Dockerfile }
-    restart: unless-stopped
+  valkey:
+    <<: *hardened
+    image: valkey/valkey:9.0-alpine
+    # Sessions survive a restart with append-only persistence. The password keeps other containers on a shared host out.
+    command: ["sh", "-c", "exec valkey-server --requirepass \"$$VALKEY_PASSWORD\" --appendonly yes --save '' --maxmemory 256mb --maxmemory-policy noeviction"]
     environment:
-      API_URL: http://api:4000/graphql
-    depends_on: [api]
-
-  nginx:
-    image: nginx:1.29-alpine
-    restart: unless-stopped
-    ports: ["127.0.0.1:${PUBLIC_PORT:-8420}:8420"]  # local only; the public path is the tunnel
-    volumes: ["./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro"]
-    networks:
-      default: {}
-      # Shared with ../concession-stand-project's cloudflared, which routes
-      # career-map.krishnaupadhyay.com.np to http://career-map:8420.
-      cloudflare-tunnel: { aliases: [career-map] }
-    depends_on: [web, api]
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?required}
+    cap_add: [SETUID, SETGID]
+    volumes: [valkey:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a \"$$VALKEY_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      retries: 10
 
   backup:
     image: postgres:18
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
     environment:
       PGHOST: db
-      PGUSER: ecm
-      PGPASSWORD: ${POSTGRES_PASSWORD}
-      PGDATABASE: ecm
-    volumes: ["./backups:/backups"]
+      PGUSER: ${POSTGRES_USER:-purratrix}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?required}
+      APP_DB: ${POSTGRES_DB:-purratrix}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes: ["${BACKUP_DIR:-./backups}:/backups"]
     entrypoint: ["/bin/sh", "-c"]
+    # Both databases, every night. Restore with: gunzip -c <file> | psql -d <db>
     command:
-      - 'while true; do pg_dump | gzip > /backups/ecm-$$(date +%F).sql.gz; find /backups -name "*.sql.gz" -mtime +14 -delete; sleep 86400; done'
+      - |
+        while true; do
+          d=$$(date +%F)
+          for db in $${APP_DB} keycloak; do pg_dump --dbname="$$db" | gzip > "/backups/$$db-$$d.sql.gz"; done
+          find /backups -name "*.sql.gz" -mtime +$${BACKUP_KEEP_DAYS} -delete
+          sleep 86400
+        done
     depends_on: { db: { condition: service_healthy } }
-
-  tunnel:
-    image: cloudflare/cloudflared:latest
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
-    networks: [cloudflare-tunnel]
-    depends_on: [nginx]
 
 volumes:
   pgdata:
-
-networks:
-  cloudflare-tunnel:
-    external: true  # create once: docker network create cloudflare-tunnel
+  valkey:
+  caddy-data:
+  caddy-config:

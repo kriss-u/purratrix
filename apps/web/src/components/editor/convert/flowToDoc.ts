@@ -1,4 +1,4 @@
-import { type RoadmapDocT } from '@ecm/graph-core'
+import { type RoadmapDocT } from '@purratrix/graph-core'
 import { type StepData, type StageData, type FlowNode, type FlowEdge, type LayoutSettings } from './types'
 import { stageAnchor } from './stage'
 

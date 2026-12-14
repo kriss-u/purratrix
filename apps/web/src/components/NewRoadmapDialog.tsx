@@ -1,43 +1,43 @@
 'use client'
 
 import { Button, Dialog, Field, Flex, Input, NativeSelect, Portal, Stack } from '@chakra-ui/react'
-import { SEASONS, type SeasonT } from '@ecm/graph-core'
 import { useMutation } from '@apollo/client/react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { categoryOptions, placeLabel, type CategoryOption } from '@/lib/categories'
+import { NO_TERM, TermPicker, termVariables, type PeriodOption } from './TermPicker'
 
 const CreateRoadmapMutation = graphql(`
-  mutation CreateRoadmap($title: String!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {
-    createRoadmap(title: $title, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {
+  mutation CreateRoadmap($title: String!, $categoryId: PublicID!, $period: String, $year: Int) {
+    createRoadmap(title: $title, categoryId: $categoryId, period: $period, year: $year) {
       id
     }
   }
 `)
 
-const SEASON_NAMES: Record<SeasonT, string> = { fall: 'Fall', spring: 'Spring', summer: 'Summer' }
-
-/** The fall term that is coming up: this year's from January to August, next year's after that. */
-function upcomingFallYear(): number {
+/** A year for a new term: next year from September, since most terms being planned by then start next year; this year before that. */
+function upcomingYear(): number {
   const now = new Date()
   return now.getMonth() >= 8 ? now.getFullYear() + 1 : now.getFullYear()
 }
 
 /**
- * The New roadmap dialog: asks for program, degree level and term, creates an empty draft and opens the editor.
+ * The New roadmap dialog: asks for the category and, optionally, the term, creates an empty draft and opens the editor. `initialCategory` starts it in
+ * the category whose page it is on.
  */
-export function NewRoadmapDialog({ levels, programs }: { levels: { key: string; name: string }[]; programs: { id: string; name: string }[] }) {
+export function NewRoadmapDialog({ periods, categories, initialCategory }: { periods: PeriodOption[]; categories: CategoryOption[]; initialCategory?: string }) {
+  const options = categoryOptions(categories)
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [programId, setProgramId] = useState(programs[0]?.id ?? '')
-  const [degree, setDegree] = useState(levels[0]?.key ?? '')
-  const [season, setSeason] = useState<SeasonT>('fall')
-  const [year, setYear] = useState(String(upcomingFallYear()))
+  const [categoryId, setCategoryId] = useState(initialCategory ?? options[0]?.value ?? '')
+  const [period, setPeriod] = useState(periods.find((p) => (p.state ?? 'active') === 'active')?.key ?? NO_TERM)
+  const [year, setYear] = useState(String(upcomingYear()))
   const [create, { loading, error }] = useMutation(CreateRoadmapMutation)
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} disabled={levels.length === 0 || programs.length === 0}>
+      <Button onClick={() => setOpen(true)} disabled={options.length === 0}>
         New roadmap
       </Button>
       <Dialog.Root open={open} onOpenChange={(e) => setOpen(e.open)}>
@@ -48,7 +48,7 @@ export function NewRoadmapDialog({ levels, programs }: { levels: { key: string; 
               as="form"
               onSubmit={async (e: React.FormEvent) => {
                 e.preventDefault()
-                const result = await create({ variables: { title: `${programs.find((p) => p.id === programId)?.name ?? ''} roadmap`, programId, degreeLevel: degree, season, year: Number(year) } }).catch(() => null)
+                const result = await create({ variables: { title: `${placeLabel(categories.find((c) => c.id === categoryId)?.path ?? [], ' ')} roadmap`, categoryId, ...termVariables(period, year) } }).catch(() => null)
                 const id = result?.data?.createRoadmap.id
                 if (id) router.push(`/admin/roadmaps/${id}`)
               }}
@@ -59,44 +59,18 @@ export function NewRoadmapDialog({ levels, programs }: { levels: { key: string; 
               <Dialog.Body>
                 <Stack gap="4">
                   <Field.Root required>
-                    <Field.Label>Program</Field.Label>
+                    <Field.Label>Category</Field.Label>
                     <NativeSelect.Root>
-                      <NativeSelect.Field value={programId} onChange={(e) => setProgramId(e.target.value)} borderColor="gray.400">
-                        {programs.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
+                      <NativeSelect.Field value={categoryId} onChange={(e) => setCategoryId(e.target.value)} borderColor="gray.400">
+                        {options.map((o) => (
+                          <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
                       </NativeSelect.Field>
                       <NativeSelect.Indicator />
                     </NativeSelect.Root>
-                    {programs.length === 0 && <Field.HelperText>No programs yet. Add one under Programs.</Field.HelperText>}
+                    {options.length === 0 && <Field.HelperText>No categories yet. Add one under Categories.</Field.HelperText>}
                   </Field.Root>
-                  <Field.Root required>
-                    <Field.Label>Degree level</Field.Label>
-                    <NativeSelect.Root>
-                      <NativeSelect.Field value={degree} onChange={(e) => setDegree(e.target.value)} borderColor="gray.400">
-                        {levels.map((l) => (
-                          <option key={l.key} value={l.key}>{l.name}</option>
-                        ))}
-                      </NativeSelect.Field>
-                      <NativeSelect.Indicator />
-                    </NativeSelect.Root>
-                    {levels.length === 0 && <Field.HelperText>No degree levels are set up. Add one under Deadlines.</Field.HelperText>}
-                  </Field.Root>
-                  <Field.Root required>
-                    <Field.Label>Term</Field.Label>
-                    <Flex gap="2" w="full">
-                      <NativeSelect.Root flex="1">
-                        <NativeSelect.Field value={season} onChange={(e) => setSeason(e.target.value as SeasonT)} aria-label="Season" borderColor="gray.400">
-                          {SEASONS.map((s) => (
-                            <option key={s} value={s}>{SEASON_NAMES[s]}</option>
-                          ))}
-                        </NativeSelect.Field>
-                        <NativeSelect.Indicator />
-                      </NativeSelect.Root>
-                      <Input w="110px" type="number" min={2000} max={2200} value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year" borderColor="gray.400" />
-                    </Flex>
-                    <Field.HelperText>Deadline dates are filled in from the defaults for this degree level and term. You can change them later.</Field.HelperText>
-                  </Field.Root>
+                  <TermPicker periods={periods} period={period} year={year} onPeriod={setPeriod} onYear={setYear} help="Deadline dates are filled in from the category's schedule for this term. You can change them later." />
                   {error && <Field.ErrorText>Could not create the roadmap. Try again.</Field.ErrorText>}
                 </Stack>
               </Dialog.Body>

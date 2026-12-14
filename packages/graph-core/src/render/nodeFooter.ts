@@ -1,5 +1,5 @@
-import { SMALL_WEIGHT, textStyle, esc, measureText, wrapText } from './text'
-import { iconSvg } from './icons'
+import { SMALL_WEIGHT, textStyle, esc, measureText, wrapText } from './text.ts'
+import { iconSvg } from './icons.ts'
 
 /**
  * The footer band inside the bottom of a step: its condition (an "IF" tag and wrapped text) and its deadline (a red diamond and the date), under a hairline.

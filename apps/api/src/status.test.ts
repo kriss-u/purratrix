@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isStepStatus, isTrackable, progressCounts, renderNode, statusIconSvg, type CompiledGraph, type CompiledNode, type NodeSpec, type Registry, type StepStatus } from '@ecm/graph-core'
+import { isStepStatus, isTrackable, progressCounts, renderNode, statusIconSvg, type CompiledGraph, type CompiledNode, type NodeSpec, type Registry, type StepStatus } from '@purratrix/graph-core'
 
 const spec = (key: string, shape = 'rounded_box'): NodeSpec => ({ key, name: key, shape, fill: '#FDE047', border: '#000', borderWidth: 2, radius: 8, text: '#000', weight: 500, icon: null, meaning: '' })
 const registry = { nodes: { key_step: spec('key_step'), callout: spec('callout'), group_box: spec('group_box', 'group') }, connectors: {} } as unknown as Registry

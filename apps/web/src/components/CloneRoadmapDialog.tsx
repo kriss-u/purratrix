@@ -1,36 +1,35 @@
 'use client'
 
-import { Button, Dialog, Field, Flex, Input, NativeSelect, Portal, Stack, Text } from '@chakra-ui/react'
-import { SEASONS, type SeasonT } from '@ecm/graph-core'
+import { Button, Dialog, Field, NativeSelect, Portal, Stack, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { graphql } from '@/gql'
+import { categoryOptions, type CategoryOption } from '@/lib/categories'
+import { NO_TERM, TermPicker, termVariables, type PeriodOption } from './TermPicker'
 import { CloneIcon } from './editor/icons'
 
 const CloneRoadmapMutation = graphql(`
-  mutation CloneRoadmap($roadmapId: ID!, $programId: ID!, $degreeLevel: String!, $season: String!, $year: Int!) {
-    cloneRoadmap(roadmapId: $roadmapId, programId: $programId, degreeLevel: $degreeLevel, season: $season, year: $year) {
+  mutation CloneRoadmap($roadmapId: PublicID!, $categoryId: PublicID!, $period: String, $year: Int) {
+    cloneRoadmap(roadmapId: $roadmapId, categoryId: $categoryId, period: $period, year: $year) {
       id
     }
   }
 `)
 
-const SEASON_NAMES: Record<SeasonT, string> = { fall: 'Fall', spring: 'Spring', summer: 'Summer' }
-
-export type CloneSource = { id: string; programId: string; degreeLevel: string | null; term: unknown }
+export type CloneSource = { id: string; categoryId: string; term: unknown }
 
 /**
- * The Clone dialog for one roadmap: asks for program, degree level and term (starting from the roadmap's own), copies the roadmap into an
+ * The Clone dialog for one roadmap: asks for the category and term (starting from the roadmap's own), copies the roadmap into an
  * unpublished draft and opens the editor.
  */
-export function CloneRoadmapDialog({ source, levels, programs }: { source: CloneSource; levels: { key: string; name: string }[]; programs: { id: string; name: string }[] }) {
-  const term = source.term as { season?: SeasonT; year?: number } | null
+export function CloneRoadmapDialog({ source, periods, categories }: { source: CloneSource; periods: PeriodOption[]; categories: CategoryOption[] }) {
+  const options = categoryOptions(categories)
+  const term = source.term as { period?: string; year?: number } | null
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [programId, setProgramId] = useState(source.programId)
-  const [degree, setDegree] = useState(source.degreeLevel ?? levels[0]?.key ?? '')
-  const [season, setSeason] = useState<SeasonT>(term?.season ?? 'fall')
+  const [categoryId, setCategoryId] = useState(source.categoryId)
+  const [period, setPeriod] = useState(term?.period ?? NO_TERM)
   const [year, setYear] = useState(String(term?.year ?? new Date().getFullYear()))
   const [create, { loading, error }] = useMutation(CloneRoadmapMutation)
 
@@ -45,7 +44,7 @@ export function CloneRoadmapDialog({ source, levels, programs }: { source: Clone
               as="form"
               onSubmit={async (e: React.FormEvent) => {
                 e.preventDefault()
-                const result = await create({ variables: { roadmapId: source.id, programId, degreeLevel: degree, season, year: Number(year) } }).catch(() => null)
+                const result = await create({ variables: { roadmapId: source.id, categoryId, ...termVariables(period, year) } }).catch(() => null)
                 const id = result?.data?.cloneRoadmap.id
                 if (id) router.push(`/admin/roadmaps/${id}`)
               }}
@@ -56,42 +55,17 @@ export function CloneRoadmapDialog({ source, levels, programs }: { source: Clone
               <Dialog.Body>
                 <Stack gap="4">
                   <Field.Root required>
-                    <Field.Label>Program</Field.Label>
+                    <Field.Label>Category</Field.Label>
                     <NativeSelect.Root>
-                      <NativeSelect.Field value={programId} onChange={(e) => setProgramId(e.target.value)} borderColor="gray.400">
-                        {programs.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
+                      <NativeSelect.Field value={categoryId} onChange={(e) => setCategoryId(e.target.value)} borderColor="gray.400">
+                        {options.map((o) => (
+                          <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
                       </NativeSelect.Field>
                       <NativeSelect.Indicator />
                     </NativeSelect.Root>
                                       </Field.Root>
-                  <Field.Root required>
-                    <Field.Label>Degree level</Field.Label>
-                    <NativeSelect.Root>
-                      <NativeSelect.Field value={degree} onChange={(e) => setDegree(e.target.value)} borderColor="gray.400">
-                        {levels.map((l) => (
-                          <option key={l.key} value={l.key}>{l.name}</option>
-                        ))}
-                      </NativeSelect.Field>
-                      <NativeSelect.Indicator />
-                    </NativeSelect.Root>
-                                      </Field.Root>
-                  <Field.Root required>
-                    <Field.Label>Term</Field.Label>
-                    <Flex gap="2" w="full">
-                      <NativeSelect.Root flex="1">
-                        <NativeSelect.Field value={season} onChange={(e) => setSeason(e.target.value as SeasonT)} aria-label="Season" borderColor="gray.400">
-                          {SEASONS.map((s) => (
-                            <option key={s} value={s}>{SEASON_NAMES[s]}</option>
-                          ))}
-                        </NativeSelect.Field>
-                        <NativeSelect.Indicator />
-                      </NativeSelect.Root>
-                      <Input w="110px" type="number" min={2000} max={2200} value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year" borderColor="gray.400" />
-                    </Flex>
-                    <Field.HelperText>The copy keeps the deadline dates when the degree level and term stay the same. Otherwise they are filled in from the defaults for the new ones.</Field.HelperText>
-                  </Field.Root>
+                  <TermPicker periods={periods} period={period} year={year} onPeriod={setPeriod} onYear={setYear} help="The copy keeps its deadline dates when the term and schedule stay the same. Otherwise they are filled in from the schedule for the new term." />
                   {error && <Text role="alert" color="fg.error" fontSize="sm">{error.message || 'Could not clone the roadmap. Try again.'}</Text>}
                 </Stack>
               </Dialog.Body>

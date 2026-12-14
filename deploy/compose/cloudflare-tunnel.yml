@@ -1,0 +1,14 @@
+# Optional overlay: publish the stack through a Cloudflare named tunnel instead of open ports 80/443.
+#   docker compose -f docker-compose.prod.yml -f deploy/compose/cloudflare-tunnel.yml up -d
+# In the Cloudflare dashboard, point the tunnel's public hostname at https://caddy:443 with "No TLS Verify" on (Caddy uses its internal CA,
+# TLS_MODE=internal), and set HTTP Host Header to SITE_ADDRESS. Set HTTP_PORT and HTTPS_PORT to unused high ports, or remove Caddy's ports.
+services:
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.0
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN to the tunnel's token}
+    depends_on: [caddy]

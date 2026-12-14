@@ -1,4 +1,4 @@
-import { CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, type Registry } from '@ecm/graph-core'
+import { CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, type Registry } from '@purratrix/graph-core'
 import { type FlowNode, type StepData } from '../convert'
 import { type Box } from './types'
 import { isContainer, absBox } from './geometry'

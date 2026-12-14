@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
 
 /** The channel the editor announces saved drafts on. Both tabs build the name the same way. */
-export const previewChannel = (roadmapId: string) => `ecm-preview-${roadmapId}`
+export const previewChannel = (roadmapId: string) => `purratrix-preview-${roadmapId}`
 
 /**
  * Sits on the draft preview page and reloads its data whenever the editor in another tab saves the draft.

@@ -2,7 +2,7 @@
 
 import { Box, Flex, Text } from '@chakra-ui/react'
 import { useEffect, useRef, useState } from 'react'
-import { STATUS_COLORS, type NodeSpec, type StepStatus } from '@ecm/graph-core'
+import { STATUS_COLORS, type NodeSpec, type StepStatus } from '@purratrix/graph-core'
 import { StatusIcon } from '@/components/StatusIcon'
 
 const CHOICES: { status: StepStatus; label: string }[] = [

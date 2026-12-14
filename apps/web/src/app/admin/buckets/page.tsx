@@ -1,5 +1,6 @@
+import { notFound } from 'next/navigation'
 import { Flex, Heading, Text } from '@chakra-ui/react'
-import { redirect } from 'next/navigation'
+import { ensurePermission } from '@/lib/auth'
 import { AdminShell } from '@/components/AdminShell'
 import { BucketsAdmin } from '@/components/BucketsAdmin'
 import { graphql } from '@/gql'
@@ -9,7 +10,7 @@ const BucketsQuery = graphql(`
   query AdminBuckets {
     viewer {
       email
-      role
+      permissions
     }
     buckets {
       id
@@ -29,8 +30,9 @@ export const dynamic = 'force-dynamic'
  * Admin page for buckets: libraries of reusable items (steps, groups, routed notes) that roadmaps import and stay linked to.
  */
 export default async function BucketsPage() {
+  await ensurePermission('content:write', '/admin/buckets')
   const data = await serverQuery(BucketsQuery).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
 
   return (
     <AdminShell email={data.viewer.email} current="Buckets">

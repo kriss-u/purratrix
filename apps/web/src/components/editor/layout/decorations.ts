@@ -1,12 +1,12 @@
-import { conditionPill, shortDate, type Decorations } from '@ecm/graph-core'
+import { conditionPill, shortDate, type Attributes, type Decorations } from '@purratrix/graph-core'
 import { type StepData } from '../convert'
 
 /**
  * What a step's footer shows, for working out how much room the step takes. A step that follows the roadmap's term has no date of its own,
  * and the layout does not know the term's dates, so it counts the row as wide as a typical date (the widest are only a few pixels wider than the narrowest).
  */
-export function decoOf(d: StepData): Decorations {
-  return { conditionText: conditionPill(d.content), deadlineLabel: deadlineLabelOf(d.content.deadline) }
+export function decoOf(d: StepData, attributes: Attributes = {}): Decorations {
+  return { conditionText: conditionPill(d.content, attributes), deadlineLabel: deadlineLabelOf(d.content.deadline) }
 }
 
 export function deadlineLabelOf(deadline: { date?: string } | undefined): string | undefined {

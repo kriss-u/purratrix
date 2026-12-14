@@ -4,10 +4,10 @@ import type { ReactNode } from 'react'
 import { Logo } from '@/components/Logo'
 
 const GLANCE = [
-  ['Choose a program', 'Your degree'],
-  ['Apply with the Common App', 'Dec 1 priority'],
-  ['Check the test score rule', 'GPA under 3.5'],
-  ['Plan your step after campus', 'Career'],
+  ['Find your roadmap', 'Where you are going'],
+  ['See the steps in order', 'What comes first'],
+  ['Keep to the deadlines', 'Dates for your term'],
+  ['Mark what is done', 'Your progress'],
 ]
 
 /**
@@ -26,10 +26,10 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <Flex maxW="1056px" mx="auto" minH="calc(100vh - 71px)" align="center" justify="space-between" gap="16" py="16" direction={{ base: 'column', lg: 'row' }}>
         <Box maxW="480px">
           <Heading as="h2" fontSize="4xl" fontWeight="bold" lineHeight="1.15" letterSpacing="-0.02em">
-            From first interest<br />to first job
+            From first step<br />to finish line
           </Heading>
           <Text color="gray.600" fontSize="lg" mt="5">
-            One ordered path through LSU, from application to career, with deadlines and official links in one place.
+            Every step of a process as one ordered map, with deadlines and official links in one place.
           </Text>
           <Box mt="6" borderWidth="1px" borderColor="gray.100" borderRadius="xl" boxShadow="md" p="6">
             <Text fontSize="xs" fontWeight="semibold" letterSpacing="0.06em" color="gray.700" mb="3">YOUR PATH, AT A GLANCE</Text>

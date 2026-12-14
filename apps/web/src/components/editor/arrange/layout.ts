@@ -1,4 +1,4 @@
-import type { Density, Registry } from '@ecm/graph-core'
+import type { Density, Registry } from '@purratrix/graph-core'
 import type { FlowEdge, FlowNode } from '../convert'
 import { buildContext, type ArrangeContext } from './context'
 import { distributeGroupItems } from './groups'

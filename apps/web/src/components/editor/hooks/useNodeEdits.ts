@@ -1,4 +1,4 @@
-import { fitNodeWidth, minNodeHeight, type Registry } from '@ecm/graph-core'
+import { fitNodeWidth, minNodeHeight, type Registry } from '@purratrix/graph-core'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback } from 'react'
 import { CONTAINER_TYPES, MIN_FIT_W, defaultSize, edgeStyle, stageAnchor, stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
@@ -18,7 +18,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
   const fitWidth = useCallback(
     (d: StepData): StepData => {
       if (!d.autoFit || CONTAINER_TYPES.includes(d.typeKey)) return d
-      return { ...d, w: fitNodeWidth(d.content.title, registry.nodes[d.typeKey], MIN_FIT_W, decoOf(d)) }
+      return { ...d, w: fitNodeWidth(d.content.title, registry.nodes[d.typeKey], MIN_FIT_W, decoOf(d, registry.attributes)) }
     },
     [registry],
   )
@@ -31,7 +31,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
           if (n.id !== id || n.data.kind !== 'step') return n
           const merged = fitWidth({ ...n.data, ...patch })
           // Never leave a shape smaller than its text needs.
-          const data = { ...merged, h: Math.max(merged.h, minNodeHeight(merged.content.title, merged.w, registry.nodes[merged.typeKey], decoOf(merged))) }
+          const data = { ...merged, h: Math.max(merged.h, minNodeHeight(merged.content.title, merged.w, registry.nodes[merged.typeKey], decoOf(merged, registry.attributes))) }
           return { ...n, data, width: data.w, height: data.h, zIndex: CONTAINER_TYPES.includes(data.typeKey) ? 0 : 1 }
         }),
       ),
@@ -47,7 +47,7 @@ export function useNodeEdits({ registry, snap, setNodes, setEdges }: Args) {
           const fitted = fitWidth({ ...n.data, content })
           // The shape follows its text: a longer title wraps onto more lines and grows it, a shorter one shrinks it back (down to the type's usual
           // height). Shapes resized by hand and containers keep their height, and never go below what the text needs.
-          const needed = minNodeHeight(content.title, fitted.w, registry.nodes[fitted.typeKey], decoOf(fitted))
+          const needed = minNodeHeight(content.title, fitted.w, registry.nodes[fitted.typeKey], decoOf(fitted, registry.attributes))
           const follows = fitted.autoFit !== false && !CONTAINER_TYPES.includes(fitted.typeKey)
           const h = follows ? Math.max(needed, Math.min(fitted.h, defaultSize(fitted.typeKey)[1])) : Math.max(fitted.h, needed)
           return { ...n, width: fitted.w, height: h, data: { ...fitted, h } }

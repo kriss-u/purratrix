@@ -1,4 +1,4 @@
-import { renderRoadmapSvg, type CompiledGraph, type Registry } from '@ecm/graph-core'
+import { renderRoadmapSvg, type CompiledGraph, type Registry } from '@purratrix/graph-core'
 
 export type ExportFormat = 'png' | 'jpeg' | 'svg' | 'pdf'
 

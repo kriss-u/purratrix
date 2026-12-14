@@ -1,4 +1,4 @@
-import { canvasBounds, type CompiledGraph, type Density, type Registry } from '@ecm/graph-core'
+import { canvasBounds, type CompiledGraph, type Density, type Registry } from '@purratrix/graph-core'
 import { arrangeFlow, settleFlow } from '@/components/editor/arrange'
 import { absBox } from '@/components/editor/layout'
 import { CONTAINER_TYPES, stageAnchor, stageCorner, makeFlowEdge, type FlowEdge, type FlowNode, type StageData, type StepData } from '@/components/editor/convert'

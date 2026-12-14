@@ -1,4 +1,4 @@
-import { iconSvg, type NodeSpec } from '@ecm/graph-core'
+import { iconSvg, type NodeSpec } from '@purratrix/graph-core'
 
 const W = 48
 const H = 24

@@ -1,26 +1,28 @@
+import { ensurePermission } from '@/lib/auth'
 import { Badge, Box, Button, Flex, Text } from '@chakra-ui/react'
-import { compileRoadmap, parseRoadmapDoc, type BucketInput } from '@ecm/graph-core'
+import { compileRoadmap, parseRoadmapDoc, type BucketInput } from '@purratrix/graph-core'
 import NextLink from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { PreviewLive } from '@/components/PreviewLive'
 import { RoadmapPageView } from '@/components/RoadmapPageView'
 import { graphql } from '@/gql'
+import { toAttributes } from '@/lib/attributes'
+import { placeLabel } from '@/lib/categories'
 import { buildRegistry } from '@/lib/registry'
 import { serverQuery } from '@/lib/server-api'
 
 const PreviewQuery = graphql(`
-  query PreviewDraft($id: ID!) {
+  query PreviewDraft($id: PublicID!) {
     viewer {
       email
-      role
+      permissions
     }
     draft(roadmapId: $id) {
       roadmapId
       versionId
       doc
       title
-      program
-      degree
+      categoryPath
       termDates
       isPublished
     }
@@ -28,6 +30,9 @@ const PreviewQuery = graphql(`
       id
       title
       doc
+    }
+    attributes {
+      ...AttributeFields
     }
     registry {
       kind
@@ -47,8 +52,9 @@ export const dynamic = 'force-dynamic'
 export default async function PreviewPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   const { id } = await params
   const { v } = await searchParams
+  await ensurePermission('content:write', '/admin')
   const data = await serverQuery(PreviewQuery, { id }).catch(() => null)
-  if (data?.viewer?.role !== 'editor') redirect('/admin/login')
+  if (!data?.viewer) notFound()
   if (!data.draft) notFound()
   const { draft } = data
   // Links carry the draft's id, so a link to an older draft (one since published) says so instead of showing something else.
@@ -64,10 +70,10 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
       </Flex>
     )
   }
-  const registry = buildRegistry(data.registry)
+  const registry = buildRegistry(data.registry, toAttributes(data.attributes))
   // Steps linked to a bucket read their master from the bucket's newest published version.
   const buckets = new Map(data.publishedBuckets.map((b) => [b.id, { id: b.id, title: b.title, doc: parseRoadmapDoc(b.doc) } as BucketInput]))
-  const { graph, issues } = compileRoadmap(draft.doc, new Set(Object.keys(registry.nodes)), (draft.termDates as Record<string, string>) ?? {}, buckets)
+  const { graph, issues } = compileRoadmap(draft.doc, { knownTypes: new Set(Object.keys(registry.nodes)), termDates: (draft.termDates as Record<string, string>) ?? {}, buckets, attributes: registry.attributes })
   const editorHref = `/admin/roadmaps/${id}`
 
   const bar = (
@@ -77,7 +83,7 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
         <Button asChild size="sm" variant="ghost">
           <NextLink href={editorHref}>Roadmaps</NextLink>
         </Button>
-        <Text fontSize="lg" fontWeight="semibold">{draft.program}, {draft.degree}</Text>
+        <Text fontSize="lg" fontWeight="semibold">{placeLabel(draft.categoryPath)}</Text>
         <Badge variant="outline" colorPalette="gray">Draft</Badge>
         <Badge colorPalette="gray" variant="solid">Preview mode</Badge>
         {issues.length > 0 && (
@@ -113,5 +119,5 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
     </>
   )
 
-  return <RoadmapPageView top={bar} roadmap={{ title: draft.title, program: draft.program, degree: draft.degree, graph }} registry={registry} />
+  return <RoadmapPageView preview top={bar} roadmap={{ title: draft.title, categoryPath: draft.categoryPath, graph }} registry={registry} />
 }

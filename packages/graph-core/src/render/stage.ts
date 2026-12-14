@@ -1,5 +1,5 @@
-import { SMALL_WEIGHT, measureText } from './text'
-import { type Pt } from './edges'
+import { SMALL_WEIGHT, measureText } from './text.ts'
+import { type Pt } from './edges.ts'
 
 type StageLike = { label: string; x: number; y: number; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: 'top' | 'right' | 'bottom' | 'left' }
 

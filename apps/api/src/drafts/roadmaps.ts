@@ -1,101 +1,101 @@
-import { defaultTermDates, parseRoadmapDoc, Term, type RoadmapDocT, type TermT } from '@ecm/graph-core'
+import { defaultTermDates, parseRoadmapDoc, type RoadmapDocT, type TermT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
-import { and, asc, desc, eq } from 'drizzle-orm'
-import { db, program, roadmap, roadmapVersion } from '../db.js'
-import { activeProgram, saveProgram, slugify } from '../programs.js'
-import { activeDegreeLevel, deadlinesMissingForLevel, loadDeadlineTypes } from '../terms.js'
-import { emptyDoc } from './shared.js'
+import { asc, desc, eq, inArray } from 'drizzle-orm'
+import { db, roadmap, roadmapVersion } from '../db.ts'
+import { activeCategory, copyBranch, slugify } from '../categories.ts'
+import { activePeriod, deadlinesMissing, roadmapSchedule, roadmapTermDates, scheduleRules, termOf, writeTermDates } from '../terms.ts'
+import { emptyDoc } from './shared.ts'
+import { splitLinks, withLinksOne, writeLinks } from '../docLinks.ts'
 
-type Executor = Pick<typeof db, 'select' | 'insert'>
+type Executor = Pick<typeof db, 'select' | 'insert' | 'delete' | 'execute' | 'update'>
+
+/** Reads the term a roadmap is being made for: none, or an active period and a year. */
+async function chosenTerm(input: { period?: string | null; year?: number | null }): Promise<TermT | null> {
+  if (!input.period && !input.year) return null
+  if (!input.period || !input.year || !Number.isInteger(input.year) || input.year < 2000 || input.year > 2200) {
+    throw new GraphQLError('Choose a period and a year, or neither', { extensions: { code: 'BAD_USER_INPUT' } })
+  }
+  return { period: (await activePeriod(input.period)).key, year: input.year }
+}
 
 /**
- * Inserts a roadmap with a unique slug and its first draft. The draft starts from `doc`, or from an empty document.
- * Term dates start as the defaults for the term and level unless `termDates` is given.
+ * Inserts a roadmap with a unique slug and its first draft. The draft starts from `doc`, or from an empty document. Deadline dates start as what
+ * the roadmap's schedule (its own, or its category's) gives for the term, unless `termDates` is given. The slug comes from the last two names of the
+ * category's path (a program and its level, say).
  */
 async function insertRoadmap(
   tx: Executor,
-  input: { title: string; programId: string; degreeLevel: string; term: TermT; doc?: RoadmapDocT; termDates?: Record<string, string> },
+  input: { title: string; categoryId: string; term: TermT | null; scheduleId?: string | null; doc?: RoadmapDocT; termDates?: Record<string, string> },
 ) {
-  const level = await activeDegreeLevel(input.degreeLevel)
-  const chosen = await activeProgram(input.programId)
-  const base = slugify(`${chosen.name} ${level.name}`) || 'roadmap'
+  const { path } = await activeCategory(input.categoryId, tx)
+  const base = slugify(path.slice(-2).join(' ')) || 'roadmap'
   let slug = base
   for (let i = 2; (await tx.select({ id: roadmap.id }).from(roadmap).where(eq(roadmap.slug, slug)).limit(1)).length; i++) slug = `${base}-${i}`
-  const termDates = input.termDates ?? defaultTermDates(input.term, level.key, await loadDeadlineTypes())
-  const { doc, termDates: _ignored, ...columns } = input
-  const [created] = await tx.insert(roadmap).values({ ...columns, degree: level.name, slug, termDates }).returning()
-  await tx.insert(roadmapVersion).values({ roadmapId: created!.id, number: 1, state: 'draft', doc: doc ?? emptyDoc() })
-  return { ...created!, program: chosen.name }
+  const [created] = await tx
+    .insert(roadmap)
+    .values({ title: input.title, categoryId: input.categoryId, slug, scheduleId: input.scheduleId ?? null, periodKey: input.term?.period ?? null, termYear: input.term?.year ?? null })
+    .returning()
+  const schedule = await roadmapSchedule(created!, tx)
+  const termDates = input.termDates ?? (input.term ? defaultTermDates(input.term, await scheduleRules(schedule?.id ?? null, tx)) : {})
+  await writeTermDates(tx, created!.id, termDates)
+  const stored = splitLinks(input.doc ?? emptyDoc())
+  const [version] = await tx.insert(roadmapVersion).values({ roadmapId: created!.id, number: 1, state: 'draft', doc: stored.doc }).returning({ id: roadmapVersion.id })
+  await writeLinks(tx, 'roadmap', version!.id, stored.links)
+  return { ...created!, categoryPath: path }
 }
 
-/**
- * Creates a roadmap for a program, degree level and term, with a unique slug, the default deadline dates for them and an empty draft.
- */
-export async function createRoadmap(input: { title: string; programId: string; degreeLevel: string; term: TermT }) {
-  return insertRoadmap(db, input)
+/** Creates a roadmap in a category, optionally for a term, with a unique slug, the schedule's dates for the term and an empty draft. */
+export async function createRoadmap(input: { title: string; categoryId: string; period?: string | null; year?: number | null }) {
+  const term = await chosenTerm(input)
+  return db.transaction((tx) => insertRoadmap(tx, { title: input.title, categoryId: input.categoryId, term }))
 }
 
-/**
- * Returns the newest document of a roadmap: its draft if there is one, otherwise the latest published or archived version.
- */
+/** Returns the newest document of a roadmap: its draft if there is one, otherwise the latest published or archived version. */
 async function latestDoc(roadmapId: string): Promise<RoadmapDocT> {
-  const [latest] = await db.select().from(roadmapVersion).where(eq(roadmapVersion.roadmapId, roadmapId)).orderBy(desc(roadmapVersion.number)).limit(1)
+  const latest = await withLinksOne('roadmap', (await db.select().from(roadmapVersion).where(eq(roadmapVersion.roadmapId, roadmapId)).orderBy(desc(roadmapVersion.number)).limit(1))[0])
   return latest ? parseRoadmapDoc(latest.doc) : emptyDoc()
 }
 
 /**
- * Copies a roadmap's newest document into a new roadmap for the given program, degree level and term. The copy is an unpublished draft.
- * With the same degree level and term it keeps the source's deadline dates. With another level or term it gets that term's default dates, and
- * it is refused if a step follows a kind of deadline that has no rule for the new level (copy the deadline's rules to that level first).
+ * Copies a roadmap's newest document into a new roadmap in the given category, for the given term. The copy is an unpublished draft and keeps the
+ * source's own schedule if it has one. With the same term and schedule it keeps the source's dates; otherwise it gets the schedule's dates for the
+ * term, and it is refused if a step follows a kind of deadline the schedule gives no date in that period (add the rule first).
  */
-export async function cloneRoadmap(sourceId: string, input: { programId: string; degreeLevel: string; term: TermT }) {
+export async function cloneRoadmap(sourceId: string, input: { categoryId: string; period?: string | null; year?: number | null }) {
   const [source] = await db.select().from(roadmap).where(eq(roadmap.id, sourceId)).limit(1)
   if (!source) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
+  const term = await chosenTerm(input)
   const doc = await latestDoc(sourceId)
-  const chosen = await activeProgram(input.programId)
-  const sameLevel = source.degreeLevel === input.degreeLevel
-  if (!sameLevel) {
-    const missing = await deadlinesMissingForLevel(doc, input.degreeLevel)
+  const chosen = await activeCategory(input.categoryId)
+  const before = await roadmapSchedule(source)
+  const after = await roadmapSchedule({ scheduleId: source.scheduleId, categoryId: input.categoryId })
+  const sourceTerm = termOf(source)
+  const same = before?.id === after?.id && sourceTerm?.period === term?.period && sourceTerm?.year === term?.year
+  if (!same && term) {
+    const missing = await deadlinesMissing(doc, await scheduleRules(after?.id ?? null), term.period)
     if (missing.length) {
       throw new GraphQLError(
-        `${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} no dates for that degree level, so the copy would be missing them. Copy ${missing.length === 1 ? 'its' : 'their'} rules to that level under Deadlines first.`,
+        `${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} no date in ${after ? `the ${after.name} schedule` : 'any schedule'} for that period, so the copy would be missing ${missing.length === 1 ? 'it' : 'them'}. Add the rule under Schedules first.`,
         { extensions: { code: 'CONFLICT' } },
       )
     }
   }
-  const sourceTerm = Term.safeParse(source.term)
-  const sameTerm = sourceTerm.success && sourceTerm.data.season === input.term.season && sourceTerm.data.year === input.term.year
-  const title = chosen.id === source.programId ? source.title : `${chosen.name} roadmap`
-  return insertRoadmap(db, { ...input, title, doc, termDates: sameLevel && sameTerm ? ((source.termDates ?? {}) as Record<string, string>) : undefined })
+  const title = chosen.id === source.categoryId ? source.title : `${chosen.path.slice(-2).join(' ')} roadmap`
+  const termDates = same ? await roadmapTermDates(sourceId) : undefined
+  return db.transaction((tx) => insertRoadmap(tx, { title, categoryId: input.categoryId, term, scheduleId: source.scheduleId, doc, termDates }))
 }
 
 /**
- * Copies a program under a new name, along with all of its roadmaps. Each roadmap copy keeps its degree level, term and deadline dates and is an
- * unpublished draft of the roadmap's newest document. Either everything is copied or nothing is.
+ * Copies a category under a new name, next to itself, with its sub-categories and all of their roadmaps. Each roadmap copy keeps its term, schedule
+ * and deadline dates and is an unpublished draft of the roadmap's newest document. Either everything is copied or nothing is.
  */
-export async function cloneProgram(sourceId: string, name: string) {
-  const [source] = await db.select().from(program).where(eq(program.id, sourceId)).limit(1)
-  if (!source) throw new GraphQLError('Program not found', { extensions: { code: 'NOT_FOUND' } })
-  const programId = await saveProgram({ name })
-  // The copy is in the same college. It is not announced as coming soon: the copy starts as a draft.
-  await db.update(program).set({ college: source.college }).where(eq(program.id, programId))
-  const roadmaps = await db.select().from(roadmap).where(eq(roadmap.programId, sourceId)).orderBy(asc(roadmap.createdAt))
-  const copies: { sourceId: string; level: string; term: TermT; termDates: Record<string, string>; title: string; doc: RoadmapDocT }[] = []
-  for (const r of roadmaps) {
-    const term = Term.safeParse(r.term)
-    if (!term.success || !r.degreeLevel) continue
-    copies.push({ sourceId: r.id, level: r.degreeLevel, term: term.data, termDates: (r.termDates ?? {}) as Record<string, string>, title: r.title, doc: await latestDoc(r.id) })
-  }
-  try {
-    await db.transaction(async (tx) => {
-      for (const c of copies) {
-        await insertRoadmap(tx, { title: c.title, programId, degreeLevel: c.level, term: c.term, termDates: c.termDates, doc: c.doc })
-      }
-    })
-  } catch (e) {
-    // The new program is only worth keeping when its roadmaps were copied with it.
-    await db.delete(program).where(eq(program.id, programId))
-    throw e
-  }
-  return { programId, copied: copies.length, skipped: roadmaps.length - copies.length }
+export async function cloneCategory(sourceId: string, name: string) {
+  return db.transaction(async (tx) => {
+    const ids = await copyBranch(tx, sourceId, name)
+    const roadmaps = await tx.select().from(roadmap).where(inArray(roadmap.categoryId, [...ids.keys()])).orderBy(asc(roadmap.createdAt))
+    for (const r of roadmaps) {
+      await insertRoadmap(tx, { title: r.title, categoryId: ids.get(r.categoryId)!, term: termOf(r), scheduleId: r.scheduleId, termDates: await roadmapTermDates(r.id, tx), doc: await latestDoc(r.id) })
+    }
+    return { categoryId: ids.get(sourceId)!, copied: roadmaps.length, skipped: 0 }
+  })
 }

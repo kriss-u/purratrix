@@ -1,4 +1,4 @@
-import { stageAtPoint } from '@ecm/graph-core'
+import { stageAtPoint } from '@purratrix/graph-core'
 import { useReactFlow, useViewport, type NodeChange, type NodePositionChange } from '@xyflow/react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'

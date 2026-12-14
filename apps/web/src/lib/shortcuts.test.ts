@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findConflicts, type Registry } from '@ecm/graph-core'
-import { BROWSER_COMBOS, COMBO_PATTERN, RESERVED, SHORTCUTS, codedBindings, combosOf, matches, parseCombo, shortcutConflicts, usableChords, type Scope } from './shortcuts'
+import { findConflicts, type Registry } from '@purratrix/graph-core'
+import { BROWSER_COMBOS, COMBO_PATTERN, RESERVED, SHORTCUTS, codedBindings, combosOf, matches, parseCombo, shortcutConflicts, usableChords, type Scope } from './shortcuts.ts'
 
 const key = (k: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) => ({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods })
 

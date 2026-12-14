@@ -1,10 +1,10 @@
-import { resolveRefs, type BucketInput } from './links'
-import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers'
-import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render'
-import { HOLDER_TYPES } from './route'
-import { audienceLabel, conditionPill, type ConditionClauseT } from './conditions'
-import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema'
-import { resolveDeadline, type ResolvedDeadline } from './terms'
+import { resolveRefs, type BucketInput } from './links.ts'
+import { leadAnchor, leadEnd, migrateMarkers, routeChain } from './markers.ts'
+import { connectorPolyline, nodeExtent, pointAlong, stageAtPoint, stageBounds } from './render/index.ts'
+import { HOLDER_TYPES } from './route.ts'
+import { audienceLabel, conditionPill, type Attributes, type ConditionClauseT } from './conditions.ts'
+import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema.ts'
+import { resolveDeadline, type ResolvedDeadline } from './terms.ts'
 
 export type CompiledNode = {
   id: string
@@ -62,13 +62,26 @@ export type CompileIssue = { kind: string; nodeId?: string; message: string }
 
 export type CompileResult = { graph: CompiledGraph; issues: CompileIssue[] }
 
+export type CompileOptions = {
+  /** The node types that exist. A step of any other type is reported; when left out, every type is accepted. */
+  knownTypes?: Set<string>
+  /** The date of each kind of deadline for the roadmap's term, by deadline type. */
+  termDates?: Record<string, string>
+  /** The published buckets that steps may link to, by bucket id. */
+  buckets?: Map<string, BucketInput>
+  /** Compiling a bucket rather than a roadmap: a lone, unconnected first step is not counted as on the route. */
+  asBucket?: boolean
+  /** The attributes conditions refer to, for the "who this is for" text written into the graph. A missing one is written as its key. */
+  attributes?: Attributes
+}
+
 /**
  * Compiles a roadmap document into the flat graph served to readers: inline nodes are resolved,
  * disconnected nodes are held back, and the reading order is computed along route edges.
  * Steps linked to a bucket (`buckets`, by id) take the values they do not override from their masters first (see `resolveRefs`).
  * A step's deadline takes its own date if it has one, otherwise the roadmap term's date for that kind of deadline (`termDates`).
  */
-export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDates?: Record<string, string>, buckets?: Map<string, BucketInput>, asBucket = false): CompileResult {
+export function compileRoadmap(input: unknown, { knownTypes, termDates, buckets, asBucket = false, attributes = {} }: CompileOptions = {}): CompileResult {
   const linked = resolveRefs(migrateMarkers(parseRoadmapDoc(input)), buckets)
   const parsed = linked.doc
   const issues: CompileIssue[] = []
@@ -97,11 +110,11 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
       details: c.details,
       links: c.links.map((l) => ({ label: l.label, url: l.url })),
       condition: c.condition,
-      audience: audienceLabel(c.condition),
+      audience: audienceLabel(c.condition, attributes),
       note: c.conditionText,
       checkedOn: c.checkedOn,
       deadline,
-      conditionText: conditionPill(c),
+      conditionText: conditionPill(c, attributes),
       startLine: n.startLine,
       endLine: n.endLine,
       titlePos: n.titlePos,
@@ -164,7 +177,20 @@ export function compileRoadmap(input: unknown, knownTypes?: Set<string>, termDat
   // Everything shows, on the route or not.
   const visible = nodes
   const visibleIds = new Set(visible.map((n) => n.id))
-  const edges = doc.edges.filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
+  // Copied field by field, like the steps: a doc edge also carries editor-only fields (a link to its bucket, overrides) that readers must not
+  // receive, and TypeScript would let the whole object through as a CompiledEdge.
+  const edges: CompiledEdge[] = doc.edges
+    .filter((e) => visibleIds.has(e.source) && visibleIds.has(e.target))
+    .map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      connectorKey: e.connectorKey,
+      ...(e.sourceHandle !== undefined && { sourceHandle: e.sourceHandle }),
+      ...(e.targetHandle !== undefined && { targetHandle: e.targetHandle }),
+      ...(e.via !== undefined && { via: e.via }),
+      ...(e.viaAuto !== undefined && { viaAuto: e.viaAuto }),
+    }))
 
   const visibleRoute = fullRoute.filter((id) => visibleIds.has(id))
   const route = visibleRoute

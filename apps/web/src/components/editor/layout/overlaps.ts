@@ -1,4 +1,4 @@
-import { nodeExtent } from '@ecm/graph-core'
+import { nodeExtent } from '@purratrix/graph-core'
 import { type FlowNode, type StepData } from '../convert'
 import { type Rect } from './types'
 import { isContainer, absBox, parentOffset } from './geometry'

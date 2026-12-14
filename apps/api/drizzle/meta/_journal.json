@@ -120,6 +120,69 @@
       "when": 1794940267081,
       "tag": "0016_coming_soon",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797198347604,
+      "tag": "0017_sso_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797199870202,
+      "tag": "0018_drop_password_hash",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797200710287,
+      "tag": "0019_uuidv7_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797205378674,
+      "tag": "0020_attributes",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797206517185,
+      "tag": "0021_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797214913301,
+      "tag": "0022_roadmap_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797218439485,
+      "tag": "0023_schedules",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797219687007,
+      "tag": "0024_bucket_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797219993345,
+      "tag": "0025_site_labels",
+      "breakpoints": true
     }
   ]
 }

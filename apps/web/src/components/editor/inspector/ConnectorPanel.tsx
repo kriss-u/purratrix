@@ -1,5 +1,5 @@
 import { Button, Separator, Stack, Text } from '@chakra-ui/react'
-import type { Registry } from '@ecm/graph-core'
+import type { Registry } from '@purratrix/graph-core'
 import type { FlowEdge, FlowNode } from '../convert'
 import { SidePicker, type Side } from '../SidePicker'
 import { DeleteButton } from '../StageControls'

@@ -1,5 +1,5 @@
 import { Box, Button, Field, Flex, Menu, Portal, Text } from '@chakra-ui/react'
-import type { ConnectorSpec } from '@ecm/graph-core'
+import type { ConnectorSpec } from '@purratrix/graph-core'
 
 /** A short sample of a connector style: a line in its colour, thickness and dash pattern. */
 function ConnectorSample({ spec }: { spec: ConnectorSpec }) {

@@ -8,7 +8,7 @@
  * Pointer shortcuts (`Shift+Click`, `Mod+Scroll`) are listed for the dialog but are not keys, so nothing matches them and they are not checked for clashes.
  */
 
-import { LINE_LEADER, NODE_LEADER, STORED_SHORTCUT_PATTERN, findConflicts, type Binding, type Conflict, type Registry } from '@ecm/graph-core'
+import { LINE_LEADER, NODE_LEADER, STORED_SHORTCUT_PATTERN, findConflicts, type Binding, type Conflict, type Registry } from '@purratrix/graph-core'
 
 export type Scope = 'editor' | 'viewer'
 

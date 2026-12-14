@@ -1,7 +1,9 @@
 import { Box, Container, Flex, Heading, Text } from '@chakra-ui/react'
-import type { Answers } from '@ecm/graph-core'
+import type { Answers } from '@purratrix/graph-core'
 import { redirect } from 'next/navigation'
+import { signInHref } from '@/lib/auth'
 import { ProfileForm } from '@/components/ProfileForm'
+import { toAttributes } from '@/lib/attributes'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { graphql } from '@/gql'
@@ -10,10 +12,12 @@ import { serverQuery } from '@/lib/server-api'
 
 const ProfileQuery = graphql(`
   query Profile {
+    attributes {
+      ...AttributeFields
+    }
     viewer {
       email
       name
-      role
       answers
     }
   }
@@ -27,9 +31,8 @@ const card = { borderWidth: '1px', borderColor: 'gray.100', borderRadius: 'xl', 
  * Settings, laid out like the hi-fi PROF-01 screen: who the student is, and "My plan", the answers that decide which steps of a roadmap apply to them.
  */
 export default async function ProfilePage() {
-  const { viewer } = await serverQuery(ProfileQuery)
-  if (!viewer) redirect('/signin?next=/profile')
-  if (viewer.role === 'editor') redirect('/admin')
+  const { viewer, attributes } = await serverQuery(ProfileQuery)
+  if (!viewer) redirect(signInHref('/profile'))
   return (
     <Flex direction="column" minH="100vh">
       <SiteHeader />
@@ -47,7 +50,7 @@ export default async function ProfilePage() {
         <Box {...card} p="6" mb="6">
           <Heading as="h2" fontSize="lg" fontWeight="semibold">My plan</Heading>
           <Text color="gray.600" mt="2" mb="5">These answers build your roadmap. Change them any time.</Text>
-          <ProfileForm initial={viewer.answers as Answers} />
+          <ProfileForm initial={viewer.answers as Answers} attributes={toAttributes(attributes)} />
         </Box>
       </Container>
       <SiteFooter />

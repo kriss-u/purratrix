@@ -19,19 +19,19 @@ const CreateBucketMutation = graphql(`
 `)
 
 const RenameBucketMutation = graphql(`
-  mutation RenameBucket($bucketId: ID!, $title: String!) {
+  mutation RenameBucket($bucketId: PublicID!, $title: String!) {
     renameBucket(bucketId: $bucketId, title: $title)
   }
 `)
 
 const ArchiveBucketMutation = graphql(`
-  mutation ArchiveBucket($bucketId: ID!) {
+  mutation ArchiveBucket($bucketId: PublicID!) {
     archiveBucket(bucketId: $bucketId)
   }
 `)
 
 const RestoreBucketMutation = graphql(`
-  mutation RestoreBucket($bucketId: ID!) {
+  mutation RestoreBucket($bucketId: PublicID!) {
     restoreBucket(bucketId: $bucketId)
   }
 `)

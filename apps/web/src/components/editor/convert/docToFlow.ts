@@ -1,4 +1,4 @@
-import { edgeSides, type Registry, type RoadmapDocT } from '@ecm/graph-core'
+import { edgeSides, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
 import { CONTAINER_TYPES, type StepData, type FlowNode, type FlowEdge } from './types'
 import { stageCorner } from './stage'
 import { makeFlowEdge } from './edges'

@@ -1,5 +1,5 @@
 import { Box, Flex, Stack, Text } from '@chakra-ui/react'
-import type { CompileIssue } from '@ecm/graph-core'
+import type { CompileIssue } from '@purratrix/graph-core'
 
 /** Lists the problems the publish check would report for the current draft. */
 export function IssueList({ issues }: { issues: CompileIssue[] }) {

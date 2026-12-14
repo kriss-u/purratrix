@@ -1,66 +1,151 @@
-import { eq } from 'drizzle-orm'
-import { cleanAnswers, type Answers } from '@ecm/graph-core'
+import { asc, eq } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
-import { db, appUser } from './db.js'
-import { env } from './env.js'
-import { hashPassword, needsRehash, verifyPassword } from './password.js'
+import { db, appUser } from './db.ts'
+import { env } from './env.ts'
+import { cleanRoles, permissionsFor, type Permission, type Role } from './auth/rbac.ts'
+import type { SignInResult } from './auth/oidc.ts'
 
-const Email = z.string().trim().toLowerCase().pipe(z.email().max(254))
-// A ceiling as well as a floor: hashing cost grows with nothing, but there is no reason to accept a megabyte "password".
-const Name = z.string().trim().min(1, 'Enter your name').max(100)
-const Password = z.string().min(8, 'Use at least 8 characters').max(200)
-
-export type Student = { id: string; email: string; name: string; answers: Answers }
-
-const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
-
-// Checked against when an email is unknown, so signing in takes about as long whether or not the account exists.
-const DUMMY_HASH = hashPassword('not-a-real-password', env.SESSION_SECRET)
-
-const toStudent = (row: { id: string; email: string; name: string; answers: unknown }): Student => ({ id: row.id, email: row.email, name: row.name, answers: cleanAnswers(row.answers) })
-
-/** Creates a student account. The email is stored lower case and may be registered once. */
-export async function signUpStudent(nameInput: string, emailInput: string, passwordInput: string): Promise<Student> {
-  const name = Name.safeParse(nameInput)
-  if (!name.success) throw bad(name.error.issues[0]?.message ?? 'Enter your name')
-  const email = Email.safeParse(emailInput)
-  if (!email.success) throw bad('Enter a valid email address')
-  const password = Password.safeParse(passwordInput)
-  if (!password.success) throw bad(password.error.issues[0]?.message ?? 'Choose a different password')
-  const [row] = await db
-    .insert(appUser)
-    .values({ name: name.data, email: email.data, passwordHash: hashPassword(password.data, env.SESSION_SECRET) })
-    .onConflictDoNothing()
-    .returning()
-  if (!row) throw bad('That email already has an account. Sign in instead.')
-  return toStudent(row)
+export type User = {
+  id: string
+  email: string
+  name: string
+  /** Granted in Purratrix. */
+  roles: Role[]
+  /** Asserted by the identity provider at the last sign-in. */
+  providerRoles: Role[]
+  /** Both together: what the person can actually do. */
+  effectiveRoles: Role[]
+  permissions: Permission[]
+  disabled: boolean
+  lastSignInAt: Date | null
+  createdAt: Date
 }
 
-/** Returns the student for a correct email and password, or null. Quietly upgrades an old hash to the current number of rounds. */
-export async function authenticateStudent(emailInput: string, password: string): Promise<Student | null> {
-  const email = Email.safeParse(emailInput)
-  const [row] = email.success ? await db.select().from(appUser).where(eq(appUser.email, email.data)).limit(1) : []
-  const ok = verifyPassword(password, row?.passwordHash ?? DUMMY_HASH, env.SESSION_SECRET)
-  if (!row || !ok) return null
-  if (needsRehash(row.passwordHash)) await db.update(appUser).set({ passwordHash: hashPassword(password, env.SESSION_SECRET) }).where(eq(appUser.id, row.id))
-  return toStudent(row)
+type Row = typeof appUser.$inferSelect
+
+const toUser = (row: Row): User => {
+  const roles = cleanRoles(row.roles)
+  const providerRoles = cleanRoles(row.providerRoles)
+  const effectiveRoles = cleanRoles([...roles, ...providerRoles])
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    roles,
+    providerRoles,
+    effectiveRoles,
+    permissions: permissionsFor(effectiveRoles),
+    disabled: row.disabled,
+    lastSignInAt: row.lastSignInAt,
+    createdAt: row.createdAt,
+  }
 }
 
-/** Loads a student by id for the session cookie, or null if the account is gone. */
-export async function findStudent(id: string): Promise<Student | null> {
+const bad = (message: string, code = 'BAD_USER_INPUT') => new GraphQLError(message, { extensions: { code } })
+
+/** Why a sign-in was refused. The web app turns the code into words the person can act on; nothing the provider sent is echoed back. */
+export type RefusalCode = 'no_email' | 'invalid_email' | 'unverified_email' | 'disabled' | 'email_in_use'
+export class SignInRefused extends Error {
+  readonly code: RefusalCode
+  constructor(code: RefusalCode) {
+    super(code)
+    this.code = code
+  }
+}
+
+/**
+ * Finds or creates the account for a completed sign-in and records what the provider said about the person.
+ *
+ * An account is found by the provider's subject. An account made before single sign-on has no subject yet; it is linked by email, but only when
+ * the provider vouches for the address, because otherwise anyone could register someone else's address with the provider and take over the account.
+ */
+export async function upsertFromSignIn(result: SignInResult): Promise<User> {
+  const verified = result.emailVerified || env.OIDC_TRUST_EMAIL
+  if (!result.email) throw new SignInRefused('no_email')
+  if (!z.email().safeParse(result.email).success) throw new SignInRefused('invalid_email')
+  if (!verified) throw new SignInRefused('unverified_email')
+
+  const providerRoles = cleanRoles(result.roles)
+  const bootstrap = env.BOOTSTRAP_ADMIN_EMAILS.includes(result.email)
+  const now = new Date()
+
+  return db.transaction(async (tx) => {
+    let [row] = await tx.select().from(appUser).where(eq(appUser.subject, result.subject)).limit(1).for('update')
+    if (!row) {
+      const [byEmail] = await tx.select().from(appUser).where(eq(appUser.email, result.email!)).limit(1).for('update')
+      if (byEmail?.subject && byEmail.subject !== result.subject) throw new SignInRefused('email_in_use')
+      row = byEmail
+    }
+    if (row?.disabled) throw new SignInRefused('disabled')
+
+    const roles = cleanRoles([...(row?.roles ?? []), ...(bootstrap ? ['admin'] : [])])
+    if (row) {
+      // The address can change at the provider. Keep the old one if the new one already belongs to a different account.
+      const [clash] = row.email === result.email ? [] : await tx.select({ id: appUser.id }).from(appUser).where(eq(appUser.email, result.email!)).limit(1)
+      const [saved] = await tx
+        .update(appUser)
+        .set({
+          subject: result.subject,
+          email: clash ? row.email : result.email!,
+          name: row.name || result.name,
+          roles,
+          providerRoles,
+          lastSignInAt: now,
+        })
+        .where(eq(appUser.id, row.id))
+        .returning()
+      return toUser(saved!)
+    }
+    const [created] = await tx
+      .insert(appUser)
+      .values({ subject: result.subject, email: result.email!, name: result.name, roles, providerRoles, lastSignInAt: now })
+      .returning()
+    return toUser(created!)
+  })
+}
+
+/** Loads an account by id for the session, or null if it is gone or disabled. */
+export async function findUser(id: string): Promise<User | null> {
   if (!z.uuid().safeParse(id).success) return null
   const [row] = await db.select().from(appUser).where(eq(appUser.id, id)).limit(1)
-  return row ? toStudent(row) : null
+  return row && !row.disabled ? toUser(row) : null
 }
 
-/** Merges answers into the student's profile. Unknown facets and values are dropped; an empty string clears a facet. */
-export async function saveAnswers(id: string, input: unknown): Promise<Student> {
-  const [row] = await db.select().from(appUser).where(eq(appUser.id, id)).limit(1)
+const Name = z.string().trim().min(1, 'Enter a name').max(100)
+
+/** Changes what the person is called. */
+export async function saveName(id: string, input: string): Promise<User> {
+  const name = Name.safeParse(input)
+  if (!name.success) throw bad(name.error.issues[0]?.message ?? 'Enter a name')
+  const [saved] = await db.update(appUser).set({ name: name.data }).where(eq(appUser.id, id)).returning()
+  if (!saved) throw bad('Account not found')
+  return toUser(saved)
+}
+
+/** Every account, oldest first, for the admin's user list. */
+export async function listUsers(): Promise<User[]> {
+  const rows = await db.select().from(appUser).orderBy(asc(appUser.createdAt))
+  return rows.map(toUser)
+}
+
+/**
+ * Sets the roles granted in Purratrix and whether the account is disabled. An admin cannot take away their own admin role or disable
+ * themselves, so an install always keeps someone who can undo a mistake.
+ */
+export async function updateUserAccess(actorId: string, userId: string, input: { roles?: readonly string[] | null; disabled?: boolean | null }): Promise<User> {
+  if (!z.uuid().safeParse(userId).success) throw bad('Account not found')
+  const [row] = await db.select().from(appUser).where(eq(appUser.id, userId)).limit(1)
   if (!row) throw bad('Account not found')
-  const cleared = new Set(Object.entries((input ?? {}) as Record<string, unknown>).filter(([, v]) => v === '').map(([k]) => k))
-  const merged = { ...cleanAnswers(row.answers), ...cleanAnswers(input) }
-  for (const k of cleared) delete merged[k]
-  const [saved] = await db.update(appUser).set({ answers: merged }).where(eq(appUser.id, id)).returning()
-  return toStudent(saved!)
+  const roles = input.roles ? cleanRoles(input.roles) : cleanRoles(row.roles)
+  if (input.roles && input.roles.length !== roles.length) throw bad('Unknown role')
+  const self = actorId === userId
+  if (self && cleanRoles(row.roles).includes('admin') && !roles.includes('admin') && !cleanRoles(row.providerRoles).includes('admin')) throw bad('You cannot remove your own admin role')
+  if (self && input.disabled) throw bad('You cannot disable your own account')
+  const [saved] = await db
+    .update(appUser)
+    .set({ roles, disabled: input.disabled ?? row.disabled })
+    .where(eq(appUser.id, userId))
+    .returning()
+  return toUser(saved!)
 }

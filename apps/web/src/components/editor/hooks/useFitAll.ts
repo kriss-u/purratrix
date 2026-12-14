@@ -1,5 +1,5 @@
 import { useReactFlow } from '@xyflow/react'
-import { leadEnd } from '@ecm/graph-core'
+import { leadEnd } from '@purratrix/graph-core'
 import { useCallback } from 'react'
 import type { FlowEdge, FlowNode, StepData } from '../convert'
 

@@ -1,9 +1,9 @@
-import { type NodeSpec } from './types'
-import { PLAIN_WEIGHT, plainWeight, measureText, wrapText } from './text'
-import { iconSvg } from './icons'
-import { footerHeight, footerWantedWidth, type Decorations } from './nodeFooter'
+import { type NodeSpec } from './types.ts'
+import { PLAIN_WEIGHT, plainWeight, measureText, wrapText } from './text.ts'
+import { iconSvg } from './icons.ts'
+import { footerHeight, footerWantedWidth, type Decorations } from './nodeFooter.ts'
 
-export { DEADLINE_COLOR, CONDITION_MAX_WIDTH, type Decorations } from './nodeFooter'
+export { DEADLINE_COLOR, CONDITION_MAX_WIDTH, type Decorations } from './nodeFooter.ts'
 
 export const NODE_FONT = 14
 

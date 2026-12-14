@@ -1,5 +1,5 @@
-import { itemMembers } from './links'
-import { INHERITED_EDGE_FIELDS, INHERITED_NODE_FIELDS, type DocNodeT, type RoadmapDocT } from './schema'
+import { itemMembers } from './links.ts'
+import { INHERITED_EDGE_FIELDS, INHERITED_NODE_FIELDS, type DocNodeT, type RoadmapDocT } from './schema.ts'
 
 type Inline = Extract<DocNodeT, { source: 'inline' }>
 type Edge = RoadmapDocT['edges'][number]

@@ -6,3 +6,7 @@ allowBuilds:
   workerd: false
   sharp: true
   '@parcel/watcher': true
+# One graphql for every package. graphql-armor still declares graphql ^16 as a regular dependency, which would give it its own copy
+# whose errors GraphQL Yoga does not recognise, turning rejected queries into 500s. It works unchanged on 17.
+overrides:
+  graphql: ^17.1.0
