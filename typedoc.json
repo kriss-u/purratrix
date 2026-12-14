@@ -1,0 +1,46 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "Purratrix",
+  "entryPointStrategy": "packages",
+  "entryPoints": [
+    "packages/graph-core",
+    "apps/api"
+  ],
+  "packageOptions": {
+    "excludeExternals": true,
+    "excludePrivate": true,
+    "excludeInternal": true,
+    "exclude": [
+      "**/*.test.ts"
+    ],
+    "maxTypeConversionDepth": 20,
+    "validation": {
+      "notExported": true,
+      "invalidLink": true,
+      "notDocumented": true
+    }
+  },
+  "plugin": [
+    "typedoc-plugin-zod",
+    "./docs/typedoc/zod-enum-members.mjs"
+  ],
+  "readme": "README.md",
+  "projectDocuments": [
+    "docs/deploy.md",
+    "docs/security.md",
+    "docs/ai.md"
+  ],
+  "out": "build/docs",
+  "includeVersion": false,
+  "githubPages": false,
+  "sort": [
+    "kind",
+    "instance-first",
+    "alphabetical-ignoring-documents"
+  ],
+  "validation": {
+    "notExported": true,
+    "invalidLink": true,
+    "notDocumented": true
+  }
+}

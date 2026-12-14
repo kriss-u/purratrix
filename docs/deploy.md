@@ -1,3 +1,7 @@
+---
+title: Deploying Purratrix
+---
+
 # Deploying Purratrix
 
 Purratrix runs as a set of containers. Today there is a Docker Compose stack for one server. Kubernetes (Helm), AWS and GCP guides will build on the same images and settings.

@@ -1,3 +1,7 @@
+---
+title: Security model
+---
+
 # Security model
 
 This page says what Purratrix protects, how, and where the limits are. Report vulnerabilities privately (see [SECURITY.md](../SECURITY.md)), not in public issues.
