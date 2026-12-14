@@ -16,6 +16,7 @@ const SchedulesQuery = graphql(`
     schedules {
       id
       name
+      description
       rules
       categories
       roadmaps
@@ -23,6 +24,7 @@ const SchedulesQuery = graphql(`
     periods {
       key
       name
+      description
       position
       state
       inUse
@@ -30,6 +32,7 @@ const SchedulesQuery = graphql(`
     deadlineTypes {
       key
       name
+      description
       position
       state
       inUse

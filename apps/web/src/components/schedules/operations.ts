@@ -1,8 +1,8 @@
 import { graphql } from '@/gql'
 
 export const SaveScheduleMutation = graphql(`
-  mutation SaveSchedule($id: PublicID, $name: String!) {
-    saveSchedule(id: $id, name: $name) {
+  mutation SaveSchedule($id: PublicID, $name: String!, $description: String) {
+    saveSchedule(id: $id, name: $name, description: $description) {
       id
     }
   }
@@ -31,8 +31,8 @@ export const SetScheduleRuleMutation = graphql(`
 `)
 
 export const SavePeriodMutation = graphql(`
-  mutation SavePeriod($key: String!, $name: String!) {
-    savePeriod(key: $key, name: $name) {
+  mutation SavePeriod($key: String!, $name: String!, $description: String) {
+    savePeriod(key: $key, name: $name, description: $description) {
       key
     }
   }
@@ -55,8 +55,8 @@ export const SetPeriodArchivedMutation = graphql(`
 `)
 
 export const SaveDeadlineTypeMutation = graphql(`
-  mutation SaveDeadlineType($key: String!, $name: String!) {
-    saveDeadlineType(key: $key, name: $name) {
+  mutation SaveDeadlineType($key: String!, $name: String!, $description: String) {
+    saveDeadlineType(key: $key, name: $name, description: $description) {
       key
     }
   }

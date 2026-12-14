@@ -1,6 +1,6 @@
 'use client'
 
-import { Badge, Box, Button, Dialog, Field, Flex, Heading, IconButton, Input, NativeSelect, Portal, Stack, Table, Text } from '@chakra-ui/react'
+import { Badge, Box, Button, Dialog, Field, Flex, Heading, IconButton, Input, NativeSelect, Portal, Stack, Table, Text, Textarea } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
 import { ruleDate, type DeadlineRuleT, type ScheduleRules } from '@purratrix/graph-core'
 import { useRouter } from 'next/navigation'
@@ -18,12 +18,27 @@ import {
   SetScheduleRuleMutation,
 } from './schedules/operations'
 
-export type PeriodRow = { key: string; name: string; position: number; state: string; inUse: number }
-export type DeadlineTypeRow = { key: string; name: string; position: number; state: string; inUse: number }
-export type ScheduleRow = { id: string; name: string; rules: ScheduleRules; categories: number; roadmaps: number }
+export type PeriodRow = { key: string; name: string; description?: string | null; position: number; state: string; inUse: number }
+export type DeadlineTypeRow = { key: string; name: string; description?: string | null; position: number; state: string; inUse: number }
+export type ScheduleRow = { id: string; name: string; description?: string | null; rules: ScheduleRules; categories: number; roadmaps: number }
 
-/** A name (and, for something new, a key) being typed into the shared name dialog, and what saving it does. */
-type NameDraft = { title: string; name: string; key?: string; keyTyped?: boolean; help?: string; submit: (name: string, key: string) => Promise<unknown> }
+/** The longest description the API takes. */
+const DESCRIPTION_MAX = 500
+
+/**
+ * A name, a description (unless `description` is left out, as when copying) and, for something new, a key, being typed into the shared dialog, and
+ * what saving them does.
+ */
+type NameDraft = {
+  title: string
+  name: string
+  key?: string
+  keyTyped?: boolean
+  help?: string
+  description?: string
+  descriptionHelp?: string
+  submit: (name: string, key: string, description: string) => Promise<unknown>
+}
 /** A rule being edited: which cell of the grid, and its current value (null for none). */
 type RuleDraft = { type: DeadlineTypeRow; period: PeriodRow; rule: DeadlineRuleT }
 
@@ -77,7 +92,7 @@ export function SchedulesAdmin({ schedules, periods, types }: { schedules: Sched
     setError(null)
     setBusy(true)
     try {
-      await nameDraft.submit(nameDraft.name, nameDraft.key ?? '')
+      await nameDraft.submit(nameDraft.name, nameDraft.key ?? '', nameDraft.description ?? '')
       setNameDraft(null)
       router.refresh()
     } catch (e) {
@@ -109,8 +124,11 @@ export function SchedulesAdmin({ schedules, periods, types }: { schedules: Sched
       return reorderPeriods({ variables: { keys } })
     })
 
-  const newSchedule = () => openName({ title: 'New schedule', name: '', help: 'For example “Undergraduate admissions” or “Quarterly reviews”.', submit: async (name) => {
-    const { data } = await saveSchedule({ variables: { name } })
+  const scheduleHelp = 'What the schedule is for and who follows it.'
+  const periodHelp = 'When it runs and what it covers, such as “Intake that starts in late August”.'
+  const typeHelp = 'What happens at this deadline, such as “Last day to submit a complete application”.'
+  const newSchedule = () => openName({ title: 'New schedule', name: '', help: 'For example “Undergraduate admissions” or “Quarterly reviews”.', description: '', descriptionHelp: scheduleHelp, submit: async (name, _key, description) => {
+    const { data } = await saveSchedule({ variables: { name, description } })
     if (data) setScheduleId(data.saveSchedule.id)
   } })
 
@@ -140,7 +158,7 @@ export function SchedulesAdmin({ schedules, periods, types }: { schedules: Sched
               <Button variant="outline" onClick={newSchedule}>New</Button>
               {schedule && (
                 <>
-                  <Button variant="outline" onClick={() => openName({ title: 'Rename schedule', name: schedule.name, submit: (name) => saveSchedule({ variables: { id: schedule.id, name } }) })}>Rename</Button>
+                  <Button variant="outline" onClick={() => openName({ title: 'Edit schedule', name: schedule.name, description: schedule.description ?? '', descriptionHelp: scheduleHelp, submit: (name, _key, description) => saveSchedule({ variables: { id: schedule.id, name, description } }) })}>Edit</Button>
                   <Button variant="outline" onClick={() => openName({ title: `Copy ${schedule.name}`, name: `${schedule.name} (copy)`, help: 'The copy starts with the same rules.', submit: async (name) => {
                     const { data } = await copySchedule({ variables: { id: schedule.id, name } })
                     if (data) setScheduleId(data.copySchedule.id)
@@ -156,6 +174,7 @@ export function SchedulesAdmin({ schedules, periods, types }: { schedules: Sched
                 <Input w="110px" type="number" min={2000} max={2200} value={year} onChange={(e) => setYear(e.target.value)} />
               </Field.Root>
             </Flex>
+            {schedule?.description && <Text fontSize="sm" whiteSpace="pre-line" maxW="720px">{schedule.description}</Text>}
             {schedule && (
               <Text fontSize="sm" color="gray.700">
                 {schedule.categories + schedule.roadmaps === 0
@@ -218,8 +237,8 @@ export function SchedulesAdmin({ schedules, periods, types }: { schedules: Sched
           help="The parts of a year a term can be in, in order: Fall, Spring, Summer, or Q1 to Q4."
           rows={periods}
           usage={(p) => (p.inUse ? `${p.inUse} roadmap${p.inUse === 1 ? '' : 's'}` : '')}
-          onAdd={() => openName({ title: 'Add a period', name: '', key: '', submit: (name, key) => savePeriod({ variables: { key, name } }) })}
-          onRename={(p) => openName({ title: 'Rename period', name: p.name, submit: (name) => savePeriod({ variables: { key: p.key, name } }) })}
+          onAdd={() => openName({ title: 'Add a period', name: '', key: '', description: '', descriptionHelp: periodHelp, submit: (name, key, description) => savePeriod({ variables: { key, name, description } }) })}
+          onEdit={(p) => openName({ title: 'Edit period', name: p.name, description: p.description ?? '', descriptionHelp: periodHelp, submit: (name, _key, description) => savePeriod({ variables: { key: p.key, name, description } }) })}
           onArchive={(p, archived) => void run(() => archivePeriod({ variables: { key: p.key, archived } }))}
           onMove={(p, by) => void movePeriod(p, by)}
         />
@@ -229,8 +248,8 @@ export function SchedulesAdmin({ schedules, periods, types }: { schedules: Sched
           help="What a step's deadline can follow, such as a priority deadline. Each schedule says when it falls."
           rows={types}
           usage={(t) => (t.inUse ? `steps in ${t.inUse} roadmap${t.inUse === 1 ? '' : 's'}` : '')}
-          onAdd={() => openName({ title: 'Add a kind of deadline', name: '', key: '', submit: (name, key) => saveType({ variables: { key, name } }) })}
-          onRename={(t) => openName({ title: 'Rename deadline', name: t.name, submit: (name) => saveType({ variables: { key: t.key, name } }) })}
+          onAdd={() => openName({ title: 'Add a kind of deadline', name: '', key: '', description: '', descriptionHelp: typeHelp, submit: (name, key, description) => saveType({ variables: { key, name, description } }) })}
+          onEdit={(t) => openName({ title: 'Edit kind of deadline', name: t.name, description: t.description ?? '', descriptionHelp: typeHelp, submit: (name, _key, description) => saveType({ variables: { key: t.key, name, description } }) })}
           onArchive={(t, archived) => void run(() => archiveType({ variables: { key: t.key, archived } }))}
         />
       </Flex>
@@ -258,6 +277,13 @@ export function SchedulesAdmin({ schedules, periods, types }: { schedules: Sched
                         <Field.Label>Key</Field.Label>
                         <Input value={nameDraft.key} onChange={(e) => setNameDraft({ ...nameDraft, key: e.target.value, keyTyped: true })} fontFamily="mono" />
                         <Field.HelperText>Lower case letters, numbers and underscores. It cannot be changed later.</Field.HelperText>
+                      </Field.Root>
+                    )}
+                    {nameDraft.description !== undefined && (
+                      <Field.Root>
+                        <Field.Label>Description <Text as="span" color="fg.muted" fontWeight="normal">(optional)</Text></Field.Label>
+                        <Textarea value={nameDraft.description} maxLength={DESCRIPTION_MAX} rows={3} onChange={(e) => setNameDraft({ ...nameDraft, description: e.target.value })} />
+                        <Field.HelperText>{nameDraft.descriptionHelp} Editors and the assistant read it to tell what this is for.</Field.HelperText>
                       </Field.Root>
                     )}
                     {error && <Text role="alert" fontSize="sm" color="fg.error">{error}</Text>}
@@ -327,15 +353,15 @@ export function SchedulesAdmin({ schedules, periods, types }: { schedules: Sched
   )
 }
 
-/** A short list of keyed things (periods, kinds of deadline) with add, rename, archive and, for periods, ordering. */
-function KeyedList<T extends { key: string; name: string; state: string }>({ title, what, help, rows, usage, onAdd, onRename, onArchive, onMove }: {
+/** A short list of keyed things (periods, kinds of deadline) with add, edit, archive and, for periods, ordering. */
+function KeyedList<T extends { key: string; name: string; description?: string | null; state: string }>({ title, what, help, rows, usage, onAdd, onEdit, onArchive, onMove }: {
   title: string
   what: string
   help: string
   rows: T[]
   usage: (row: T) => string
   onAdd: () => void
-  onRename: (row: T) => void
+  onEdit: (row: T) => void
   onArchive: (row: T, archived: boolean) => void
   onMove?: (row: T, by: number) => void
 }) {
@@ -356,6 +382,7 @@ function KeyedList<T extends { key: string; name: string; state: string }>({ tit
             <Flex key={r.key} px="4" py="2" gap="2" align="center" borderBottomWidth="1px" borderColor="gray.100" _last={{ borderBottomWidth: 0 }} opacity={archived ? 0.6 : 1}>
               <Box flex="1">
                 <Text fontWeight="medium">{r.name} {archived && <Badge size="sm" variant="subtle">Archived</Badge>}</Text>
+                {r.description && <Text fontSize="sm" color="gray.700" whiteSpace="pre-line">{r.description}</Text>}
                 <Text fontSize="xs" color="fg.muted" fontFamily="mono">{r.key}{usage(r) ? ` · ${usage(r)}` : ''}</Text>
               </Box>
               {onMove && !archived && (
@@ -364,7 +391,7 @@ function KeyedList<T extends { key: string; name: string; state: string }>({ tit
                   <IconButton size="xs" variant="ghost" aria-label={`Move ${r.name} down`} disabled={i === active.length - 1} onClick={() => onMove(r, 1)}>↓</IconButton>
                 </>
               )}
-              {!archived && <Button size="xs" variant="ghost" onClick={() => onRename(r)}>Rename</Button>}
+              {!archived && <Button size="xs" variant="ghost" onClick={() => onEdit(r)}>Edit</Button>}
               <Button size="xs" variant="ghost" onClick={() => onArchive(r, !archived)}>{archived ? 'Restore' : 'Archive'}</Button>
             </Flex>
           )

@@ -30,7 +30,7 @@ for (const [position, t] of DEADLINE_TYPES.entries()) await db.insert(deadlineTy
 // The schedule, with its rules only when it is new.
 let [drives] = await db.select({ id: schedule.id }).from(schedule).where(eq(sql`lower(${schedule.name})`, SCHEDULE.name.toLowerCase())).limit(1)
 if (!drives) {
-  drives = await saveSchedule({ name: SCHEDULE.name })
+  drives = await saveSchedule({ name: SCHEDULE.name, description: SCHEDULE.description })
   for (const [type, byPeriod] of Object.entries(SCHEDULE.rules)) {
     for (const [periodKey, rule] of Object.entries(byPeriod)) await setScheduleRule(drives.id, type, periodKey, rule)
   }
@@ -43,20 +43,20 @@ for (const a of ATTRIBUTES) {
 const attributes = await loadAttributes()
 
 // Categories, found by their name under their parent.
-const categoryId = async (name: string, parentId: string | null, comingSoon = false) => {
+const categoryId = async ({ name, description, comingSoon = false }: (typeof CATEGORIES)[number]['children'][number], parentId: string | null) => {
   const [found] = await db
     .select({ id: category.id })
     .from(category)
     .where(and(eq(category.name, name), parentId ? eq(category.parentId, parentId) : isNull(category.parentId)))
     .limit(1)
-  return found?.id ?? saveCategory({ name, parentId, comingSoon })
+  return found?.id ?? saveCategory({ name, parentId, description, comingSoon })
 }
 const leaves = new Map<string, string>()
 for (const top of CATEGORIES) {
   const [existing] = await db.select().from(category).where(and(eq(category.name, top.name), isNull(category.parentId))).limit(1)
-  const topId = existing?.id ?? (await categoryId(top.name, null))
+  const topId = existing?.id ?? (await categoryId(top, null))
   if (top.schedule && !existing) await setCategorySchedule(topId, drives.id)
-  for (const child of top.children) leaves.set(`${top.name}/${child.name}`, await categoryId(child.name, topId, child.comingSoon))
+  for (const child of top.children) leaves.set(`${top.name}/${child.name}`, await categoryId(child, topId))
 }
 
 // The bucket both adoption roadmaps take their home checks from.

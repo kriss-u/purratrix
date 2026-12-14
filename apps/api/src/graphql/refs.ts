@@ -109,11 +109,13 @@ RoadmapSummaryRef.implement({
   }),
 })
 
-export const DeadlineTypeRef = builder.objectRef<{ key: string; name: string; position: number; state: string; inUse: number }>('DeadlineType')
+export const DeadlineTypeRef = builder.objectRef<{ key: string; name: string; description: string | null; position: number; state: string; inUse: number }>('DeadlineType')
 DeadlineTypeRef.implement({
   fields: (t) => ({
     key: t.exposeString('key'),
     name: t.exposeString('name'),
+    /** What it is for, in plain text; empty when nobody has written one. */
+    description: t.string({ nullable: true, resolve: (r) => r.description ?? null }),
     position: t.exposeInt('position'),
     state: t.exposeString('state'),
     /** Roadmaps with a step that follows this kind of deadline. */
@@ -122,11 +124,13 @@ DeadlineTypeRef.implement({
 })
 
 /** A period a term can be in, such as Fall or Q1. */
-export const PeriodRef = builder.objectRef<{ key: string; name: string; position: number; state: string; inUse: number }>('Period')
+export const PeriodRef = builder.objectRef<{ key: string; name: string; description: string | null; position: number; state: string; inUse: number }>('Period')
 PeriodRef.implement({
   fields: (t) => ({
     key: t.exposeString('key'),
     name: t.exposeString('name'),
+    /** What it is for, in plain text; empty when nobody has written one. */
+    description: t.string({ nullable: true, resolve: (r) => r.description ?? null }),
     position: t.exposeInt('position'),
     state: t.exposeString('state'),
     /** Roadmaps whose term is in this period. */
@@ -135,11 +139,13 @@ PeriodRef.implement({
 })
 
 /** A named set of deadline rules. */
-export const ScheduleRef = builder.objectRef<{ id: string; name: string; rules: unknown; categories: number; roadmaps: number }>('Schedule')
+export const ScheduleRef = builder.objectRef<{ id: string; name: string; description: string | null; rules: unknown; categories: number; roadmaps: number }>('Schedule')
 ScheduleRef.implement({
   fields: (t) => ({
     id: t.expose('id', { type: 'PublicID' }),
     name: t.exposeString('name'),
+    /** What it is for, in plain text; empty when nobody has written one. */
+    description: t.string({ nullable: true, resolve: (r) => r.description ?? null }),
     /** When each kind of deadline falls in each period: { deadlineTypeKey: { periodKey: { month, day, yearOffset } } }. */
     rules: t.field({ type: 'JSON', resolve: (s) => s.rules }),
     /** Categories and roadmaps that name this schedule themselves (not counting those that inherit it). */
@@ -166,6 +172,8 @@ CategoryRef.implement({
     parentId: t.expose('parentId', { type: 'PublicID', nullable: true }),
     name: t.exposeString('name'),
     abbreviation: t.exposeString('abbreviation', { nullable: true }),
+    /** What it is for, in plain text; empty when nobody has written one. */
+    description: t.string({ nullable: true, resolve: (r) => r.description ?? null }),
     position: t.exposeInt('position'),
     comingSoon: t.exposeBoolean('comingSoon'),
     state: t.exposeString('state'),
