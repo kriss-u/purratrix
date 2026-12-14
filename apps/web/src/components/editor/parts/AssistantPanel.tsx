@@ -1,7 +1,7 @@
 'use client'
 
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react'
-import { Badge, Box, Button, Checkbox, CloseButton, Drawer, Field, Flex, HStack, Input, Portal, Stack, Switch, Text, Textarea } from '@chakra-ui/react'
+import { Badge, Box, Button, Checkbox, CloseButton, Code, Drawer, Field, Flex, HStack, Input, Portal, Stack, Switch, Text, Textarea } from '@chakra-ui/react'
 import type { RoadmapDocT } from '@purratrix/graph-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { graphql } from '@/gql'
@@ -17,6 +17,8 @@ export const AssistantStatusQuery = graphql(`
   query AssistantStatus {
     assistantStatus {
       enabled
+      agents
+      mcpUrl
       model
       maxRunsPerDay
       runsToday
@@ -28,6 +30,8 @@ const PanelQuery = graphql(`
   query AssistantPanel($roadmapId: PublicID!) {
     assistantStatus {
       enabled
+      agents
+      mcpUrl
       model
       maxRunsPerDay
       runsToday
@@ -305,10 +309,21 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
             <Drawer.Body>
               <Stack gap="6">
                 <Text fontSize="sm" color="fg.muted">
-                  Ask the assistant to change the draft, or to draft the whole roadmap from the documents it is based on. You review what it proposes;
-                  nothing changes until you apply it, and applying only changes the draft: you still publish it yourself.
-                  {status?.model && ` Model: ${status.model}. ${status.runsToday} of ${status.maxRunsPerDay} runs used today.`}
+                  {status?.enabled
+                    ? 'Ask the assistant to change the draft, or to draft the whole roadmap from the documents it is based on. '
+                    : 'Changes proposed by your own AI agent appear here for you to review. '}
+                  You review what is proposed; nothing changes until you apply it, and applying only changes the draft: you still publish it yourself.
+                  {status?.enabled && status.model && ` Model: ${status.model}. ${status.runsToday} of ${status.maxRunsPerDay} runs used today.`}
                 </Text>
+                {status?.agents && status.mcpUrl && (
+                  <Text fontSize="sm" color="fg.muted">
+                    To work with your own agent (Claude Code, Claude Desktop, VS Code and others), add the MCP server{' '}
+                    <Code fontSize="xs" wordBreak="break-all">
+                      {status.mcpUrl}
+                    </Code>{' '}
+                    to it and sign in when it asks. Its changes come here as a proposal.
+                  </Text>
+                )}
 
                 <Stack gap="3">
                   <Text fontWeight="semibold">Sources</Text>
@@ -347,10 +362,10 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
                       Add page
                     </Button>
                   </HStack>
-                  {sources.some((s) => s.kind === 'url') && <SourceRecheck roadmapId={roadmapId} onRunStarted={() => void refetch()} />}
+                  {status?.enabled && sources.some((s) => s.kind === 'url') && <SourceRecheck roadmapId={roadmapId} onRunStarted={() => void refetch()} />}
                 </Stack>
 
-                <Stack gap="3">
+                <Stack gap="3" display={status?.enabled ? undefined : 'none'}>
                   <Field.Root>
                     <Field.Label>What should the assistant do?</Field.Label>
                     <Textarea
@@ -382,7 +397,7 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
                   <Stack gap="2" borderTopWidth="1px" pt="4">
                     <Flex align="center" gap="3" wrap="wrap">
                       <Text fontWeight="semibold" flex="1">
-                        {working ? (latest.kind === 'revise' ? 'Revising the draft…' : latest.kind === 'recheck' ? 'Checking the roadmap against the changed pages…' : 'Drafting from the sources…') : latest.kind === 'recheck' ? 'Changes from the web pages' : 'What the assistant did'}
+                        {working ? WORKING[latest.kind] ?? 'Working…' : DONE[latest.kind] ?? 'What the assistant did'}
                       </Text>
                       {canvasSwitch}
                       {working && (
@@ -407,6 +422,20 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
       </Portal>
     </Drawer.Root>
   )
+}
+
+/** The heading over a run while it works, by kind. */
+const WORKING: Record<string, string> = {
+  draft: 'Drafting from the sources…',
+  revise: 'Revising the draft…',
+  recheck: 'Checking the roadmap against the changed pages…',
+  agent: 'An agent is editing a copy of the draft…',
+}
+
+/** The heading over a finished run's proposal, by kind. */
+const DONE: Record<string, string> = {
+  recheck: 'Changes from the web pages',
+  agent: 'Changes from an agent',
 }
 
 type RunEvent = { id: string; type: string; text?: string | null; ok?: boolean | null; n?: number | null }
@@ -540,7 +569,8 @@ function Review({ runId, prepareApply, onApplied, onDiscarded }: { runId: string
   }, [run])
 
   if (!run) return null
-  const isRevision = run.kind === 'revise'
+  // Everything but a draft from sources changes the existing draft, so it is shown as a list of changes.
+  const isRevision = run.kind !== 'draft'
   const toggle = (id: string, on: boolean) => {
     const next = new Set(accept)
     if (on) next.add(id)

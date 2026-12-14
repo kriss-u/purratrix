@@ -6,7 +6,7 @@
  */
 
 import { docChanges, outlineCitations, outlineToDoc, StepOutline, type Attributes, type ConnectorSpec, type NodeSpec, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
-import { and, asc, count, desc, eq, gte, inArray } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, lt, ne } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { loadAttributes, saveAttribute } from '../attributes.ts'
 import { db, type Assert, type Same } from '../db.ts'
@@ -106,11 +106,11 @@ export async function buildCatalog(roadmapId: string): Promise<RunContext> {
   }
 }
 
-/** Runs started today (UTC), across the site: the daily limit is for the whole bill. */
+/** Runs started today (UTC), across the site: the daily limit is for the whole bill. Agents' proposals cost the site nothing, so they don't count. */
 async function runsToday(): Promise<number> {
   const start = new Date()
   start.setUTCHours(0, 0, 0, 0)
-  const [{ n }] = (await db.select({ n: count() }).from(assistantRun).where(gte(assistantRun.createdAt, start))) as [{ n: number }]
+  const [{ n }] = (await db.select({ n: count() }).from(assistantRun).where(and(gte(assistantRun.createdAt, start), ne(assistantRun.kind, 'agent')))) as [{ n: number }]
   return n
 }
 
@@ -118,6 +118,10 @@ async function runsToday(): Promise<number> {
 export type AssistantStatus = {
   /** Whether a model is configured. */
   enabled: boolean
+  /** Whether editors can connect their own agent over MCP (MCP_ENABLED). */
+  agents: boolean
+  /** The address agents connect to, when they can. */
+  mcpUrl: string | null
   /** The model's name, when it is on. */
   model: string | null
   /** How many runs the site allows a day. */
@@ -128,7 +132,7 @@ export type AssistantStatus = {
 
 /** Whether the assistant is on, which model it uses, and how many runs are left today. */
 export async function assistantStatus(): Promise<AssistantStatus> {
-  return { enabled: assistantEnabled(), model: assistantEnabled() ? env.AI_MODEL! : null, maxRunsPerDay: env.AI_MAX_RUNS_PER_DAY, runsToday: await runsToday() }
+  return { enabled: assistantEnabled(), agents: env.MCP_ENABLED, mcpUrl: env.MCP_ENABLED ? `${env.PUBLIC_URL}/mcp` : null, model: assistantEnabled() ? env.AI_MODEL! : null, maxRunsPerDay: env.AI_MAX_RUNS_PER_DAY, runsToday: await runsToday() }
 }
 
 /**
@@ -153,6 +157,7 @@ async function startRun(kind: 'draft' | 'revise' | 'recheck', roadmapId: string,
   if ((await runsToday()) >= env.AI_MAX_RUNS_PER_DAY) throw new GraphQLError('The assistant has done all the runs it may today. Try again tomorrow.', { extensions: { code: 'AI_DAILY_LIMIT' } })
   const sources = await db.select({ id: roadmapSource.id }).from(roadmapSource).where(eq(roadmapSource.roadmapId, roadmapId)).orderBy(asc(roadmapSource.createdAt))
   if (kind === 'draft' && !sources.length) throw new GraphQLError(RUN_ERRORS.AI_NO_SOURCES!, { extensions: { code: 'AI_NO_SOURCES' } })
+  await closeIdleAgentRuns(roadmapId)
   const busy = await db.select({ id: assistantRun.id }).from(assistantRun).where(and(eq(assistantRun.roadmapId, roadmapId), inArray(assistantRun.status, ['queued', 'running']))).limit(1)
   if (busy.length) throw new GraphQLError('The assistant is already working on this roadmap.', { extensions: { code: 'AI_BUSY' } })
   const draft = await getOrCreateDraft(roadmapId)
@@ -300,7 +305,7 @@ async function revise(run: RunRow, { catalog, specs, attributes, registry }: Set
   })
   const changes = docChanges(base, result.doc)
   const proposed = result.proposals.attributes.length + result.proposals.periods.length + result.proposals.deadlineKinds.length
-  const nothing = !changes.added.length && !changes.changed.length && !changes.removed.length && !proposed
+  const nothing = sameDoc(base, result.doc) && !proposed
   if (nothing) throw new RunError(result.stopped === 'stop' ? 'AI_CANCELLED' : 'AI_NO_CHANGES')
   await db
     .update(assistantRun)
@@ -326,8 +331,54 @@ export async function stopRun(runId: string): Promise<RunRow> {
   if (dropped) return dropped
   const run = await getRun(runId)
   if (!run) throw notFound()
+  // An agent's proposal has no loop on this side to stop: stopping it closes it, keeping what the agent did for review.
+  if (run.status === 'running' && run.kind === 'agent') return (await closeAgentRun(runId, null, 'Stopped by an editor before the agent submitted it.'))!
   if (run.status === 'running') await requestStop(runId)
   return run
+}
+
+/**
+ * Whether a proposal leaves the document exactly as it was. `docChanges` lists the steps and tasks added, changed and removed for the review, but a
+ * proposal that only moves a step or changes a stage is still a change worth reviewing.
+ */
+const sameDoc = (a: RoadmapDocT, b: RoadmapDocT) => JSON.stringify(a) === JSON.stringify(b)
+
+/** How long an agent's proposal may sit untouched before it is closed, so an agent that went away doesn't hold the roadmap. */
+export const AGENT_IDLE_MS = 2 * 60 * 60 * 1000
+
+/**
+ * Ends an agent's open proposal. With changes it waits for review like any other proposal; without any it is dropped. `note` is added to the
+ * agent's summary to say why it ended, when the agent didn't end it itself. Returns the run as it is now, or null if there is no such run.
+ */
+export async function closeAgentRun(runId: string, summary: string | null, note?: string): Promise<RunRow | null> {
+  const run = await getRun(runId)
+  if (!run || run.kind !== 'agent' || run.status !== 'running') return run
+  const current = await getOrCreateDraft(run.roadmapId)
+  const base = mapDocBucketIds(current.doc, encodeId) as RoadmapDocT
+  const doc = (run.proposalDoc ?? base) as RoadmapDocT
+  const changes = docChanges(base, doc)
+  const proposed = Proposals.parse(run.proposedConfig ?? {})
+  const nothing = sameDoc(base, doc) && !proposed.attributes.length && !proposed.periods.length && !proposed.deadlineKinds.length
+  const now = new Date()
+  const [row] = await db
+    .update(assistantRun)
+    .set(
+      nothing
+        ? { status: 'discarded', finishedAt: now, updatedAt: now }
+        : { status: 'ready', changes, summary: [summary?.trim(), note].filter(Boolean).join('\n').slice(0, 4000) || null, finishedAt: now, updatedAt: now },
+    )
+    .where(and(eq(assistantRun.id, runId), eq(assistantRun.status, 'running')))
+    .returning()
+  return row ?? (await getRun(runId))
+}
+
+/** Closes the agents' proposals on a roadmap that have sat untouched for `AGENT_IDLE_MS`. */
+export async function closeIdleAgentRuns(roadmapId: string, now = new Date()): Promise<void> {
+  const idle = await db
+    .select({ id: assistantRun.id })
+    .from(assistantRun)
+    .where(and(eq(assistantRun.roadmapId, roadmapId), eq(assistantRun.kind, 'agent'), eq(assistantRun.status, 'running'), lt(assistantRun.updatedAt, new Date(now.getTime() - AGENT_IDLE_MS))))
+  for (const r of idle) await closeAgentRun(r.id, null, 'The agent stopped without submitting its changes; this is what it had done.')
 }
 
 /** A run's proposal as the canvas draws it: backs `AssistantRunPreview`. */
@@ -365,7 +416,7 @@ export interface RunRow {
   id: string
   /** The roadmap it is for. */
   roadmapId: string
-  /** `draft`, `revise` or `recheck`. */
+  /** `draft`, `revise`, `recheck` or `agent`. */
   kind: string
   /** `queued`, `running`, `ready`, `applied`, `discarded` or `failed`. */
   status: string
@@ -395,6 +446,8 @@ export interface RunRow {
   createdAt: Date
   /** When it ended. */
   finishedAt: Date | null
+  /** When it last changed. */
+  updatedAt: Date
 }
 type RunRowMatchesTable = Assert<Same<RunRow, typeof assistantRun.$inferSelect>>
 

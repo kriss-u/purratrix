@@ -147,6 +147,18 @@ export async function endSessionUrl(idToken: string | undefined): Promise<string
 
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null
 
+/** The provider's signing keys, fetched from its JWKS and cached (jose refetches them when a token names a key it hasn't seen). */
+export async function providerKeys(): Promise<ReturnType<typeof createRemoteJWKSet>> {
+  const config = await oidcConfig()
+  const jwksUri = config.serverMetadata().jwks_uri
+  if (!jwksUri) throw new Error('The provider publishes no JWKS')
+  jwks ??= createRemoteJWKSet(new URL(toInternal(jwksUri)))
+  return jwks
+}
+
+/** The issuer tokens must name: OIDC_ISSUER without a trailing slash. */
+export const issuer = (): string => publicIssuer
+
 const BACKCHANNEL_EVENT = 'http://schemas.openid.net/event/backchannel-logout'
 
 /** What a verified back-channel logout token says. */
@@ -164,11 +176,7 @@ export type LogoutToken = {
  * carrying the logout event and no nonce. Returns its `sid` and `sub` and `jti` for the caller to act on.
  */
 export async function verifyLogoutToken(token: string): Promise<LogoutToken> {
-  const config = await oidcConfig()
-  const jwksUri = config.serverMetadata().jwks_uri
-  if (!jwksUri) throw new Error('The provider publishes no JWKS')
-  jwks ??= createRemoteJWKSet(new URL(toInternal(jwksUri)))
-  const { payload } = await jwtVerify(token, jwks, { issuer: publicIssuer, audience: env.OIDC_CLIENT_ID, maxTokenAge: '5m', typ: undefined })
+  const { payload } = await jwtVerify(token, await providerKeys(), { issuer: publicIssuer, audience: env.OIDC_CLIENT_ID, maxTokenAge: '5m', typ: undefined })
   const events = payload.events as Record<string, unknown> | undefined
   if (!events || typeof events !== 'object' || !(BACKCHANNEL_EVENT in events)) throw new Error('Not a logout token')
   if ('nonce' in payload) throw new Error('A logout token must not carry a nonce')

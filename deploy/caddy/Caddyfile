@@ -58,6 +58,13 @@
 		}
 		reverse_proxy api:4000
 	}
+	# Agents connecting over MCP (docs/mcp.md), and the metadata that tells them where to sign in. The API answers 404 unless MCP_ENABLED is set.
+	handle /mcp {
+		reverse_proxy api:4000
+	}
+	handle /.well-known/oauth-protected-resource* {
+		reverse_proxy api:4000
+	}
 	# Readiness is for the orchestrator, not the internet.
 	handle /readyz {
 		respond 404

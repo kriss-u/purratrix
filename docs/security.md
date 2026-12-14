@@ -41,7 +41,7 @@ This page says what Purratrix protects, how, and where the limits are. Report vu
 
 ## The authoring assistant
 
-See [ai.md](ai.md).
+See [ai.md](ai.md). Editors' own agents, connected over MCP, are covered in [mcp.md](mcp.md#security).
 - **Sources.** Uploads need `content:write`, a custom header that a form on another site can't send, and the same-origin check, and are limited to 20 MB.
   Fetching a web page refuses loopback, private, link-local and metadata addresses. It checks them inside the connection's own DNS lookup (so DNS
   rebinding can't get around it) and again after every redirect.

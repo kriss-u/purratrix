@@ -136,6 +136,12 @@ const EnvSchema = z.object({
    * checked, and only a changed page calls the model.
    */
   AI_RECHECK_CRON: z.string().trim().min(1).default('0 6 * * *'),
+
+  /**
+   * Lets editors connect their own AI agent (Claude Code, Claude Desktop, VS Code and others) at `<PUBLIC_URL>/mcp`. The agent signs in through the
+   * identity provider with OAuth, so the provider must be set up for it first: see docs/mcp.md. Off by default.
+   */
+  MCP_ENABLED: z.stringbool().default(false),
 }).refine((e) => !e.AI_BASE_URL === !e.AI_MODEL, { message: 'Set AI_BASE_URL and AI_MODEL together, or neither', path: ['AI_MODEL'] })
 
 // An empty line in .env (`SMTP_USER=`) means unset, as it does to Docker Compose's `${VAR:-default}`, so both pick the same default.

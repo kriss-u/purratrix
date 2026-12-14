@@ -183,9 +183,10 @@ function EditorInner(props: EditorProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [nodes, ungroup, groupSelected])
 
-  // The assistant's button shows only where the site has one set up and this person may use it (the query is refused otherwise).
+  // The assistant's button shows only where the site has one set up, or lets editors connect their own agent, and this person may use it (the
+  // query is refused otherwise).
   const assistant = useQuery(AssistantStatusQuery, { skip: isBucket, errorPolicy: 'all' })
-  const assistantOn = !isBucket && !!assistant.data?.assistantStatus?.enabled
+  const assistantOn = !isBucket && !!(assistant.data?.assistantStatus?.enabled || assistant.data?.assistantStatus?.agents)
   const [assistantOpen, setAssistantOpen] = useState(false)
   // The assistant's proposal shown over the canvas, if any.
   const [canvasRun, setCanvasRun] = useState<CanvasRun>(null)
