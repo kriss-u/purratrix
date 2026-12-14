@@ -18,6 +18,14 @@ const SaveCategoryMutation = graphql(`
   }
 `)
 
+const SetCategoryScheduleMutation = graphql(`
+  mutation SetCategorySchedule($id: PublicID!, $scheduleId: PublicID) {
+    setCategorySchedule(id: $id, scheduleId: $scheduleId) {
+      id
+    }
+  }
+`)
+
 const MoveCategoryMutation = graphql(`
   mutation MoveCategory($id: PublicID!, $parentId: PublicID) {
     moveCategory(id: $id, parentId: $parentId) {
@@ -67,12 +75,15 @@ export type CategoryRow = {
   totalRoadmaps: number
   published: number
   canHaveChildren: boolean
+  /** The schedule roadmaps in it follow, set here or passed down, and whether this category sets it itself. */
+  schedule?: { id: string; name: string; inherited: boolean; from?: string | null } | null
+  ownSchedule?: boolean
 }
 
 /** What the open dialog is doing. */
 type Draft =
-  | { kind: 'add'; parent: CategoryRow | null; name: string; abbreviation: string; comingSoon: boolean }
-  | { kind: 'edit'; row: CategoryRow; name: string; abbreviation: string; comingSoon: boolean }
+  | { kind: 'add'; parent: CategoryRow | null; name: string; abbreviation: string; comingSoon: boolean; scheduleId: string }
+  | { kind: 'edit'; row: CategoryRow; name: string; abbreviation: string; comingSoon: boolean; scheduleId: string }
   | { kind: 'move'; row: CategoryRow; parentId: string }
   | { kind: 'clone'; row: CategoryRow; name: string }
   | { kind: 'delete'; row: CategoryRow }
@@ -87,13 +98,22 @@ function listing(c: CategoryRow): { label: string; color: string } {
 
 const TOP = ''
 
+/** The schedule list's first choice: follow the category above, named with the schedule that gives. */
+function inheritLabel(parent: CategoryRow | null): string {
+  if (!parent) return 'None'
+  return parent.schedule ? `Same as ${parent.name} (${parent.schedule.name})` : `Same as ${parent.name} (none)`
+}
+/** The value of the schedule list that follows the category above. */
+const INHERIT = ''
+
 /**
  * The category tree as an indented table, in the order readers see it. Each category can take sub-categories until the tree is four deep, be moved
  * (with everything under it) or reordered among its siblings, be copied with its roadmaps, and be archived or deleted once no roadmap is in it.
  */
-export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
+export function CategoriesAdmin({ categories, schedules }: { categories: CategoryRow[]; schedules: { id: string; name: string }[] }) {
   const router = useRouter()
   const [save, saving] = useMutation(SaveCategoryMutation)
+  const [setSchedule, settingSchedule] = useMutation(SetCategoryScheduleMutation)
   const [move, moving] = useMutation(MoveCategoryMutation)
   const [reorder, reordering] = useMutation(ReorderCategoriesMutation)
   const [archive] = useMutation(ArchiveCategoryMutation)
@@ -104,7 +124,7 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
   const [pageError, setPageError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.')
-  const busy = saving.loading || moving.loading || removing.loading || cloning.loading
+  const busy = saving.loading || settingSchedule.loading || moving.loading || removing.loading || cloning.loading
 
   // Categories whose sub-categories are folded away. While searching the tree is flattened to the matches, each with the path above it.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
@@ -143,8 +163,14 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
     if (!draft) return
     setError(null)
     try {
-      if (draft.kind === 'add') await save({ variables: { parentId: draft.parent?.id ?? null, name: draft.name, abbreviation: draft.abbreviation, comingSoon: draft.comingSoon } })
-      else if (draft.kind === 'edit') await save({ variables: { id: draft.row.id, name: draft.name, abbreviation: draft.abbreviation, comingSoon: draft.comingSoon } })
+      if (draft.kind === 'add') {
+        const { data } = await save({ variables: { parentId: draft.parent?.id ?? null, name: draft.name, abbreviation: draft.abbreviation, comingSoon: draft.comingSoon } })
+        if (data && draft.scheduleId) await setSchedule({ variables: { id: data.saveCategory.id, scheduleId: draft.scheduleId } })
+      } else if (draft.kind === 'edit') {
+        await save({ variables: { id: draft.row.id, name: draft.name, abbreviation: draft.abbreviation, comingSoon: draft.comingSoon } })
+        const before = draft.row.ownSchedule ? draft.row.schedule?.id ?? INHERIT : INHERIT
+        if (draft.scheduleId !== before) await setSchedule({ variables: { id: draft.row.id, scheduleId: draft.scheduleId || null } })
+      }
       else if (draft.kind === 'move') await move({ variables: { id: draft.row.id, parentId: draft.parentId || null } })
       else if (draft.kind === 'clone') await clone({ variables: { id: draft.row.id, name: draft.name } })
       else await remove({ variables: { id: draft.row.id } })
@@ -163,7 +189,7 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
   return (
     <Stack gap="6">
       <Flex justify="flex-end">
-        <Button onClick={() => open({ kind: 'add', parent: null, name: '', abbreviation: '', comingSoon: false })}><PlusIcon />Add a category</Button>
+        <Button onClick={() => open({ kind: 'add', parent: null, name: '', abbreviation: '', comingSoon: false, scheduleId: INHERIT })}><PlusIcon />Add a category</Button>
       </Flex>
 
       {pageError && <Text role="alert" color="fg.error" fontSize="sm">{pageError}</Text>}
@@ -182,6 +208,7 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
             <Table.Row>
               <Table.ColumnHeader pl="6">Category</Table.ColumnHeader>
               <Table.ColumnHeader>Abbreviation</Table.ColumnHeader>
+              <Table.ColumnHeader>Schedule</Table.ColumnHeader>
               <Table.ColumnHeader>Roadmaps</Table.ColumnHeader>
               <Table.ColumnHeader>On the home page</Table.ColumnHeader>
               <Table.ColumnHeader />
@@ -190,7 +217,7 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
           <Table.Body>
             {shown.length === 0 && (
               <Table.Row>
-                <Table.Cell colSpan={5} pl="6" color="gray.700">{categories.length === 0 ? 'No categories yet. Add one to start a roadmap.' : 'No categories match.'}</Table.Cell>
+                <Table.Cell colSpan={6} pl="6" color="gray.700">{categories.length === 0 ? 'No categories yet. Add one to start a roadmap.' : 'No categories match.'}</Table.Cell>
               </Table.Row>
             )}
             {shown.map((c) => {
@@ -215,6 +242,9 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
                     </TreeCellContent>
                   </Table.Cell>
                   <Table.Cell>{c.abbreviation ?? <Text as="span" color="gray.500">Not set</Text>}</Table.Cell>
+                  <Table.Cell fontSize="sm">
+                    {!c.schedule ? <Text as="span" color="gray.500">None</Text> : c.schedule.inherited ? <Text as="span" color="fg.muted" title={c.schedule.from ? `Set on ${c.schedule.from}` : undefined}>{c.schedule.name}</Text> : c.schedule.name}
+                  </Table.Cell>
                   <Table.Cell color="gray.700" title={c.totalRoadmaps !== c.roadmaps ? `${c.roadmaps} here, the rest in categories under it` : undefined}>{c.totalRoadmaps}</Table.Cell>
                   <Table.Cell><Badge variant="subtle" colorPalette={listing(c).color}>{listing(c).label}</Badge></Table.Cell>
                   <Table.Cell>
@@ -235,11 +265,11 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
                       ) : (
                         <>
                           {c.canHaveChildren && (
-                            <Button size="sm" variant="ghost" title={`Add a category inside ${c.name}`} onClick={() => open({ kind: 'add', parent: c, name: '', abbreviation: '', comingSoon: false })}>
+                            <Button size="sm" variant="ghost" title={`Add a category inside ${c.name}`} onClick={() => open({ kind: 'add', parent: c, name: '', abbreviation: '', comingSoon: false, scheduleId: INHERIT })}>
                               <PlusIcon />Add inside
                             </Button>
                           )}
-                          <Button size="sm" variant="ghost" onClick={() => open({ kind: 'edit', row: c, name: c.name, abbreviation: c.abbreviation ?? '', comingSoon: c.comingSoon })}><EditIcon />Edit</Button>
+                          <Button size="sm" variant="ghost" onClick={() => open({ kind: 'edit', row: c, name: c.name, abbreviation: c.abbreviation ?? '', comingSoon: c.comingSoon, scheduleId: c.ownSchedule ? c.schedule?.id ?? INHERIT : INHERIT })}><EditIcon />Edit</Button>
                           {!search && (
                             <>
                               <IconButton size="xs" variant="ghost" aria-label={`Move ${c.name} up`} disabled={index <= 0 || reordering.loading} onClick={() => void step(c, -1)}>↑</IconButton>
@@ -323,6 +353,17 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
                           Off keeps it out of sight while you set it up. Once a roadmap in it is published it shows as available whatever this says. A category
                           with nothing inside it shows as a line on the card of the one above.
                         </Text>
+                        <Field.Root>
+                          <Field.Label>Schedule</Field.Label>
+                          <NativeSelect.Root>
+                            <NativeSelect.Field value={draft.scheduleId} onChange={(e) => setDraft({ ...draft, scheduleId: e.target.value })} borderColor="gray.400">
+                              <option value={INHERIT}>{inheritLabel(draft.kind === 'add' ? draft.parent : categories.find((p) => p.id === draft.row.parentId) ?? null)}</option>
+                              {schedules.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
+                            </NativeSelect.Field>
+                            <NativeSelect.Indicator />
+                          </NativeSelect.Root>
+                          <Field.HelperText fontSize="xs">Where its roadmaps&apos; default deadline dates come from. Categories inside it follow it unless they set their own.</Field.HelperText>
+                        </Field.Root>
                       </>
                     )}
                     {draft.kind === 'move' && (
@@ -347,7 +388,7 @@ export function CategoriesAdmin({ categories }: { categories: CategoryRow[] }) {
                         <Field.Label>Name of the copy</Field.Label>
                         <Input value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} borderColor="gray.400" />
                         <Field.HelperText fontSize="xs">
-                          Copies the categories inside it and their {draft.row.totalRoadmaps} roadmap{draft.row.totalRoadmaps === 1 ? '' : 's'} as unpublished drafts, with the same degree levels,
+                          Copies the categories inside it and their {draft.row.totalRoadmaps} roadmap{draft.row.totalRoadmaps === 1 ? '' : 's'} as unpublished drafts, with the same schedules,
                           terms and deadline dates. The copy goes beside it and is not announced.
                         </Field.HelperText>
                       </Field.Root>

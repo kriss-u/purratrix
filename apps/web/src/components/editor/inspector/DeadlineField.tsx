@@ -14,9 +14,13 @@ const PICK_DATE = '__date__'
  * Picking "A different date" swaps the list of kinds for a date picker, and a button there goes back to the list.
  */
 export function DeadlineField({ deadline, registry, onChange }: { deadline: { type: string; date?: string } | undefined; registry: Registry; onChange: (d: { type: string; date?: string } | undefined) => void }) {
-  const { term, degreeLevel, termDates } = useTerm()
-  // Only the kinds of deadline that the roadmap's degree level has rules for can be chosen.
-  const types = Object.values(registry.deadlineTypes ?? {}).filter((t) => (degreeLevel && Object.keys(t.rules[degreeLevel] ?? {}).length > 0) || t.key === deadline?.type)
+  const { term, schedule, termDates } = useTerm()
+  // Every kind of deadline that is not archived can be chosen, in the admin's order; those with a date for this roadmap show it. An archived kind stays
+  // listed while a date or this step still uses it.
+  const types = Object.values(registry.deadlineTypes ?? {})
+    .filter((t) => !t.archived || termDates[t.key] || t.key === deadline?.type)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+  const label = term ? termLabel(term, registry.periods) : null
   // A step may carry a kind that is no longer in the registry. It stays selectable so that choosing something else is a deliberate act.
   const known = !deadline || types.some((t) => t.key === deadline.type)
   const resolved = resolveDeadline(deadline, termDates)
@@ -64,15 +68,15 @@ export function DeadlineField({ deadline, registry, onChange }: { deadline: { ty
       </NativeSelect.Root>
       {!deadline && types.length === 0 && (
         <Field.HelperText fontSize="xs">
-          {degreeLevel ? `No deadlines are set up for ${registry.degreeLevels?.[degreeLevel]?.name ?? 'this degree level'} yet. Add them under Admin, Deadlines, or pick a date for this step.` : 'Choose a degree level under Term to see its deadlines, or pick a date for this step.'}
+          No kinds of deadline are set up yet. Add them under Admin, Schedules, or pick a date for this step.
         </Field.HelperText>
       )}
       {deadline && (
         <Field.HelperText fontSize="xs">
           {resolved
-            ? `Follows the roadmap's term${term ? ` (${termLabel(term)})` : ''}: ${longDate(resolved.date)}. Change it for the whole roadmap under Term.`
+            ? `Follows the roadmap's term${label ? ` (${label})` : ''}: ${longDate(resolved.date)}. Change it for the whole roadmap under Term.`
             : term
-              ? `${termLabel(term)} has no date for this kind of deadline. Set one under Term, or pick a different date.`
+              ? `${label} has no date for this kind of deadline${schedule ? ` in ${schedule.name}` : ''}. Set one under Term, or pick a different date.`
               : 'The roadmap has no term yet. Set one under Term, or pick a different date.'}
         </Field.HelperText>
       )}

@@ -7,13 +7,14 @@ import { bucketsForDoc } from '../buckets.ts'
 import { BucketRef, BucketDraftRef, PublishedBucketRef } from './refs.ts'
 import { categoryPaths, homeCards, listCategories } from '../categories.ts'
 import { activeNodeTypes, getOrCreateDraft, checkDoc } from '../drafts.ts'
-import { listDeadlineTypes, listDegreeLevels } from '../terms.ts'
+import { listDeadlineTypes, listPeriods, listSchedules, loadTerm } from '../terms.ts'
+import { deadlineType, period } from '../db.ts'
 import { parseRoadmapDoc } from '@purratrix/graph-core'
 import { listUsers } from '../users.ts'
 import { AttributeRef, UserRef } from './refs.ts'
 import { listAttributes } from '../attributes.ts'
 import { openable } from '../access.ts'
-import { CategoryCardRef, CategoryRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, DegreeLevelRef, PublishedRoadmapRef, DraftRef } from './refs.ts'
+import { CategoryCardRef, CategoryRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, PeriodRef, ScheduleRef, PublishedRoadmapRef, DraftRef } from './refs.ts'
 
 /** Adds each roadmap's category path. */
 async function withPaths<T extends { categoryId: string }>(rows: T[]): Promise<(T & { categoryPath: string[] })[]> {
@@ -31,8 +32,8 @@ builder.queryFields((t) => ({
       const [found] = await db.select().from(roadmap).where(eq(roadmap.id, id)).limit(1)
       if (!found) throw new Error('Roadmap not found')
       const draft = await getOrCreateDraft(id)
-      const termDates = (found.termDates ?? {}) as Record<string, string>
-      const { issues } = await checkDoc(draft.doc, termDates)
+      const term = await loadTerm(id)
+      const { issues } = await checkDoc(draft.doc, term.termDates)
       return {
         roadmapId: id,
         versionId: draft.id,
@@ -41,9 +42,10 @@ builder.queryFields((t) => ({
         issues,
         title: found.title,
         categoryPath: (await categoryPaths()).get(found.categoryId) ?? [],
-        degreeLevel: found.degreeLevel,
-        term: found.term,
-        termDates,
+        term: term.term,
+        termDates: term.termDates,
+        schedule: term.schedule,
+        ownScheduleId: term.ownScheduleId,
         deadlinesLocked: found.deadlinesLocked,
         isPublished: found.publishedVersionId !== null,
         access: found.access,
@@ -78,9 +80,24 @@ builder.queryFields((t) => ({
     authScopes: { can: 'content:write' },
     resolve: () => listAttributes(),
   }),
+  /**
+   * Everything the renderer and editor look up by key: node types, connectors and statuses, and the periods (kind `period`) and kinds of deadline
+   * (kind `deadline_type`) from their own tables, so every page that reads the registry can name terms and deadlines.
+   */
   registry: t.field({
     type: [RegistryEntryRef],
-    resolve: () => db.select().from(registryEntry).orderBy(asc(registryEntry.kind), asc(registryEntry.key)),
+    resolve: async () => {
+      const [entries, periods, types] = await Promise.all([
+        db.select().from(registryEntry).orderBy(asc(registryEntry.kind), asc(registryEntry.key)),
+        db.select().from(period).orderBy(asc(period.position)),
+        db.select().from(deadlineType).orderBy(asc(deadlineType.position)),
+      ])
+      return [
+        ...entries,
+        ...periods.map((p) => ({ kind: 'period', key: p.key, state: p.state, spec: { key: p.key, name: p.name, position: p.position }, keyboardShortcut: null })),
+        ...types.map((d) => ({ kind: 'deadline_type', key: d.key, state: d.state, spec: { key: d.key, name: d.name, position: d.position }, keyboardShortcut: null })),
+      ]
+    },
   }),
   /** The published roadmaps the reader can open. */
   roadmaps: t.field({
@@ -121,10 +138,17 @@ builder.queryFields((t) => ({
     authScopes: { can: 'content:write' },
     resolve: () => listCategories(),
   }),
-  degreeLevels: t.field({
-    type: [DegreeLevelRef],
+  /** The periods terms can be in, archived ones included, in order. */
+  periods: t.field({
+    type: [PeriodRef],
     authScopes: { can: 'content:write' },
-    resolve: () => listDegreeLevels(),
+    resolve: () => listPeriods(),
+  }),
+  /** Every schedule with its rules. */
+  schedules: t.field({
+    type: [ScheduleRef],
+    authScopes: { can: 'content:write' },
+    resolve: () => listSchedules(),
   }),
   deadlineTypes: t.field({
     type: [DeadlineTypeRef],

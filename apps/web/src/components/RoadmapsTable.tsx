@@ -10,6 +10,7 @@ import { graphql } from '@/gql'
 import { placeLabel, type CategoryOption } from '@/lib/categories'
 import { ACCESS_NAMES, toAccess } from '@/lib/access'
 import { CloneRoadmapDialog } from './CloneRoadmapDialog'
+import type { PeriodOption } from './TermPicker'
 import { HealthBadge } from './HealthBadge'
 import { EditIcon, ExternalIcon, RevertIcon } from './editor/icons'
 import { SortHeader, useTableSort } from './TableSort'
@@ -27,7 +28,6 @@ export type RoadmapRow = {
   title: string
   categoryId: string
   categoryPath: string[]
-  degreeLevel: string | null
   term: unknown
   isPublished: boolean
   needsReview: boolean
@@ -35,21 +35,13 @@ export type RoadmapRow = {
   access: string
 }
 
-/** A sort key that orders terms by year, then spring, summer, fall. */
-function termYearKey(t: TermT): string {
-  const { year, season } = t as { year?: number; season?: string }
-  const order = { spring: 1, summer: 2, fall: 3 } as Record<string, number>
-  return `${year ?? 0}-${order[season ?? ''] ?? 0}`
-}
-
-type Level = { key: string; name: string; abbreviation?: string | null; state: string }
 /**
- * The roadmaps table, with filters for category (a category takes in everything under it), degree level, status and health. `within` is the path
+ * The roadmaps table, with filters for category (a category takes in everything under it), term period, status, health and access. `within` is the path
  * of the category whose page this is: rows are then named from below it, since the page already says where they are.
  */
-export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText }: {
+export function RoadmapsTable({ roadmaps, periods, categories, within, emptyText }: {
   roadmaps: RoadmapRow[]
-  levels: Level[]
+  periods: PeriodOption[]
   categories: CategoryOption[]
   within?: string[]
   emptyText: string
@@ -61,7 +53,7 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
   const [failure, setFailure] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [categoryId, setCategoryId] = useState('')
-  const [level, setLevel] = useState('')
+  const [period, setPeriod] = useState('')
   const [status, setStatus] = useState('')
   const [health, setHealth] = useState('')
   const [access, setAccess] = useState('')
@@ -70,29 +62,32 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
   const relative = (r: RoadmapRow) => r.categoryPath.slice(within?.length ?? 0)
   const nameOf = (r: RoadmapRow) => relative(r).at(-1) ?? r.title
   const trailOf = (r: RoadmapRow) => relative(r).slice(0, -1)
+  const periodNames = useMemo(() => Object.fromEntries(periods.map((p) => [p.key, p])), [periods])
+  const labelOf = (r: RoadmapRow) => (r.term ? termLabel(r.term as TermT, periodNames) : '')
+  // Terms sort by year, then by the periods' order in the admin.
+  const termKey = (t: TermT) => t.year * 1000 + Math.max(0, periods.findIndex((p) => p.key === t.period))
   const under = useMemo(() => categories.find((c) => c.id === categoryId)?.path, [categories, categoryId])
   const shown = useMemo(
     () =>
       roadmaps.filter(
         (r) =>
           (!under || under.every((name, i) => r.categoryPath[i] === name)) &&
-          (!level || r.degreeLevel === level) &&
+          (!period || (r.term as TermT | null)?.period === period) &&
           (!status || (status === 'published') === r.isPublished) &&
           (!health || (health === 'review') === r.needsReview) &&
           (!access || r.access === access) &&
-          matchesSearch(search, ...r.categoryPath, r.title, r.term ? termLabel(r.term as TermT) : ''),
+          matchesSearch(search, ...r.categoryPath, r.title, labelOf(r)),
       ),
-    [roadmaps, under, level, status, health, access, search],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- labelOf only reads periodNames
+    [roadmaps, under, period, status, health, access, search, periodNames],
   )
   const { sorted, sort, toggle } = useTableSort(shown, {
     name: (r) => relative(r).join(' › ') || r.title,
-    term: (r) => (r.term ? termYearKey(r.term as TermT) : null),
+    term: (r) => (r.term ? termKey(r.term as TermT) : null),
     status: (r) => (r.isPublished ? 'Published' : 'Draft'),
     health: (r) => (r.needsReview ? 1 : 0),
     access: (r) => ['public', 'signedIn', 'cohorts'].indexOf(r.access),
   })
-  const activeLevels = levels.filter((l) => l.state === 'active')
-  const abbr = (a?: string | null, name?: string) => (a ? `${a} · ${name}` : name ?? '')
 
   return (
     <Stack gap="4">
@@ -106,7 +101,7 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
           ...(categories.length > 1
             ? [{ label: 'Category', value: categoryId, onChange: setCategoryId, options: categories.filter((c) => !within || c.path.length > within.length).map((c) => ({ value: c.id, label: c.path.slice(within?.length ?? 0).join(' › ') })) }]
             : []),
-          { label: 'Degree level', value: level, onChange: setLevel, options: levels.map((l) => ({ value: l.key, label: abbr(l.abbreviation, l.name) })) },
+          ...(periods.length > 1 ? [{ label: 'Period', value: period, onChange: setPeriod, options: periods.map((p) => ({ value: p.key, label: p.name })) }] : []),
           { label: 'Status', value: status, onChange: setStatus, options: [{ value: 'published', label: 'Published' }, { value: 'draft', label: 'Draft' }] },
           { label: 'Health', value: health, onChange: setHealth, options: [{ value: 'healthy', label: 'Healthy' }, { value: 'review', label: 'Needs review' }] },
           { label: 'Open to', value: access, onChange: setAccess, options: Object.entries(ACCESS_NAMES).map(([value, label]) => ({ value, label })) },
@@ -136,7 +131,7 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
                   {trailOf(r).length > 0 && <Text fontSize="xs" color="fg.muted" lineHeight="1.2">{trailOf(r).join(' › ')}</Text>}
                   <Text fontWeight="semibold">{nameOf(r)}</Text>
                 </Table.Cell>
-                <Table.Cell fontSize="sm" color="gray.700">{r.term ? termLabel(r.term as TermT) : 'Not set'}</Table.Cell>
+                <Table.Cell fontSize="sm" color="gray.700">{labelOf(r) || 'Not set'}</Table.Cell>
                 <Table.Cell>
                   <Text as="span" bg={r.isPublished ? 'black' : 'transparent'} color={r.isPublished ? 'white' : 'black'} borderWidth="1px" borderColor="black" borderRadius="sm" px="2" py="0.5" fontSize="sm">
                     {r.isPublished ? 'Published' : 'Draft'}
@@ -149,7 +144,7 @@ export function RoadmapsTable({ roadmaps, levels, categories, within, emptyText 
                     <Button asChild size="sm" variant="outline">
                       <NextLink href={`/admin/roadmaps/${r.id}`}><EditIcon />Edit</NextLink>
                     </Button>
-                    <CloneRoadmapDialog source={r} levels={activeLevels} categories={categories} />
+                    <CloneRoadmapDialog source={r} periods={periods} categories={categories} />
                     {r.isPublished && (
                       <Button asChild size="sm" variant="ghost">
                         <NextLink href={`/programs/${r.slug}`} target="_blank" rel="noopener"><ExternalIcon />View live</NextLink>

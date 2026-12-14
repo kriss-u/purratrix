@@ -14,6 +14,8 @@ export type CategoryNode = {
   position: number
   comingSoon: boolean
   state: string
+  /** The schedule this category sets for everything under it; empty passes down its parent's. */
+  scheduleId?: string | null
 }
 
 export type Tree<T extends CategoryNode = CategoryNode> = { byId: Map<string, T>; children: Map<string | null, T[]> }

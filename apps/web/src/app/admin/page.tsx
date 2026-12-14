@@ -13,10 +13,9 @@ const AdminQuery = graphql(`
       email
       permissions
     }
-    degreeLevels {
+    periods {
       key
       name
-      abbreviation
       state
     }
     categories {
@@ -31,7 +30,6 @@ const AdminQuery = graphql(`
       title
       categoryId
       categoryPath
-      degreeLevel
       term
       isPublished
       needsReview
@@ -56,10 +54,10 @@ export default async function AdminPage() {
           <Heading as="h1" fontSize="3xl" fontWeight="bold">Roadmaps</Heading>
           <Flex gap="3">
             <Button variant="outline" disabled>Import from template</Button>
-            <NewRoadmapDialog levels={data.degreeLevels.filter((l) => l.state === 'active')} categories={data.categories} />
+            <NewRoadmapDialog periods={data.periods} categories={data.categories} />
           </Flex>
         </Flex>
-        <RoadmapsTable roadmaps={data.adminRoadmaps} levels={data.degreeLevels} categories={data.categories} emptyText="No roadmaps yet. Create one to get started." />
+        <RoadmapsTable roadmaps={data.adminRoadmaps} periods={data.periods} categories={data.categories} emptyText="No roadmaps yet. Create one to get started." />
     </AdminShell>
   )
 }

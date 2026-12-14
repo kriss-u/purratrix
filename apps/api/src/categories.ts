@@ -1,6 +1,6 @@
 import { GraphQLError } from 'graphql'
 import { asc, eq, inArray, sql } from 'drizzle-orm'
-import { category, db, roadmap, roadmapPublished } from './db.ts'
+import { category, db, roadmap, roadmapPublished, schedule } from './db.ts'
 import { buildTree, categoryCards, isActive, MAX_DEPTH, pathOf, placementProblem, subtree, type CategoryCard, type CategoryNode, type Tree } from './categoryTree.ts'
 
 /**
@@ -23,7 +23,7 @@ type Executor = Pick<typeof db, 'select'>
 /** The whole tree. It is small (a few hundred rows at most), so it is read at once and walked in memory. */
 export async function loadTree(tx: Executor = db): Promise<Tree> {
   const rows = await tx
-    .select({ id: category.id, parentId: category.parentId, name: category.name, abbreviation: category.abbreviation, position: category.position, comingSoon: category.comingSoon, state: category.state })
+    .select({ id: category.id, parentId: category.parentId, name: category.name, abbreviation: category.abbreviation, position: category.position, comingSoon: category.comingSoon, state: category.state, scheduleId: category.scheduleId })
     .from(category)
   return buildTree(rows)
 }
@@ -39,6 +39,8 @@ export type CategoryRow = CategoryNode & {
   published: number
   /** Whether a sub-category can go under this one without the tree getting too deep. */
   canHaveChildren: boolean
+  /** The schedule roadmaps here follow unless they set their own: this category's, or the nearest one above it (`inherited`). */
+  schedule: { id: string; name: string; inherited: boolean; from: string | null } | null
 }
 
 /**
@@ -52,6 +54,13 @@ export async function listCategories(): Promise<CategoryRow[]> {
     .leftJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
     .groupBy(roadmap.categoryId)
   const own = new Map(counts.map((c) => [c.categoryId, c]))
+  const names = new Map((await db.select({ id: schedule.id, name: schedule.name }).from(schedule)).map((s) => [s.id, s.name]))
+  const scheduleOf = (id: string): CategoryRow['schedule'] => {
+    for (let c = tree.byId.get(id), inherited = false; c; c = c.parentId ? tree.byId.get(c.parentId) : undefined, inherited = true) {
+      if (c.scheduleId && names.has(c.scheduleId)) return { id: c.scheduleId, name: names.get(c.scheduleId)!, inherited, from: inherited ? c.name : null }
+    }
+    return null
+  }
   const out: CategoryRow[] = []
   const walk = (parentId: string | null, depth: number) => {
     for (const c of tree.children.get(parentId) ?? []) {
@@ -64,6 +73,7 @@ export async function listCategories(): Promise<CategoryRow[]> {
         totalRoadmaps: below.reduce((n, b) => n + (own.get(b.id)?.n ?? 0), 0),
         published: below.reduce((n, b) => n + (own.get(b.id)?.published ?? 0), 0),
         canHaveChildren: depth < MAX_DEPTH,
+        schedule: scheduleOf(c.id),
       })
       walk(c.id, depth + 1)
     }
@@ -237,7 +247,7 @@ export async function copyBranch(tx: Pick<typeof db, 'select' | 'insert'>, id: s
     const position = c.id === id ? Math.max(-1, ...(tree.children.get(parentId) ?? []).map((s) => s.position)) + 1 : c.position
     const [row] = await tx
       .insert(category)
-      .values({ parentId, name: label, abbreviation: c.id === id ? null : c.abbreviation, position, comingSoon: false, state: c.state })
+      .values({ parentId, name: label, abbreviation: c.id === id ? null : c.abbreviation, position, comingSoon: false, state: c.state, scheduleId: c.scheduleId })
       .returning({ id: category.id })
     ids.set(c.id, row!.id)
     for (const child of tree.children.get(c.id) ?? []) await copy(child, row!.id, child.name)

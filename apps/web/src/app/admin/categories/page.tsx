@@ -25,6 +25,17 @@ const CategoriesQuery = graphql(`
       totalRoadmaps
       published
       canHaveChildren
+      ownSchedule
+      schedule {
+        id
+        name
+        inherited
+        from
+      }
+    }
+    schedules {
+      id
+      name
     }
   }
 `)
@@ -48,7 +59,7 @@ export default async function CategoriesPage() {
           in one category. On the home page each category gets a card, and the categories with nothing inside them are the lines on their parent&apos;s card.
         </Text>
       </Flex>
-      <CategoriesAdmin categories={data.categories} />
+      <CategoriesAdmin categories={data.categories} schedules={data.schedules} />
     </AdminShell>
   )
 }

@@ -15,9 +15,3 @@ export function categoryOptions(categories: readonly CategoryOption[]): { value:
   const hidden = (c: CategoryOption) => c.path.some((_, i) => archived.has(c.path.slice(0, i + 1).join('\u0000')))
   return categories.filter((c) => !hidden(c)).map((c) => ({ value: c.id, label: c.path.join(' › ') }))
 }
-
-/** The degree level named like the category ("Master's" under a program), so picking a category also picks the deadline rules that go with it. */
-export function levelFor(categories: readonly { id: string; path: string[] }[], levels: readonly { key: string; name: string }[], categoryId: string): string | undefined {
-  const name = categories.find((c) => c.id === categoryId)?.path.at(-1)?.toLowerCase()
-  return levels.find((l) => l.name.toLowerCase() === name)?.key
-}

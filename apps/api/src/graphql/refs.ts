@@ -7,6 +7,7 @@ import { getPersonal, getProgress } from '../personal.ts'
 import type { CategoryRow } from '../categories.ts'
 import type { CategoryCard } from '../categoryTree.ts'
 import { db, roadmap, roadmapPublished } from '../db.ts'
+import { termOf } from '../terms.ts'
 
 // One read of a person's values per request, however many fields ask for them.
 const valuesOf = new WeakMap<User, Promise<MemberValues>>()
@@ -77,8 +78,8 @@ export const RoadmapSummaryRef = builder.objectRef<{
   title: string
   categoryId: string
   categoryPath: string[]
-  degreeLevel: string | null
-  term: unknown
+  periodKey: string | null
+  termYear: number | null
   publishedVersionId: string | null
   access: string
   accessCondition: unknown
@@ -91,8 +92,8 @@ RoadmapSummaryRef.implement({
     categoryId: t.expose('categoryId', { type: 'PublicID' }),
     /** Where the roadmap is listed, from the top of the tree down: ['Engineering', 'Computer Science', "Master's"]. */
     categoryPath: t.exposeStringList('categoryPath'),
-    degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
-    term: t.field({ type: 'JSON', nullable: true, resolve: (r) => r.term }),
+    /** The term it is for, { period, year }, or null when none is set. */
+    term: t.field({ type: 'JSON', nullable: true, resolve: (r) => termOf(r) }),
     isPublished: t.boolean({ resolve: (r) => r.publishedVersionId !== null }),
     /** Who can open it: public, signedIn or cohorts (see access.ts). */
     access: t.exposeString('access', { authScopes: { can: 'content:write' } }),
@@ -108,14 +109,53 @@ RoadmapSummaryRef.implement({
   }),
 })
 
-export const DeadlineTypeRef = builder.objectRef<{ key: string; name: string; rules: unknown; state: string; inUse: number }>('DeadlineType')
+export const DeadlineTypeRef = builder.objectRef<{ key: string; name: string; position: number; state: string; inUse: number }>('DeadlineType')
 DeadlineTypeRef.implement({
   fields: (t) => ({
     key: t.exposeString('key'),
     name: t.exposeString('name'),
-    rules: t.field({ type: 'JSON', resolve: (d) => d.rules }),
+    position: t.exposeInt('position'),
     state: t.exposeString('state'),
+    /** Roadmaps with a step that follows this kind of deadline. */
     inUse: t.exposeInt('inUse'),
+  }),
+})
+
+/** A period a term can be in, such as Fall or Q1. */
+export const PeriodRef = builder.objectRef<{ key: string; name: string; position: number; state: string; inUse: number }>('Period')
+PeriodRef.implement({
+  fields: (t) => ({
+    key: t.exposeString('key'),
+    name: t.exposeString('name'),
+    position: t.exposeInt('position'),
+    state: t.exposeString('state'),
+    /** Roadmaps whose term is in this period. */
+    inUse: t.exposeInt('inUse'),
+  }),
+})
+
+/** A named set of deadline rules. */
+export const ScheduleRef = builder.objectRef<{ id: string; name: string; rules: unknown; categories: number; roadmaps: number }>('Schedule')
+ScheduleRef.implement({
+  fields: (t) => ({
+    id: t.expose('id', { type: 'PublicID' }),
+    name: t.exposeString('name'),
+    /** When each kind of deadline falls in each period: { deadlineTypeKey: { periodKey: { month, day, yearOffset } } }. */
+    rules: t.field({ type: 'JSON', resolve: (s) => s.rules }),
+    /** Categories and roadmaps that name this schedule themselves (not counting those that inherit it). */
+    categories: t.exposeInt('categories'),
+    roadmaps: t.exposeInt('roadmaps'),
+  }),
+})
+
+/** The schedule something follows, and whether it is its own or passed down (`from` names the category that set it). */
+export const ScheduleUseRef = builder.objectRef<{ id: string; name: string; inherited: boolean; from?: string | null }>('ScheduleUse')
+ScheduleUseRef.implement({
+  fields: (t) => ({
+    id: t.expose('id', { type: 'PublicID' }),
+    name: t.exposeString('name'),
+    inherited: t.exposeBoolean('inherited'),
+    from: t.string({ nullable: true, resolve: (s) => s.from ?? null }),
   }),
 })
 
@@ -139,6 +179,10 @@ CategoryRef.implement({
     /** Published roadmaps in this category and everything under it. */
     published: t.exposeInt('published'),
     canHaveChildren: t.exposeBoolean('canHaveChildren'),
+    /** The schedule roadmaps here follow unless they set their own. */
+    schedule: t.field({ type: ScheduleUseRef, nullable: true, resolve: (c) => c.schedule }),
+    /** Whether this category sets the schedule itself (rather than passing down its parent's). */
+    ownSchedule: t.boolean({ resolve: (c) => !!c.scheduleId }),
   }),
 })
 
@@ -169,17 +213,6 @@ CategoryCardRef.implement({
     /** "available" when a roadmap is published, "coming_soon" when the category is only announced. */
     status: t.exposeString('status'),
     rows: t.field({ type: [CategoryCardRowRef], resolve: (c) => c.rows }),
-  }),
-})
-
-export const DegreeLevelRef = builder.objectRef<{ key: string; name: string; abbreviation: string | null; state: string; inUse: number }>('DegreeLevel')
-DegreeLevelRef.implement({
-  fields: (t) => ({
-    key: t.exposeString('key'),
-    name: t.exposeString('name'),
-    abbreviation: t.exposeString('abbreviation', { nullable: true }),
-    state: t.exposeString('state'),
-    inUse: t.exposeInt('inUse'),
   }),
 })
 
@@ -225,9 +258,10 @@ export const DraftRef = builder.objectRef<{
   issues: unknown
   title: string
   categoryPath: string[]
-  degreeLevel: string | null
   term: unknown
   termDates: unknown
+  schedule: { id: string; name: string; inherited: boolean; from: string | null } | null
+  ownScheduleId: string | null
   deadlinesLocked: boolean
   isPublished: boolean
   access: string
@@ -242,9 +276,12 @@ DraftRef.implement({
     issues: t.field({ type: 'JSON', resolve: (d) => d.issues }),
     title: t.exposeString('title'),
     categoryPath: t.exposeStringList('categoryPath'),
-    degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
     term: t.field({ type: 'JSON', nullable: true, resolve: (d) => d.term }),
     termDates: t.field({ type: 'JSON', resolve: (d) => d.termDates }),
+    /** The schedule its default dates come from: its own, or its category's. */
+    schedule: t.field({ type: ScheduleUseRef, nullable: true, resolve: (d) => d.schedule }),
+    /** Set when the roadmap picks its own schedule instead of following its category. */
+    ownScheduleId: t.expose('ownScheduleId', { type: 'PublicID', nullable: true }),
     deadlinesLocked: t.exposeBoolean('deadlinesLocked'),
     isPublished: t.exposeBoolean('isPublished'),
     access: t.exposeString('access'),
@@ -253,11 +290,18 @@ DraftRef.implement({
   }),
 })
 
-export const TermStateRef = builder.objectRef<{ term: unknown; degreeLevel: string | null; termDates: unknown; locked: boolean }>('TermState')
+export const TermStateRef = builder.objectRef<{
+  term: unknown
+  schedule: { id: string; name: string; inherited: boolean; from: string | null } | null
+  ownScheduleId: string | null
+  termDates: unknown
+  locked: boolean
+}>('TermState')
 TermStateRef.implement({
   fields: (t) => ({
-    degreeLevel: t.exposeString('degreeLevel', { nullable: true }),
     term: t.field({ type: 'JSON', nullable: true, resolve: (s) => s.term }),
+    schedule: t.field({ type: ScheduleUseRef, nullable: true, resolve: (s) => s.schedule }),
+    ownScheduleId: t.expose('ownScheduleId', { type: 'PublicID', nullable: true }),
     termDates: t.field({ type: 'JSON', resolve: (s) => s.termDates }),
     locked: t.exposeBoolean('locked'),
   }),

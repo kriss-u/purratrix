@@ -56,7 +56,8 @@ export default async function BucketEditorPage({ params }: { params: Promise<{ i
       categoryPath={[]}
       slug=""
       isPublished={draft.isPublished}
-      degreeLevel={null}
+      schedule={null}
+      ownScheduleId={null}
       term={null}
       termDates={{}}
       deadlinesLocked={false}

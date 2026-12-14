@@ -21,7 +21,13 @@ const EditorQuery = graphql(`
       doc
       title
       categoryPath
-      degreeLevel
+      ownScheduleId
+      schedule {
+        id
+        name
+        inherited
+        from
+      }
       term
       termDates
       deadlinesLocked
@@ -73,7 +79,8 @@ export default async function EditorPage({ params }: { params: Promise<{ id: str
       categoryPath={data.draft.categoryPath}
       slug={roadmap.slug}
       isPublished={data.draft.isPublished}
-      degreeLevel={data.draft.degreeLevel ?? null}
+      schedule={data.draft.schedule ?? null}
+      ownScheduleId={data.draft.ownScheduleId ?? null}
       term={(data.draft.term as TermT | null) ?? null}
       termDates={(data.draft.termDates as Record<string, string>) ?? {}}
       deadlinesLocked={data.draft.deadlinesLocked}

@@ -14,9 +14,12 @@ export function useRegistry(): Registry {
   return useContext(RegistryContext)
 }
 
-export type TermState = { term: TermT | null; degreeLevel: string | null; termDates: Record<string, string>; locked: boolean }
+/** The schedule a roadmap's default dates come from, and whether it is passed down from a category (`from` names it) or chosen for this roadmap. */
+export type ScheduleUse = { id: string; name: string; inherited: boolean; from?: string | null }
 
-const TermContext = createContext<TermState>({ term: null, degreeLevel: null, termDates: {}, locked: false })
+export type TermState = { term: TermT | null; schedule: ScheduleUse | null; ownScheduleId: string | null; termDates: Record<string, string>; locked: boolean }
+
+const TermContext = createContext<TermState>({ term: null, schedule: null, ownScheduleId: null, termDates: {}, locked: false })
 
 export const TermProvider = TermContext.Provider
 

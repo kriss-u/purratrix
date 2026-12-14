@@ -1,51 +1,57 @@
-import { defaultTermDates, parseRoadmapDoc, Term, type TermT } from '@purratrix/graph-core'
+import { defaultTermDates, parseRoadmapDoc, type TermT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
-import { and, eq, sql } from 'drizzle-orm'
-import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.ts'
+import { eq, sql } from 'drizzle-orm'
+import { db, deadlineType, roadmap, roadmapDeadline, roadmapPublished, roadmapVersion } from '../db.ts'
 import { compileStored } from '../drafts.ts'
-import { loadDeadlineTypes } from './deadlineTypes.ts'
-import { activeDegreeLevel } from './degreeLevels.ts'
+import { activePeriod } from './periods.ts'
+import { roadmapSchedule, scheduleRules } from './schedules.ts'
+
+type Executor = Pick<typeof db, 'select' | 'insert' | 'delete' | 'execute'>
+
+/** The date of each kind of deadline for a roadmap's term, by deadline type key. */
+export async function roadmapTermDates(roadmapId: string, tx: Pick<typeof db, 'select'> = db): Promise<Record<string, string>> {
+  const rows = await tx.select().from(roadmapDeadline).where(eq(roadmapDeadline.roadmapId, roadmapId))
+  return Object.fromEntries(rows.map((r) => [r.deadlineTypeKey, r.date]))
+}
+
+/** Replaces a roadmap's deadline dates. Dates for kinds of deadline that do not exist are dropped. */
+export async function writeTermDates(tx: Executor, roadmapId: string, dates: Record<string, string>) {
+  await tx.delete(roadmapDeadline).where(eq(roadmapDeadline.roadmapId, roadmapId))
+  const known = new Set((await tx.select({ key: deadlineType.key }).from(deadlineType)).map((t) => t.key))
+  const rows = Object.entries(dates).filter(([k]) => known.has(k)).map(([deadlineTypeKey, date]) => ({ roadmapId, deadlineTypeKey, date }))
+  if (rows.length) await tx.insert(roadmapDeadline).values(rows)
+}
+
+/** A roadmap's term as graph-core reads it, or null when none is set. */
+export const termOf = (r: { periodKey: string | null; termYear: number | null }): TermT | null => (r.periodKey && r.termYear ? { period: r.periodKey, year: r.termYear } : null)
 
 /**
- * Reads a roadmap's term, degree level and the date of each kind of deadline for the term.
+ * Reads a roadmap's term, the schedule its default dates come from (its own or its category's), and the date of each kind of deadline for the term.
  */
-async function loadTerm(roadmapId: string): Promise<{ term: TermT | null; degreeLevel: string | null; termDates: Record<string, string>; locked: boolean }> {
-  const [row] = await db
-    .select({ term: roadmap.term, degreeLevel: roadmap.degreeLevel, termDates: roadmap.termDates, locked: roadmap.deadlinesLocked })
-    .from(roadmap)
-    .where(eq(roadmap.id, roadmapId))
-    .limit(1)
+export async function loadTerm(roadmapId: string) {
+  const [row] = await db.select().from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
   if (!row) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
-  const term = Term.safeParse(row.term)
-  return { term: term.success ? term.data : null, degreeLevel: row.degreeLevel, termDates: (row.termDates ?? {}) as Record<string, string>, locked: row.locked }
+  return {
+    term: termOf(row),
+    schedule: await roadmapSchedule(row),
+    ownScheduleId: row.scheduleId,
+    termDates: await roadmapTermDates(roadmapId),
+    locked: row.deadlinesLocked,
+  }
 }
 
-/**
- * Fails when the roadmap's deadlines are locked, since its term, level and dates cannot change until an editor unlocks them.
- */
 function assertUnlocked(locked: boolean): void {
-  if (locked) throw new GraphQLError('This roadmap\'s deadlines are locked. Unlock them to make a change.', { extensions: { code: 'LOCKED' } })
+  if (locked) throw new GraphQLError("This roadmap's deadlines are locked. Unlock them to make a change.", { extensions: { code: 'LOCKED' } })
 }
 
-/**
- * Locks or unlocks a roadmap's term, degree level and deadline dates. Publishing locks them.
- */
+/** Locks or unlocks a roadmap's term, schedule and deadline dates. Publishing locks them. */
 export async function setDeadlinesLocked(roadmapId: string, locked: boolean) {
   const [updated] = await db.update(roadmap).set({ deadlinesLocked: locked }).where(eq(roadmap.id, roadmapId)).returning({ id: roadmap.id })
   if (!updated) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
   return loadTerm(roadmapId)
 }
 
-/**
- * The date of each kind of deadline for a roadmap's term.
- */
-export async function roadmapTermDates(roadmapId: string): Promise<Record<string, string>> {
-  return (await loadTerm(roadmapId)).termDates
-}
-
-/**
- * Compiles the published version again, so steps that follow the term pick up its new dates. Does nothing if the roadmap is not published.
- */
+/** Compiles the published version again, so steps that follow the term pick up its new dates. Does nothing if the roadmap is not published. */
 export async function recompilePublished(roadmapId: string): Promise<void> {
   const [row] = await db.select({ publishedVersionId: roadmap.publishedVersionId }).from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
   if (!row?.publishedVersionId) return
@@ -64,37 +70,36 @@ export async function recompileAllPublished(): Promise<void> {
 }
 
 /**
- * Moves a roadmap to another term and degree level (rolling it forward to the next year, say). The dates go back to the defaults for the new term
- * and level, and the published roadmap is updated to match. The roadmap's degree text is set to the level's name.
+ * Moves a roadmap to another term (rolling it forward a year, say) and sets the schedule it follows: `scheduleId` null follows its category's. The
+ * dates go back to what that schedule gives for the new term, and the published roadmap is updated to match.
  */
-export async function setRoadmapTerm(roadmapId: string, input: { season: string; year: number; degreeLevel: string }) {
-  assertUnlocked((await loadTerm(roadmapId)).locked)
-  const parsed = Term.safeParse({ season: input.season, year: input.year })
-  if (!parsed.success) throw new GraphQLError('Choose a season and a year', { extensions: { code: 'BAD_USER_INPUT' } })
-  const level = await activeDegreeLevel(input.degreeLevel)
-  const termDates = defaultTermDates(parsed.data, level.key, await loadDeadlineTypes())
-  await db.update(roadmap).set({ term: parsed.data, degreeLevel: level.key, degree: level.name, termDates }).where(eq(roadmap.id, roadmapId))
+export async function setRoadmapTerm(roadmapId: string, input: { period: string; year: number; scheduleId: string | null }) {
+  const before = await loadTerm(roadmapId)
+  assertUnlocked(before.locked)
+  if (!Number.isInteger(input.year) || input.year < 2000 || input.year > 2200) throw new GraphQLError('Choose a year between 2000 and 2200', { extensions: { code: 'BAD_USER_INPUT' } })
+  const p = await activePeriod(input.period)
+  await db.transaction(async (tx) => {
+    const [row] = await tx.update(roadmap).set({ periodKey: p.key, termYear: input.year, scheduleId: input.scheduleId }).where(eq(roadmap.id, roadmapId)).returning()
+    const s = await roadmapSchedule(row!, tx)
+    await writeTermDates(tx, roadmapId, defaultTermDates({ period: p.key, year: input.year }, await scheduleRules(s?.id ?? null, tx)))
+  })
   await recompilePublished(roadmapId)
-  return { term: parsed.data, degreeLevel: level.key, termDates, locked: false }
+  return loadTerm(roadmapId)
 }
 
-/**
- * Sets the date of one kind of deadline for the roadmap's term, or goes back to the default when the date is null.
- * The published roadmap is updated to match.
- */
+/** Sets the date of one kind of deadline for the roadmap's term, or goes back to the schedule's date when the date is null. */
 export async function setTermDate(roadmapId: string, type: string, date: string | null) {
-  const { term, degreeLevel, termDates, locked } = await loadTerm(roadmapId)
+  const { term, schedule, termDates, locked } = await loadTerm(roadmapId)
   assertUnlocked(locked)
-  if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new GraphQLError('Use a date such as 2026-12-01', { extensions: { code: 'BAD_USER_INPUT' } })
+  if (date !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)))) throw new GraphQLError('Use a date such as 2026-12-01', { extensions: { code: 'BAD_USER_INPUT' } })
   const next = { ...termDates }
-  if (date !== null) {
-    next[type] = date
-  } else {
-    const fallback = term ? defaultTermDates(term, degreeLevel, await loadDeadlineTypes())[type] : undefined
+  if (date !== null) next[type] = date
+  else {
+    const fallback = term ? defaultTermDates(term, await scheduleRules(schedule?.id ?? null))[type] : undefined
     if (fallback) next[type] = fallback
     else delete next[type]
   }
-  await db.update(roadmap).set({ termDates: next }).where(eq(roadmap.id, roadmapId))
+  await db.transaction((tx) => writeTermDates(tx, roadmapId, next))
   await recompilePublished(roadmapId)
-  return { term, degreeLevel, termDates: next, locked }
+  return loadTerm(roadmapId)
 }

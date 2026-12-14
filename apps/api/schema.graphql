@@ -48,11 +48,13 @@ type Category {
   depth: Int!
   id: PublicID!
   name: String!
+  ownSchedule: Boolean!
   parentId: PublicID
   path: [String!]!
   position: Int!
   published: Int!
   roadmaps: Int!
+  schedule: ScheduleUse
   state: String!
   totalRoadmaps: Int!
 }
@@ -83,15 +85,7 @@ type DeadlineType {
   inUse: Int!
   key: String!
   name: String!
-  rules: JSON!
-  state: String!
-}
-
-type DegreeLevel {
-  abbreviation: String
-  inUse: Int!
-  key: String!
-  name: String!
+  position: Int!
   state: String!
 }
 
@@ -105,12 +99,13 @@ type Draft {
   accessCondition: JSON!
   categoryPath: [String!]!
   deadlinesLocked: Boolean!
-  degreeLevel: String
   doc: JSON!
   isPublished: Boolean!
   issues: JSON!
+  ownScheduleId: PublicID
   rev: Int!
   roadmapId: PublicID!
+  schedule: ScheduleUse
   term: JSON
   termDates: JSON!
   title: String!
@@ -121,14 +116,14 @@ scalar JSON
 
 type Mutation {
   archiveBucket(bucketId: PublicID!): Boolean!
-  archiveDeadlineType(key: String!): DeadlineType
-  archiveDegreeLevel(key: String!): DegreeLevel
+  archiveDeadlineType(archived: Boolean, key: String!): DeadlineType!
   cloneCategory(id: PublicID!, name: String!): Category!
-  cloneRoadmap(categoryId: PublicID!, degreeLevel: String!, roadmapId: PublicID!, season: String!, year: Int!): RoadmapSummary!
-  copyDeadlineRules(fromLevel: String!, key: String!, toLevel: String!): DeadlineType!
+  cloneRoadmap(categoryId: PublicID!, period: String, roadmapId: PublicID!, year: Int): RoadmapSummary!
+  copySchedule(id: PublicID!, name: String!): Schedule!
   createBucket(title: String!): Bucket!
-  createRoadmap(categoryId: PublicID!, degreeLevel: String!, season: String!, title: String!, year: Int!): RoadmapSummary!
+  createRoadmap(categoryId: PublicID!, period: String, title: String!, year: Int): RoadmapSummary!
   deleteCategory(id: PublicID!): Boolean!
+  deleteSchedule(id: PublicID!): Boolean!
   discardDraft(roadmapId: PublicID!): DiscardDraftResult!
   followRoadmap(roadmapId: PublicID!): PersonalRoadmap!
   moveCategory(id: PublicID!, parentId: PublicID): Category!
@@ -137,23 +132,28 @@ type Mutation {
   renameBucket(bucketId: PublicID!, title: String!): Boolean!
   reorderAttributes(ids: [PublicID!]!): Boolean!
   reorderCategories(ids: [PublicID!]!): Boolean!
+  reorderPeriods(keys: [String!]!): [Period!]!
   restoreBucket(bucketId: PublicID!): Boolean!
   saveAnswers(answers: JSON!): Viewer!
   saveAttribute(input: JSON!): Attribute!
   saveBucketDraft(baseRev: Int!, bucketId: PublicID!, doc: JSON!): SaveBucketResult!
   saveCategory(abbreviation: String, comingSoon: Boolean, id: PublicID, name: String!, parentId: PublicID): Category!
-  saveDeadlineType(key: String!, level: String!, name: String!, rules: JSON!): DeadlineType!
-  saveDegreeLevel(abbreviation: String, key: String!, name: String!): DegreeLevel!
+  saveDeadlineType(key: String!, name: String!): DeadlineType!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: PublicID!): SaveDraftResult!
   saveName(name: String!): Viewer!
   saveNodeType(border: String!, borderWidth: Float!, fill: String!, group: String!, key: String!, meaning: String!, name: String!, order: Int): RegistryEntry!
+  savePeriod(key: String!, name: String!): Period!
+  saveSchedule(id: PublicID, name: String!): Schedule!
   setAttributeArchived(archived: Boolean!, id: PublicID!): Attribute!
   setCategoryArchived(archived: Boolean!, id: PublicID!): Category!
+  setCategorySchedule(id: PublicID!, scheduleId: PublicID): Category!
   setDeadlinesLocked(locked: Boolean!, roadmapId: PublicID!): TermState!
   setHideInapplicable(hide: Boolean!, roadmapId: PublicID!): PersonalRoadmap!
   setMemberValues(userId: PublicID!, values: JSON!): User!
+  setPeriodArchived(archived: Boolean!, key: String!): Period!
   setRoadmapAccess(access: String!, condition: JSON, roadmapId: PublicID!): RoadmapAccess!
-  setRoadmapTerm(degreeLevel: String!, roadmapId: PublicID!, season: String!, year: Int!): TermState!
+  setRoadmapTerm(period: String!, roadmapId: PublicID!, scheduleId: PublicID, year: Int!): TermState!
+  setScheduleRule(period: String!, rule: JSON, scheduleId: PublicID!, type: String!): Schedule!
   setStepStatus(nodeId: String!, roadmapId: PublicID!, status: String): PersonalRoadmap!
   setTermDate(date: String, roadmapId: PublicID!, type: String!): TermState!
   signOut: String!
@@ -165,6 +165,14 @@ type Mutation {
 type NextDraft {
   rev: Int!
   versionId: PublicID!
+}
+
+type Period {
+  inUse: Int!
+  key: String!
+  name: String!
+  position: Int!
+  state: String!
 }
 
 type PersonalRoadmap {
@@ -217,13 +225,14 @@ type Query {
   categories: [Category!]!
   categoryCards: [CategoryCard!]!
   deadlineTypes: [DeadlineType!]!
-  degreeLevels: [DegreeLevel!]!
   draft(roadmapId: PublicID!): Draft!
   health: Boolean!
+  periods: [Period!]!
   publishedBuckets: [PublishedBucket!]!
   registry: [RegistryEntry!]!
   roadmap(slug: String!): PublishedRoadmap
   roadmaps: [RoadmapSummary!]!
+  schedules: [Schedule!]!
   users: [User!]!
   viewer: Viewer
 }
@@ -245,7 +254,6 @@ type RoadmapSummary {
   access: String!
   categoryId: PublicID!
   categoryPath: [String!]!
-  degreeLevel: String
   id: PublicID!
   isPublished: Boolean!
   needsReview: Boolean!
@@ -264,9 +272,25 @@ type SaveDraftResult {
   rev: Int!
 }
 
+type Schedule {
+  categories: Int!
+  id: PublicID!
+  name: String!
+  roadmaps: Int!
+  rules: JSON!
+}
+
+type ScheduleUse {
+  from: String
+  id: PublicID!
+  inherited: Boolean!
+  name: String!
+}
+
 type TermState {
-  degreeLevel: String
   locked: Boolean!
+  ownScheduleId: PublicID
+  schedule: ScheduleUse
   term: JSON
   termDates: JSON!
 }

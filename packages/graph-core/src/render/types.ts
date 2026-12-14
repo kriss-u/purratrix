@@ -1,4 +1,4 @@
-import type { DeadlineTypeSpecT, DegreeLevelSpecT } from '../terms.ts'
+import type { DeadlineTypeSpecT, PeriodSpecT } from '../terms.ts'
 import type { Attributes } from '../conditions.ts'
 
 export type NodeSpec = {
@@ -51,10 +51,10 @@ export type ConnectorSpec = {
 export type Registry = {
   nodes: Record<string, NodeSpec>
   connectors: Record<string, ConnectorSpec>
-  /** The kinds of deadline and when each falls in each season. */
+  /** The kinds of deadline steps can follow, by key. When each falls is up to the roadmap's schedule. */
   deadlineTypes?: Record<string, DeadlineTypeSpecT>
-  /** The degree levels a roadmap can be for. */
-  degreeLevels?: Record<string, DegreeLevelSpecT>
+  /** The periods a term can be in (Fall, Q1...), by key, for naming terms. */
+  periods?: Record<string, PeriodSpecT>
   /** The attributes step conditions can depend on, by key (see conditions.ts). */
   attributes?: Attributes
 }

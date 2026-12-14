@@ -50,6 +50,7 @@ const config: NextConfig = {
     return [
       { source: '/admin/programs', destination: '/admin/categories', permanent: true },
       { source: '/admin/programs/:id', destination: '/admin/categories/:id', permanent: true },
+      { source: '/admin/deadlines', destination: '/admin/schedules', permanent: true },
     ]
   },
   async headers() {

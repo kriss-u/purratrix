@@ -11,14 +11,13 @@ import { archiveBucket, createBucket, listBuckets as listBucketsB, publishBucket
 import { BucketRef, SaveBucketResultRef, PublishBucketResultRef } from './refs.ts'
 import { deleteCategory, listCategories, moveCategory, reorderCategories, saveCategory, setCategoryArchived } from '../categories.ts'
 import { cloneCategory, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.ts'
-import { archiveDeadlineType, copyDeadlineRules, archiveDegreeLevel, saveDeadlineType, saveDegreeLevel, setDeadlinesLocked, setRoadmapTerm, setTermDate } from '../terms.ts'
-import { Term } from '@purratrix/graph-core'
+import { archiveDeadlineType, archivePeriod, copySchedule, deleteSchedule, reorderPeriods, saveDeadlineType, savePeriod, saveSchedule, setCategorySchedule, setDeadlinesLocked, setRoadmapTerm, setScheduleRule, setTermDate } from '../terms.ts'
 import { ensurePersonal, setStepStatus } from '../personal.ts'
 import { requireOpen, setRoadmapAccess } from '../access.ts'
 import { saveNodeType } from '../nodeTypes.ts'
 import { AttributeRef, UserRef } from './refs.ts'
 import { RoadmapAccessRef } from './refs.ts'
-import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, CategoryRef, DegreeLevelRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.ts'
+import { RegistryEntryRef, PersonalRef, ViewerRef, RoadmapSummaryRef, DeadlineTypeRef, CategoryRef, PeriodRef, ScheduleRef, TermStateRef, SaveResultRef, DiscardResultRef, PublishResultRef } from './refs.ts'
 
 /** A document from the editor, with its links to buckets turned back into database ids. An id that does not decode is refused. */
 function docFromClient(doc: unknown): unknown {
@@ -36,15 +35,11 @@ builder.mutationFields((t) => ({
     args: {
       title: t.arg.string({ required: true }),
       categoryId: t.arg({ type: 'PublicID', required: true }),
-      degreeLevel: t.arg.string({ required: true }),
-      season: t.arg.string({ required: true }),
-      year: t.arg.int({ required: true }),
+      /** The term, as a period key and a year; leave both out for none yet. */
+      period: t.arg.string({ required: false }),
+      year: t.arg.int({ required: false }),
     },
-    resolve: (_root, { season, year, ...rest }) => {
-      const term = Term.safeParse({ season, year })
-      if (!term.success) throw new GraphQLError('Choose a season and a year', { extensions: { code: 'BAD_USER_INPUT' } })
-      return createRoadmap({ title: rest.title, categoryId: String(rest.categoryId), degreeLevel: rest.degreeLevel, term: term.data })
-    },
+    resolve: (_root, { title, categoryId, period, year }) => createRoadmap({ title, categoryId: String(categoryId), period, year }),
   }),
   saveNodeType: t.field({
     type: RegistryEntryRef,
@@ -64,12 +59,7 @@ builder.mutationFields((t) => ({
   saveDeadlineType: t.field({
     type: DeadlineTypeRef,
     authScopes: { can: 'content:write' },
-    args: {
-      key: t.arg.string({ required: true }),
-      name: t.arg.string({ required: true }),
-      level: t.arg.string({ required: true }),
-      rules: t.arg({ type: 'JSON', required: true }),
-    },
+    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }) },
     resolve: (_root, args) => saveDeadlineType(args),
   }),
   cloneRoadmap: t.field({
@@ -78,15 +68,10 @@ builder.mutationFields((t) => ({
     args: {
       roadmapId: t.arg({ type: 'PublicID', required: true }),
       categoryId: t.arg({ type: 'PublicID', required: true }),
-      degreeLevel: t.arg.string({ required: true }),
-      season: t.arg.string({ required: true }),
-      year: t.arg.int({ required: true }),
+      period: t.arg.string({ required: false }),
+      year: t.arg.int({ required: false }),
     },
-    resolve: (_root, { roadmapId, season, year, categoryId, degreeLevel }) => {
-      const term = Term.safeParse({ season, year })
-      if (!term.success) throw new GraphQLError('Choose a season and a year', { extensions: { code: 'BAD_USER_INPUT' } })
-      return cloneRoadmap(String(roadmapId), { categoryId: String(categoryId), degreeLevel, term: term.data })
-    },
+    resolve: (_root, { roadmapId, categoryId, period, year }) => cloneRoadmap(String(roadmapId), { categoryId: String(categoryId), period, year }),
   }),
   /** Copies a category, with its sub-categories and their roadmaps (as drafts), next to itself under a new name. */
   cloneCategory: t.field({
@@ -97,12 +82,6 @@ builder.mutationFields((t) => ({
       const { categoryId } = await cloneCategory(String(id), name)
       return (await listCategories()).find((c) => c.id === categoryId)!
     },
-  }),
-  copyDeadlineRules: t.field({
-    type: DeadlineTypeRef,
-    authScopes: { can: 'content:write' },
-    args: { key: t.arg.string({ required: true }), fromLevel: t.arg.string({ required: true }), toLevel: t.arg.string({ required: true }) },
-    resolve: (_root, { key, fromLevel, toLevel }) => copyDeadlineRules(key, fromLevel, toLevel),
   }),
   /**
    * Adds a category under `parentId` (or at the top of the tree), or, given `id`, renames it and sets its abbreviation and whether the home page
@@ -161,36 +140,86 @@ builder.mutationFields((t) => ({
       return true
     },
   }),
-  saveDegreeLevel: t.field({
-    type: DegreeLevelRef,
-    authScopes: { can: 'content:write' },
-    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }), abbreviation: t.arg.string({ required: false }) },
-    resolve: (_root, args) => saveDegreeLevel(args),
-  }),
-  archiveDegreeLevel: t.field({
-    type: DegreeLevelRef,
-    nullable: true,
-    authScopes: { can: 'content:write' },
-    args: { key: t.arg.string({ required: true }) },
-    resolve: (_root, { key }) => archiveDegreeLevel(key),
-  }),
+  /** Archives a kind of deadline (refused while steps follow it), or restores it with archived: false. */
   archiveDeadlineType: t.field({
     type: DeadlineTypeRef,
-    nullable: true,
     authScopes: { can: 'content:write' },
-    args: { key: t.arg.string({ required: true }) },
-    resolve: (_root, { key }) => archiveDeadlineType(key),
+    args: { key: t.arg.string({ required: true }), archived: t.arg.boolean({ required: false }) },
+    resolve: (_root, { key, archived }) => archiveDeadlineType(key, archived ?? true),
+  }),
+  /** Adds a period, or renames one. The key is fixed once made. */
+  savePeriod: t.field({
+    type: PeriodRef,
+    authScopes: { can: 'content:write' },
+    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }) },
+    resolve: (_root, args) => savePeriod(args),
+  }),
+  reorderPeriods: t.field({
+    type: [PeriodRef],
+    authScopes: { can: 'content:write' },
+    args: { keys: t.arg.stringList({ required: true }) },
+    resolve: (_root, { keys }) => reorderPeriods(keys),
+  }),
+  /** Archives a period (refused while a roadmap's term is in it), or restores it. */
+  setPeriodArchived: t.field({
+    type: PeriodRef,
+    authScopes: { can: 'content:write' },
+    args: { key: t.arg.string({ required: true }), archived: t.arg.boolean({ required: true }) },
+    resolve: (_root, { key, archived }) => archivePeriod(key, archived),
+  }),
+  /** Creates a schedule, or renames one given its id. */
+  saveSchedule: t.field({
+    type: ScheduleRef,
+    authScopes: { can: 'content:write' },
+    args: { id: t.arg({ type: 'PublicID', required: false }), name: t.arg.string({ required: true }) },
+    resolve: (_root, { id, name }) => saveSchedule({ id: id ? String(id) : null, name }),
+  }),
+  copySchedule: t.field({
+    type: ScheduleRef,
+    authScopes: { can: 'content:write' },
+    args: { id: t.arg({ type: 'PublicID', required: true }), name: t.arg.string({ required: true }) },
+    resolve: (_root, { id, name }) => copySchedule(String(id), name),
+  }),
+  /** Sets when a kind of deadline falls in a period under a schedule ({ month, day, yearOffset }), or removes the rule with null. */
+  setScheduleRule: t.field({
+    type: ScheduleRef,
+    authScopes: { can: 'content:write' },
+    args: {
+      scheduleId: t.arg({ type: 'PublicID', required: true }),
+      type: t.arg.string({ required: true }),
+      period: t.arg.string({ required: true }),
+      rule: t.arg({ type: 'JSON', required: false }),
+    },
+    resolve: (_root, { scheduleId, type, period, rule }) => setScheduleRule(String(scheduleId), type, period, rule ?? null),
+  }),
+  /** Deletes a schedule no category or roadmap names. */
+  deleteSchedule: t.field({
+    type: 'Boolean',
+    authScopes: { can: 'content:write' },
+    args: { id: t.arg({ type: 'PublicID', required: true }) },
+    resolve: (_root, { id }) => deleteSchedule(String(id)),
+  }),
+  /** Sets the schedule a category passes down to everything under it, or clears it to follow its parent. */
+  setCategorySchedule: t.field({
+    type: CategoryRef,
+    authScopes: { can: 'content:write' },
+    args: { id: t.arg({ type: 'PublicID', required: true }), scheduleId: t.arg({ type: 'PublicID', required: false }) },
+    resolve: async (_root, { id, scheduleId }) => {
+      await setCategorySchedule(String(id), scheduleId ? String(scheduleId) : null)
+      return (await listCategories()).find((c) => c.id === String(id))!
+    },
   }),
   setRoadmapTerm: t.field({
     type: TermStateRef,
     authScopes: { can: 'content:write' },
     args: {
       roadmapId: t.arg({ type: 'PublicID', required: true }),
-      season: t.arg.string({ required: true }),
+      period: t.arg.string({ required: true }),
       year: t.arg.int({ required: true }),
-      degreeLevel: t.arg.string({ required: true }),
+      /** A schedule for this roadmap alone; leave it out to follow the category's. */
+      scheduleId: t.arg({ type: 'PublicID', required: false }),
     },
-    resolve: (_root, { roadmapId, season, year, degreeLevel }) => setRoadmapTerm(String(roadmapId), { season, year, degreeLevel }),
+    resolve: (_root, { roadmapId, period, year, scheduleId }) => setRoadmapTerm(String(roadmapId), { period, year, scheduleId: scheduleId ? String(scheduleId) : null }),
   }),
   setTermDate: t.field({
     type: TermStateRef,

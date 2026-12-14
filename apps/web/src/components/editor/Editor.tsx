@@ -68,7 +68,7 @@ function EditorInner(props: EditorProps) {
   const d = useEditorDoc(props)
   const { nodes, edges, setNodes, setEdges, doc, isBucket } = d
 
-  const [termState, setTermState] = useState<TermState>({ term: props.term, degreeLevel: props.degreeLevel, termDates: props.termDates, locked: props.deadlinesLocked })
+  const [termState, setTermState] = useState<TermState>({ term: props.term, schedule: props.schedule, ownScheduleId: props.ownScheduleId, termDates: props.termDates, locked: props.deadlinesLocked })
   const [termOpen, setTermOpen] = useState(false)
   const [accessOpen, setAccessOpen] = useState(false)
   const [access, setAccess] = useState(props.access ?? { access: 'public' as const, condition: [] })

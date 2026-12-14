@@ -1,5 +1,6 @@
 import type { Registry, TermT } from '@purratrix/graph-core'
 import type { RoadmapAccess } from '@/lib/access'
+import type { ScheduleUse } from './RegistryContext'
 import type { FlowEdge, FlowNode } from './convert'
 
 /** A bucket as the roadmap editor needs it: its newest published document, with its own links read, to offer its items and to read linked steps. */
@@ -22,7 +23,9 @@ export type EditorProps = {
   isPublished: boolean
   registry: Registry
   term: TermT | null
-  degreeLevel: string | null
+  /** The schedule its default dates come from, and the one it picks itself (null follows its category). */
+  schedule: ScheduleUse | null
+  ownScheduleId: string | null
   termDates: Record<string, string>
   deadlinesLocked: boolean
   /** Who can open the roadmap; absent for a bucket. */

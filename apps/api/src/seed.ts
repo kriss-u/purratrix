@@ -1,7 +1,9 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { db, registryEntry, roadmap } from './db.ts'
-import { DEADLINE_TYPES } from './deadline-types.ts'
-import { DEGREE_LEVELS } from './degree-levels.ts'
+/**
+ * The registry every install needs: node types, connectors and step statuses. It holds no example content; `db:seed:example` adds the university
+ * example (periods, deadline kinds and schedules) for trying Purratrix out.
+ */
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { db, registryEntry } from './db.ts'
 
 // A task group is a soft card (a light thin border and rounder corners than a step), so the steps in it, with their stronger borders, stand out on it.
 // `name` and `meaning` are what readers see in the legend, so they say what the reader does, not how the step is drawn. Editors can change them in Admin › Node types.
@@ -44,34 +46,16 @@ async function seedRegistry(): Promise<void> {
     ...NODE_TYPES.map((spec) => ({ kind: 'node', key: spec.key, spec })),
     ...CONNECTORS.map((spec) => ({ kind: 'connector', key: spec.key, spec })),
     ...STATUSES.map((spec) => ({ kind: 'status', key: spec.key, spec })),
-    ...DEGREE_LEVELS.map((spec) => ({ kind: 'degree_level', key: spec.key, spec })),
-    ...DEADLINE_TYPES.map((spec) => ({ kind: 'deadline_type', key: spec.key, spec })),
   ]
   for (const row of rows) {
-    // Deadline rules and degree levels are edited in the admin, so seeding only adds the ones that are missing and never overwrites an edit.
     const insert = db.insert(registryEntry).values(row)
-    if (row.kind === 'deadline_type' || row.kind === 'degree_level') await insert.onConflictDoNothing()
     // Node types are edited in the admin too, but a type nobody has edited yet still takes the seed's latest defaults (new names, descriptions, groups).
-    else if (row.kind === 'node') await insert.onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec: row.spec }, setWhere: sql`${registryEntry.spec}->>'editedAt' is null` })
+    if (row.kind === 'node') await insert.onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec: row.spec }, setWhere: sql`${registryEntry.spec}->>'editedAt' is null` })
     else await insert.onConflictDoUpdate({ target: [registryEntry.kind, registryEntry.key], set: { spec: row.spec } })
   }
   // Retired types (see RETIRED_NODE_TYPES) are archived rather than deleted, so nothing that still names them breaks.
   await db.update(registryEntry).set({ state: 'archived' }).where(and(eq(registryEntry.kind, 'node'), inArray(registryEntry.key, RETIRED_NODE_TYPES)))
 }
 
-/**
- * Gives roadmaps that have no degree level the one whose name matches their degree text (ignoring case), so older roadmaps pick up default deadlines.
- * Roadmaps whose text matches no level are left alone; an editor sets their level in the editor's Term dialog.
- */
-async function backfillDegreeLevels(): Promise<void> {
-  for (const level of DEGREE_LEVELS) {
-    await db
-      .update(roadmap)
-      .set({ degreeLevel: level.key })
-      .where(and(isNull(roadmap.degreeLevel), sql`lower(${roadmap.degree}) = lower(${level.name})`))
-  }
-}
-
 await seedRegistry()
-await backfillDegreeLevels()
 await db.$client.end()

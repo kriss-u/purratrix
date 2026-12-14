@@ -14,10 +14,9 @@ const CategoryDetailQuery = graphql(`
       email
       permissions
     }
-    degreeLevels {
+    periods {
       key
       name
-      abbreviation
       state
     }
     categories {
@@ -27,6 +26,11 @@ const CategoryDetailQuery = graphql(`
       state
       depth
       path
+      schedule {
+        name
+        inherited
+        from
+      }
     }
     adminRoadmaps {
       id
@@ -34,7 +38,6 @@ const CategoryDetailQuery = graphql(`
       title
       categoryId
       categoryPath
-      degreeLevel
       term
       isPublished
       needsReview
@@ -63,7 +66,6 @@ export default async function CategoryDetailPage({ params }: { params: Promise<{
   const archived = data.categories.some((c) => c.state !== 'active' && startsWith(category.path, c.path))
   const published = roadmaps.filter((r) => r.isPublished).length
   const needsReview = roadmaps.filter((r) => r.needsReview).length
-  const activeLevels = data.degreeLevels.filter((l) => l.state === 'active')
 
   return (
     <AdminShell email={data.viewer.email} current="Categories">
@@ -81,13 +83,16 @@ export default async function CategoryDetailPage({ params }: { params: Promise<{
           </Flex>
           {category.path.length > 1 && <Text color="gray.600" fontSize="sm">{category.path.slice(0, -1).join(' › ')}</Text>}
           <Text color="gray.700" mt="1">
+            {category.schedule
+              ? <>Schedule: <b>{category.schedule.name}</b>{category.schedule.inherited && category.schedule.from ? ` (from ${category.schedule.from})` : ''}. </>
+              : 'No schedule, so roadmaps here get no default deadline dates. '}
             {roadmaps.length} roadmap{roadmaps.length === 1 ? '' : 's'}, {published} published{needsReview > 0 ? `, ${needsReview} need${needsReview === 1 ? 's' : ''} review` : ''}.
           </Text>
         </Box>
-        {!archived && <NewRoadmapDialog levels={activeLevels} categories={data.categories} initialCategory={category.id} />}
+        {!archived && <NewRoadmapDialog periods={data.periods} categories={data.categories} initialCategory={category.id} />}
       </Flex>
 
-      <RoadmapsTable roadmaps={roadmaps} levels={data.degreeLevels} categories={data.categories.filter((c) => startsWith(c.path, category.path))} within={category.path} emptyText="No roadmaps are in this category yet." />
+      <RoadmapsTable roadmaps={roadmaps} periods={data.periods} categories={data.categories.filter((c) => startsWith(c.path, category.path))} within={category.path} emptyText="No roadmaps are in this category yet." />
     </AdminShell>
   )
 }

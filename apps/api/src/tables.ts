@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 export const registryEntry = pgTable(
   'registry_entry',
@@ -27,6 +27,77 @@ export const registryEntry = pgTable(
  * table does not know what each level means. The tree is at most four deep and has no loops; a trigger (migration 0021) enforces both, and the API
  * checks first to give a clear message (categoryTree.ts).
  */
+/** A period a term can be in, such as Fall, Q1 or Cohort A, in the order admins list them. The key is fixed once made. */
+export const period = pgTable(
+  'period',
+  {
+    key: text('key').primaryKey(),
+    name: text('name').notNull(),
+    position: integer('position').notNull().default(0),
+    state: text('state').notNull().default('active'),
+  },
+  (t) => [
+    check('period_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,31}$'`),
+    check('period_name_check', sql`length(${t.name}) between 1 and 60`),
+    check('period_state_check', sql`${t.state} in ('active', 'archived')`),
+  ],
+)
+
+/** A kind of deadline (priority, regular...). Steps name it by key; when it falls is up to each schedule. */
+export const deadlineType = pgTable(
+  'deadline_type',
+  {
+    key: text('key').primaryKey(),
+    name: text('name').notNull(),
+    position: integer('position').notNull().default(0),
+    state: text('state').notNull().default('active'),
+  },
+  (t) => [
+    check('deadline_type_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,31}$'`),
+    check('deadline_type_name_check', sql`length(${t.name}) between 1 and 60`),
+    check('deadline_type_state_check', sql`${t.state} in ('active', 'archived')`),
+  ],
+)
+
+/**
+ * A named set of deadline rules, such as "Undergraduate admissions". A category can set one for everything under it, and a roadmap can override it;
+ * a roadmap's default deadline dates come from the nearest one.
+ */
+export const schedule = pgTable(
+  'schedule',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    name: text('name').notNull(),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('schedule_name_key').on(sql`lower(${t.name})`), check('schedule_name_check', sql`length(${t.name}) between 1 and 80`)],
+)
+
+/** When one kind of deadline falls in one period under a schedule: a month and day, and the year relative to the term's year. */
+export const deadlineRule = pgTable(
+  'deadline_rule',
+  {
+    scheduleId: uuid('schedule_id')
+      .notNull()
+      .references(() => schedule.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    deadlineTypeKey: text('deadline_type_key')
+      .notNull()
+      .references(() => deadlineType.key, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    periodKey: text('period_key')
+      .notNull()
+      .references(() => period.key, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    month: integer('month').notNull(),
+    day: integer('day').notNull(),
+    yearOffset: integer('year_offset').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ name: 'deadline_rule_pkey', columns: [t.scheduleId, t.deadlineTypeKey, t.periodKey] }),
+    check('deadline_rule_month_check', sql`${t.month} between 1 and 12`),
+    check('deadline_rule_day_check', sql`${t.day} between 1 and 31`),
+    check('deadline_rule_year_offset_check', sql`${t.yearOffset} between -2 and 1`),
+  ],
+)
+
 export const category = pgTable(
   'category',
   {
@@ -42,6 +113,8 @@ export const category = pgTable(
      * a published roadmap makes it available whatever this says, so nobody has to remember to switch it off.
      */
     comingSoon: boolean('coming_soon').notNull().default(false),
+    /** The schedule for everything under this category that does not set its own. Empty takes the parent's. A schedule in use cannot be deleted. */
+    scheduleId: uuid('schedule_id').references(() => schedule.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
     state: text('state').notNull().default('active'),
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
@@ -64,15 +137,13 @@ export const roadmap = pgTable('roadmap', {
   categoryId: uuid('category_id')
     .notNull()
     .references(() => category.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
-  degree: text('degree').notNull(),
   context: jsonb('context').notNull().default({}),
-  /** The degree level (a registry key such as masters). It decides which default deadline rules the roadmap's term uses. */
-  degreeLevel: text('degree_level'),
-  /** The term the roadmap is for, such as { season: 'fall', year: 2027 }. Empty until one is chosen. */
-  term: jsonb('term'),
-  /** The date of each kind of deadline for the term, by deadline type. They start as the defaults for the term and can be edited. */
-  termDates: jsonb('term_dates').notNull().default({}),
-  /** When true the term, degree level and deadline dates cannot be changed. Publishing locks them, and an editor can unlock them. */
+  /** A schedule for this roadmap alone, in place of the one its category passes down. Empty follows the category. */
+  scheduleId: uuid('schedule_id').references(() => schedule.id, { onDelete: 'restrict', onUpdate: 'cascade' }),
+  /** The term the roadmap is for: a period and a year, such as Fall 2027. Both empty until one is chosen. */
+  periodKey: text('period_key').references(() => period.key, { onDelete: 'restrict', onUpdate: 'cascade' }),
+  termYear: integer('term_year'),
+  /** When true the term, schedule and deadline dates cannot be changed. Publishing locks them, and an editor can unlock them. */
   deadlinesLocked: boolean('deadlines_locked').notNull().default(false),
   publishedVersionId: uuid('published_version_id'),
   /**
@@ -83,7 +154,25 @@ export const roadmap = pgTable('roadmap', {
   /** For `cohorts`: clauses on admin- or sign-in-set attributes, by attribute and option key (never ids), that must all hold. */
   accessCondition: jsonb('access_condition').notNull().default([]),
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
-}, (t) => [check('roadmap_access_check', sql`${t.access} in ('public', 'signedIn', 'cohorts')`)])
+}, (t) => [
+  check('roadmap_access_check', sql`${t.access} in ('public', 'signedIn', 'cohorts')`),
+  check('roadmap_term_check', sql`(${t.periodKey} is null) = (${t.termYear} is null) and (${t.termYear} is null or ${t.termYear} between 2000 and 2200)`),
+])
+
+/** The date of each kind of deadline for a roadmap's term. They start as the schedule's dates and can be edited one by one. */
+export const roadmapDeadline = pgTable(
+  'roadmap_deadline',
+  {
+    roadmapId: uuid('roadmap_id')
+      .notNull()
+      .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    deadlineTypeKey: text('deadline_type_key')
+      .notNull()
+      .references(() => deadlineType.key, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    date: date('date', { mode: 'string' }).notNull(),
+  },
+  (t) => [primaryKey({ name: 'roadmap_deadline_pkey', columns: [t.roadmapId, t.deadlineTypeKey] })],
+)
 
 export const roadmapVersion = pgTable(
   'roadmap_version',

@@ -162,6 +162,13 @@
       "when": 1797214913301,
       "tag": "0022_roadmap_access",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797218439485,
+      "tag": "0023_schedules",
+      "breakpoints": true
     }
   ]
 }

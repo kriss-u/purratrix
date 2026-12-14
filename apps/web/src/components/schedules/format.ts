@@ -1,6 +1,5 @@
-import type { DeadlineRuleT, SeasonT } from '@purratrix/graph-core'
+import type { DeadlineRuleT } from '@purratrix/graph-core'
 
-export const SEASON_NAMES: Record<SeasonT, string> = { fall: 'Fall', spring: 'Spring', summer: 'Summer' }
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const YEAR_OFFSETS: [number, string][] = [
   [-2, '2 years before the term'],

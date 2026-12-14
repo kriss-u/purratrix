@@ -55,7 +55,7 @@ export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketIt
           <Flex mt="2" gap="2" align="center" wrap="wrap">
             <Badge variant="outline" colorPalette="gray">{published ? 'Editing draft' : 'Draft'}</Badge>
             <Button size="2xs" variant="outline" onClick={onOpenTerm} title="The term and the dates of its deadlines">
-              {termState.term ? termLabel(termState.term) : 'Set term'}
+              {termState.term ? termLabel(termState.term, registry.periods) : 'Set term'}
             </Button>
             <Button size="2xs" variant="outline" onClick={onOpenAccess} title="Who can open this roadmap" maxW="full">
               <Text as="span" truncate>Open to: {accessLabel(access, registry.attributes ?? {})}</Text>
