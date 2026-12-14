@@ -11,12 +11,14 @@ export const PERMISSIONS = [
   'content:write',
   /** See every account and grant or take away roles. */
   'users:manage',
+  /** Ask the authoring assistant to read sources and propose drafts. It spends money on the model, so an install can keep it to fewer people. */
+  'assistant:run',
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
 const GRANTS: Record<Role, readonly Permission[]> = {
-  editor: ['content:write'],
-  admin: ['content:write', 'users:manage'],
+  editor: ['content:write', 'assistant:run'],
+  admin: ['content:write', 'users:manage', 'assistant:run'],
 }
 
 export const isRole = (value: string): value is Role => (ROLES as readonly string[]).includes(value)
