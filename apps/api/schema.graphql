@@ -1,3 +1,28 @@
+type AssistantRun {
+  baseRev: Int
+  citations: [Citation!]!
+  createdAt: String!
+  errorCode: String
+  errorMessage: String
+  finishedAt: String
+  id: PublicID!
+  instruction: String
+  kind: String!
+  proposalDoc: JSON
+  proposedConfig: [ProposedConfigItem!]!
+  status: String!
+  summary: String
+  tokensIn: Int!
+  tokensOut: Int!
+}
+
+type AssistantStatus {
+  enabled: Boolean!
+  maxRunsPerDay: Int!
+  model: String
+  runsToday: Int!
+}
+
 type Attribute {
   id: PublicID!
   idpClaim: String
@@ -82,6 +107,15 @@ type CategoryCardRow {
   status: String!
 }
 
+type Citation {
+  nodeId: String!
+  page: Int
+  quote: String
+  source: Int!
+  sourceName: String!
+  sourceUrl: String
+}
+
 type DeadlineType {
   description: String
   inUse: Int!
@@ -117,6 +151,8 @@ type Draft {
 scalar JSON
 
 type Mutation {
+  addUrlSource(roadmapId: PublicID!, url: String!): RoadmapSource!
+  applyAssistantRun(accept: [String!], baseRev: Int!, id: PublicID!): Int!
   archiveBucket(bucketId: PublicID!): Boolean!
   archiveDeadlineType(archived: Boolean, key: String!): DeadlineType!
   cloneCategory(id: PublicID!, name: String!): Category!
@@ -126,11 +162,13 @@ type Mutation {
   createRoadmap(categoryId: PublicID!, period: String, title: String!, year: Int): RoadmapSummary!
   deleteCategory(id: PublicID!): Boolean!
   deleteSchedule(id: PublicID!): Boolean!
+  discardAssistantRun(id: PublicID!): AssistantRun!
   discardDraft(roadmapId: PublicID!): DiscardDraftResult!
   followRoadmap(roadmapId: PublicID!): PersonalRoadmap!
   moveCategory(id: PublicID!, parentId: PublicID): Category!
   publishBucket(bucketId: PublicID!): PublishBucketResult!
   publishRoadmap(confirmHeldBack: Boolean, roadmapId: PublicID!): PublishResult!
+  removeSource(id: PublicID!, roadmapId: PublicID!): Boolean!
   renameBucket(bucketId: PublicID!, title: String!): Boolean!
   reorderAttributes(ids: [PublicID!]!): Boolean!
   reorderCategories(ids: [PublicID!]!): Boolean!
@@ -161,6 +199,7 @@ type Mutation {
   setTermDate(date: String, roadmapId: PublicID!, type: String!): TermState!
   signOut: String!
   signOutEverywhere: String!
+  startAssistantDraft(instruction: String, roadmapId: PublicID!): AssistantRun!
   unpublishRoadmap(roadmapId: PublicID!): Boolean!
   updateUserAccess(disabled: Boolean, roles: [String!], userId: PublicID!): User!
 }
@@ -183,6 +222,15 @@ type PersonalRoadmap {
   hideInapplicable: Boolean!
   progress: JSON!
   roadmapId: PublicID!
+}
+
+type ProposedConfigItem {
+  detail: String!
+  id: String!
+  key: String!
+  kind: String!
+  name: String!
+  why: String
 }
 
 """
@@ -223,6 +271,9 @@ type PublishedRoadmap {
 type Query {
   adminAttributes: [Attribute!]!
   adminRoadmaps: [RoadmapSummary!]!
+  assistantRun(id: PublicID!): AssistantRun!
+  assistantRuns(roadmapId: PublicID!): [AssistantRun!]!
+  assistantStatus: AssistantStatus!
   attributes: [Attribute!]!
   bucketDraft(bucketId: PublicID!): BucketDraft!
   buckets: [Bucket!]!
@@ -236,6 +287,8 @@ type Query {
   publishedBuckets: [PublishedBucket!]!
   registry: [RegistryEntry!]!
   roadmap(slug: String!): PublishedRoadmap
+  roadmapSources(roadmapId: PublicID!): [RoadmapSource!]!
+  roadmapStepSources(roadmapId: PublicID!): [StepSource!]!
   roadmaps: [RoadmapSummary!]!
   schedules: [Schedule!]!
   users: [User!]!
@@ -253,6 +306,17 @@ type RegistryEntry {
 type RoadmapAccess {
   access: String!
   accessCondition: JSON!
+}
+
+type RoadmapSource {
+  chars: Int!
+  contentType: String!
+  fetchedAt: String!
+  id: PublicID!
+  kind: String!
+  name: String!
+  pages: Int!
+  url: String
 }
 
 type RoadmapSummary {
@@ -291,6 +355,15 @@ type ScheduleUse {
   id: PublicID!
   inherited: Boolean!
   name: String!
+}
+
+type StepSource {
+  name: String!
+  nodeId: String!
+  page: Int
+  quote: String
+  sourceId: PublicID!
+  url: String
 }
 
 type TermState {

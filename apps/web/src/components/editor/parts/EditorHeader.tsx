@@ -12,13 +12,15 @@ type Props = {
   publishing: boolean
   onPreview: () => void
   onExport: () => void
+  /** Opens the authoring assistant; left out where there is none. */
+  onAssistant?: () => void
   canExport: boolean
   onDiscard: () => void
   onPublish: () => void
 }
 
 /** The bar across the top: back link, save status, and the Preview, Discard draft and Publish buttons. */
-export function EditorHeader({ isBucket, status, published, publishing, onPreview, onExport, canExport, onDiscard, onPublish }: Props) {
+export function EditorHeader({ isBucket, status, published, publishing, onPreview, onExport, canExport, onDiscard, onAssistant, onPublish }: Props) {
   return (
     <Flex h="56px" px="4" gap="3" align="center" borderBottomWidth="1px" borderColor="border.muted" flexShrink={0}>
       <Logo href="/admin" compact />
@@ -32,6 +34,11 @@ export function EditorHeader({ isBucket, status, published, publishing, onPrevie
       <Text fontSize="sm" color={status === 'conflict' || status === 'error' || status === 'invalid' ? 'fg.error' : 'fg.muted'} aria-live="polite">
         {STATUS_TEXT[status]}
       </Text>
+      {onAssistant && (
+        <Button size="sm" variant="outline" onClick={onAssistant} disabled={status === 'conflict'} title="Draft this roadmap from documents and web pages">
+          Assistant
+        </Button>
+      )}
       <Button size="sm" variant="outline" onClick={onExport} disabled={!canExport} title={canExport ? 'Download or copy the map as PNG, JPEG, SVG or PDF' : 'Fix the empty or invalid fields first'}>
         Export
       </Button>

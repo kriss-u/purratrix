@@ -448,3 +448,110 @@ export const memberAttribute = pgTable(
     check('member_attribute_source_check', sql`${t.source} in ('self', 'admin', 'idp')`),
   ],
 )
+
+/**
+ * A document an editor gave the authoring assistant for a roadmap: an uploaded file or a web page. Only its text is kept, page by page, with a hash of
+ * what was read so a later check can tell whether it changed. The original file is not kept.
+ */
+export const roadmapSource = pgTable(
+  'roadmap_source',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    roadmapId: uuid('roadmap_id')
+      .notNull()
+      .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    /** Where a web page was fetched from; empty for files. */
+    url: text('url'),
+    contentType: text('content_type').notNull(),
+    /** Hex SHA-256 of the bytes that were read. */
+    sha256: text('sha256').notNull(),
+    /** The text, one string a page (a file with no pages is one page). */
+    textPages: jsonb('text_pages').notNull(),
+    chars: integer('chars').notNull(),
+    fetchedAt: timestamp('fetched_at', { precision: 3 }).notNull().defaultNow(),
+    createdBy: uuid('created_by').references(() => appUser.id, { onDelete: 'set null', onUpdate: 'cascade' }),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('roadmap_source_roadmap_id_idx').on(t.roadmapId),
+    check('roadmap_source_kind_check', sql`${t.kind} in ('file', 'url')`),
+    check('roadmap_source_url_check', sql`(${t.kind} = 'url') = (${t.url} is not null)`),
+    check('roadmap_source_name_check', sql`length(${t.name}) between 1 and 200`),
+  ],
+)
+
+/**
+ * Which source a step of a roadmap's draft came from, and where in it. Kept here and not in the document, which holds no database ids. A row whose step
+ * is gone from the document is simply not shown.
+ */
+export const stepSource = pgTable(
+  'step_source',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    roadmapId: uuid('roadmap_id')
+      .notNull()
+      .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    nodeId: text('node_id').notNull(),
+    sourceId: uuid('source_id')
+      .notNull()
+      .references(() => roadmapSource.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    page: integer('page'),
+    quote: text('quote'),
+  },
+  (t) => [index('step_source_roadmap_node_idx').on(t.roadmapId, t.nodeId), check('step_source_quote_check', sql`length(${t.quote}) <= 300`)],
+)
+
+/**
+ * One request to the assistant and what it proposed. Nothing it proposes touches the roadmap until a person applies it to the draft (see
+ * applyAssistantRun), so a run can be read, applied or thrown away.
+ */
+export const assistantRun = pgTable(
+  'assistant_run',
+  {
+    id: uuid('id').primaryKey().default(sql`uuidv7()`),
+    roadmapId: uuid('roadmap_id')
+      .notNull()
+      .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    kind: text('kind').notNull(),
+    status: text('status').notNull().default('queued'),
+    instruction: text('instruction'),
+    /** The draft's rev the run started from: applying fails if the draft has moved on since. */
+    baseRev: integer('base_rev'),
+    /** The proposed document, without database ids (bucket links stay as the document has them). */
+    proposalDoc: jsonb('proposal_doc'),
+    /** New attributes, periods and kinds of deadline the proposal uses, for a person to accept or not. */
+    proposedConfig: jsonb('proposed_config'),
+    /** Node ids and what they cite, by the source's number in assistant_run_source. */
+    citations: jsonb('citations'),
+    summary: text('summary'),
+    tokensIn: integer('tokens_in').notNull().default(0),
+    tokensOut: integer('tokens_out').notNull().default(0),
+    errorCode: text('error_code'),
+    createdBy: uuid('created_by').references(() => appUser.id, { onDelete: 'set null', onUpdate: 'cascade' }),
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { precision: 3 }),
+  },
+  (t) => [
+    index('assistant_run_roadmap_id_idx').on(t.roadmapId, t.createdAt),
+    check('assistant_run_kind_check', sql`${t.kind} in ('draft', 'revise', 'recheck')`),
+    check('assistant_run_status_check', sql`${t.status} in ('queued', 'running', 'ready', 'applied', 'discarded', 'failed')`),
+    check('assistant_run_instruction_check', sql`length(${t.instruction}) <= 2000`),
+  ],
+)
+
+/** The sources a run was given, by the number the model saw them under ("source 2, page 4"). Citations refer to these numbers. */
+export const assistantRunSource = pgTable(
+  'assistant_run_source',
+  {
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => assistantRun.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    number: integer('number').notNull(),
+    sourceId: uuid('source_id')
+      .notNull()
+      .references(() => roadmapSource.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.number] })],
+)

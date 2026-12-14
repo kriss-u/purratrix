@@ -15,7 +15,7 @@ export function signInHref(next = '/', options: { signUp?: boolean } = {}): stri
   return `/auth/login?${params}`
 }
 
-export type Permission = 'content:write' | 'users:manage'
+export type Permission = 'content:write' | 'users:manage' | 'assistant:run'
 
 /**
  * For a server page that needs a permission: sends someone who is not signed in to sign in and back, and someone signed in without the

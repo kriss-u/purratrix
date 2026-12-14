@@ -51,6 +51,13 @@
 	handle /auth/* {
 		reverse_proxy api:4000
 	}
+	# Source files for the authoring assistant; the API refuses anything over 20 MB too.
+	handle /uploads/* {
+		request_body {
+			max_size 21MB
+		}
+		reverse_proxy api:4000
+	}
 	# Readiness is for the orchestrator, not the internet.
 	handle /readyz {
 		respond 404
