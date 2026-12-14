@@ -6,16 +6,43 @@ import { decodeId, encodeId, reportRawIds, withholdRawIds } from './ids.ts'
 import type { Context } from './context.ts'
 import type { Permission } from './auth/rbac.ts'
 
+/** The types Pothos builds the schema with. */
+export type SchemaTypes = {
+  /** What every resolver gets: the viewer, the request and the loaders. */
+  Context: Context
+  /** Fields are non-null unless they say otherwise. */
+  DefaultFieldNullability: false
+  /** What `authScopes` can ask for. */
+  AuthScopes: {
+    /** Any signed-in person. */
+    signedIn: boolean
+    /** A person whose roles grant this permission. */
+    can: Permission
+  }
+  /** The custom scalars. */
+  Scalars: {
+    /** Any JSON value, such as a roadmap document. Checked with Zod where it is read. */
+    JSON: {
+      /** What clients send. */
+      Input: unknown
+      /** What resolvers return. */
+      Output: unknown
+    }
+    /** A database id, encrypted for the outside (see ids.ts). Resolvers see the plain id. */
+    PublicID: {
+      /** The plain id resolvers receive. */
+      Input: string
+      /** The plain id resolvers return; it is encrypted on the way out. */
+      Output: string
+    }
+  }
+}
+
 /**
  * Every field that is not public names what it needs: `signedIn` for anything a member does to their own data, `can: '<permission>'` for the rest.
  * Checks are on permissions, never on role names (see auth/rbac.ts).
  */
-export const builder = new SchemaBuilder<{
-  Context: Context
-  DefaultFieldNullability: false
-  AuthScopes: { signedIn: boolean; can: Permission }
-  Scalars: { JSON: { Input: unknown; Output: unknown }; PublicID: { Input: string; Output: string } }
-}>({
+export const builder = new SchemaBuilder<SchemaTypes>({
   plugins: [ScopeAuthPlugin],
   defaultFieldNullability: false,
   scopeAuth: {

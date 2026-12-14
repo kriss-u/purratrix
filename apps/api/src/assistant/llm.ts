@@ -3,27 +3,93 @@ import { z } from 'zod'
 /**
  * The one protocol the assistant speaks: OpenAI-style chat completions with tool calls. Gemini, OpenRouter, Ollama, LM Studio and vLLM all offer it, so
  * an install picks a model by URL and name, and no provider SDK is needed.
+ *
+ * @module
  */
-export type ToolCall = { id: string; name: string; arguments: string }
+
+/** A tool the model called, and the arguments it gave. */
+export type ToolCall = {
+  /** The call's id, which the tool's answer names. */
+  id: string
+  /** The tool's name. */
+  name: string
+  /** Its arguments, as the JSON text the model wrote. Untrusted: parse and validate it. */
+  arguments: string
+}
+
+/** One message of a conversation with the model. */
 export type ChatMessage =
-  | { role: 'system' | 'user'; content: string }
-  | { role: 'assistant'; content: string | null; toolCalls?: ToolCall[] }
-  | { role: 'tool'; toolCallId: string; content: string }
+  | {
+      /** Instructions (`system`), or what the person or the run says (`user`). */
+      role: 'system' | 'user'
+      /** The text. */
+      content: string
+    }
+  | {
+      /** What the model said. */
+      role: 'assistant'
+      /** Its text, if any. */
+      content: string | null
+      /** The tools it called. */
+      toolCalls?: ToolCall[]
+    }
+  | {
+      /** A tool's answer to a call. */
+      role: 'tool'
+      /** The call it answers. */
+      toolCallId: string
+      /** The answer, as JSON text. */
+      content: string
+    }
+
 /** A tool the model may call, with its arguments as a JSON Schema. */
-export type ToolSpec = { name: string; description: string; parameters: Record<string, unknown> }
+export type ToolSpec = {
+  /** Its name. */
+  name: string
+  /** What it does, for the model. */
+  description: string
+  /** Its arguments, as a JSON Schema every OpenAI-compatible server accepts. */
+  parameters: Record<string, unknown>
+}
+
+/** One request to the model. */
 export type ChatRequest = {
+  /** The conversation so far, resent whole each time. */
   messages: ChatMessage[]
+  /** The tools it may call. */
   tools?: ToolSpec[]
+  /** Ask for a JSON object as the answer, where the server supports it. */
   json?: boolean
+  /** The most tokens the answer may have. */
   maxTokens: number
   /** Called with each piece of the answer's text as it arrives. When given, the answer is streamed. */
   onText?: (delta: string) => void
   /** Ends the request early: the person pressed Stop. */
   signal?: AbortSignal
 }
-export type ChatResult = { content: string | null; toolCalls: ToolCall[]; finish: string; usage: { input: number; output: number } }
+/** The model's answer to one request. */
+export type ChatResult = {
+  /** Its text, if any. */
+  content: string | null
+  /** The tools it called, in order. */
+  toolCalls: ToolCall[]
+  /** Why it stopped: `stop`, `tool_calls`, `length` (out of tokens) and so on, as the server says. */
+  finish: string
+  /** Tokens used, as the server reported them or estimated. */
+  usage: TokenCount
+}
 
+/** Tokens one request used. */
+export type TokenCount = {
+  /** Tokens sent. */
+  input: number
+  /** Tokens received. */
+  output: number
+}
+
+/** A model the assistant can talk to. The server's client and the tests' scripted one both are. */
 export interface Provider {
+  /** Sends one request and waits for the whole answer. Throws an `AiError` when it can't get one. */
   chat(request: ChatRequest): Promise<ChatResult>
 }
 
@@ -32,8 +98,11 @@ export interface Provider {
  * details of the account.
  */
 export type AiErrorCode = 'AI_RATE_LIMITED' | 'AI_UNAVAILABLE' | 'AI_REJECTED' | 'AI_BAD_RESPONSE' | 'AI_TIMEOUT' | 'AI_CANCELLED'
+/** A request to the model that failed, as a code (see `AiErrorCode`). */
 export class AiError extends Error {
+  /** What went wrong. */
   code: AiErrorCode
+  /** The HTTP status the server answered with, if it answered. */
   status?: number
   constructor(code: AiErrorCode, status?: number) {
     super(code)
@@ -69,15 +138,32 @@ function wire(m: ChatMessage) {
   return m
 }
 
-type Options = { baseUrl: string; apiKey?: string; model: string; jsonMode: boolean; timeoutMs: number; retries?: number; sleep?: (ms: number) => Promise<void> }
+/** How to reach an OpenAI-compatible server (see `env.ts` for where these come from). */
+export type ProviderOptions = {
+  /** The server's base URL, up to `/v1`. */
+  baseUrl: string
+  /** The API key, sent as a bearer token; left out for a local server that needs none. */
+  apiKey?: string
+  /** The model's name, as the server knows it. */
+  model: string
+  /** Whether to ask for JSON answers with `response_format`, for servers that support it. */
+  jsonMode: boolean
+  /** How long to wait for an answer, in milliseconds. */
+  timeoutMs: number
+  /** How many times to retry a rate limit or server error. Defaults to 3. */
+  retries?: number
+  /** Waits between retries; tests pass one that doesn't. */
+  sleep?: (ms: number) => Promise<void>
+}
 
 /** A client for any OpenAI-compatible server. Rate limits and server errors are retried a few times with growing waits. */
 export class OpenAICompatible implements Provider {
-  private options: Options
-  constructor(options: Options) {
+  private options: ProviderOptions
+  constructor(options: ProviderOptions) {
     this.options = options
   }
 
+  /** Sends one request, streaming the answer when `request.onText` is given, and retrying rate limits and server errors. */
   async chat(request: ChatRequest): Promise<ChatResult> {
     const { baseUrl, apiKey, model, jsonMode, timeoutMs, retries = 3, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = this.options
     const body = JSON.stringify({
@@ -236,12 +322,14 @@ function retryAfter(value: string | null): number {
  * check what was asked.
  */
 export class FakeProvider implements Provider {
+  /** Every request it was sent, in order, for tests to check. */
   requests: ChatRequest[] = []
   private script: (Partial<ChatResult> | ((r: ChatRequest) => Partial<ChatResult>))[]
   constructor(script: (Partial<ChatResult> | ((r: ChatRequest) => Partial<ChatResult>))[]) {
     this.script = [...script]
   }
 
+  /** Answers with the next scripted answer, streaming its text in small pieces when asked to. */
   async chat(request: ChatRequest): Promise<ChatResult> {
     const { onText: _t, signal: _s, ...data } = request
     this.requests.push(structuredClone(data))

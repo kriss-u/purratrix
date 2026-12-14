@@ -25,7 +25,8 @@ export function currentProvider(): Provider {
   provider = new OpenAICompatible({ baseUrl: env.AI_BASE_URL!, apiKey: env.AI_API_KEY, model: env.AI_MODEL!, jsonMode: env.AI_JSON_MODE, timeoutMs: env.AI_TIMEOUT_SECONDS * 1000 })
   return provider
 }
-export const useProvider = (p: Provider | null) => {
+/** Replaces the model runs talk to (null goes back to the configured one). For tests. */
+export const useProvider = (p: Provider | null): void => {
   provider = p
 }
 
@@ -46,14 +47,26 @@ export const RUN_ERRORS: Record<string, string> = {
 }
 
 /** Where a run's message comes from, by code: one of the above, with the numbers for a budget. */
-export function runErrorMessage(code: string | null, detail?: { tokens: number; limit: number } | null): string | null {
+export function runErrorMessage(code: string | null, detail?: RunError['detail'] | null): string | null {
   if (!code) return null
   const base = RUN_ERRORS[code] ?? RUN_ERRORS.AI_INTERNAL!
   return detail ? `${base} (about ${detail.tokens.toLocaleString('en')} tokens; the limit is ${detail.limit.toLocaleString('en')}.)` : base
 }
 
+/** The site's configuration as a run uses it (see `buildCatalog`). */
+export type RunContext = {
+  /** The configuration as the model is told about it. */
+  catalog: Catalog
+  /** The node types, by key, for sizing and checking steps. */
+  specs: Record<string, NodeSpec>
+  /** The registry, for laying out the document. */
+  registry: Registry
+  /** The attributes, for conditions. */
+  attributes: Attributes
+}
+
 /** The site's configuration and the roadmap's place in it, described for the model. */
-export async function buildCatalog(roadmapId: string): Promise<{ catalog: Catalog; specs: Record<string, NodeSpec>; registry: Registry; attributes: Attributes }> {
+export async function buildCatalog(roadmapId: string): Promise<RunContext> {
   const [r] = await db.select().from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
   if (!r) throw new GraphQLError('Roadmap not found', { extensions: { code: 'NOT_FOUND' } })
   const cats = await db.select({ id: category.id, parentId: category.parentId, name: category.name, description: category.description, scheduleId: category.scheduleId }).from(category)
@@ -94,7 +107,20 @@ async function runsToday(): Promise<number> {
   return n
 }
 
-export async function assistantStatus() {
+/** Whether the assistant is on, and how much of today's allowance is left: backs `AssistantStatus`. */
+export type AssistantStatus = {
+  /** Whether a model is configured. */
+  enabled: boolean
+  /** The model's name, when it is on. */
+  model: string | null
+  /** How many runs the site allows a day. */
+  maxRunsPerDay: number
+  /** How many have started today. */
+  runsToday: number
+}
+
+/** Whether the assistant is on, which model it uses, and how many runs are left today. */
+export async function assistantStatus(): Promise<AssistantStatus> {
   return { enabled: assistantEnabled(), model: assistantEnabled() ? env.AI_MODEL! : null, maxRunsPerDay: env.AI_MAX_RUNS_PER_DAY, runsToday: await runsToday() }
 }
 
@@ -128,7 +154,8 @@ async function startRun(kind: 'draft' | 'revise', roadmapId: string, userId: str
 
 /** Where a run's log goes. Tests replace it with a memory log. */
 let logFor: (runId: string) => RunLog = valkeyLog
-export const useRunLog = (f: ((runId: string) => RunLog) | null) => {
+/** Replaces where runs write their progress (null goes back to Valkey). For tests. */
+export const useRunLog = (f: ((runId: string) => RunLog) | null): void => {
   logFor = f ?? valkeyLog
 }
 
@@ -278,11 +305,21 @@ export async function stopRun(runId: string): Promise<RunRow> {
   return run
 }
 
+/** A run's proposal as the canvas draws it: backs `AssistantRunPreview`. */
+export type RunPreview = {
+  /** The proposed document, with public bucket ids. */
+  doc: RoadmapDocT
+  /** The steps and tasks it adds, by id. */
+  added: string[]
+  /** The steps and tasks it changes, by id. */
+  changed: string[]
+}
+
 /**
  * The proposal as it stands, for the canvas: the working copy while the run is live (from its log), the stored proposal after. Changes are worked out
  * against the draft the run started from.
  */
-export async function runPreview(run: RunRow): Promise<{ doc: RoadmapDocT; added: string[]; changed: string[] } | null> {
+export async function runPreview(run: RunRow): Promise<RunPreview | null> {
   const live = run.status === 'queued' || run.status === 'running'
   const doc = live ? await readPreview(run.id) : ((run.proposalDoc as RoadmapDocT | null) ?? null)
   if (!doc) return null
@@ -297,18 +334,33 @@ export async function runPreview(run: RunRow): Promise<{ doc: RoadmapDocT; added
   return { doc, added: c.added, changed: c.changed }
 }
 
+/** A run as the `assistant_run` table holds it. */
 export type RunRow = typeof assistantRun.$inferSelect
 
+/** A run by id, or null. */
 export async function getRun(runId: string): Promise<RunRow | null> {
   return (await db.select().from(assistantRun).where(eq(assistantRun.id, runId)).limit(1))[0] ?? null
 }
 
+/** A roadmap's newest runs, newest first. */
 export async function listRuns(roadmapId: string, limit = 10): Promise<RunRow[]> {
   return db.select().from(assistantRun).where(eq(assistantRun.roadmapId, roadmapId)).orderBy(desc(assistantRun.createdAt)).limit(limit)
 }
 
+/** A source a run was given (see `runSources`). */
+export type RunSourceRow = {
+  /** The number the model saw it under. */
+  number: number
+  /** The source's id. */
+  sourceId: string
+  /** Its file name or page title. */
+  name: string
+  /** Where a web page was fetched from; null for a file. */
+  url: string | null
+}
+
 /** The sources a run was given, by number, for showing its citations. */
-export async function runSources(runId: string) {
+export async function runSources(runId: string): Promise<RunSourceRow[]> {
   return db
     .select({ number: assistantRunSource.number, sourceId: assistantRunSource.sourceId, name: roadmapSource.name, url: roadmapSource.url })
     .from(assistantRunSource)
@@ -319,6 +371,7 @@ export async function runSources(runId: string) {
 
 const notFound = () => new GraphQLError('Run not found', { extensions: { code: 'NOT_FOUND' } })
 
+/** Throws away a run waiting for review. Nothing else changes. */
 export async function discardRun(runId: string): Promise<RunRow> {
   const [row] = await db.update(assistantRun).set({ status: 'discarded' }).where(and(eq(assistantRun.id, runId), eq(assistantRun.status, 'ready'))).returning()
   if (!row) throw (await getRun(runId)) ? new GraphQLError('Only a run waiting for review can be discarded', { extensions: { code: 'BAD_USER_INPUT' } }) : notFound()
@@ -340,13 +393,21 @@ export function withoutRefs(doc: RoadmapDocT, facets: Set<string>, deadlineKinds
   }
 }
 
+/** What applying a run did. `applyAssistantRun` returns the new revision. */
+export type AppliedRun = {
+  /** The draft's new revision. */
+  rev: number
+  /** The configuration it created, as `attribute:<key>`, `period:<key>` or `deadline:<key>`. */
+  created: string[]
+}
+
 /**
  * Puts a run's proposal into the roadmap's draft, in place of what the draft had, and records its citations. Proposed configuration is created only
  * when the person accepted it (`accept` holds `attribute:<key>`, `period:<key>` and `deadline:<key>`), and only when nothing with that key exists yet:
  * an existing attribute or kind of deadline is never changed from here. What was not accepted is taken out of the document. `baseRev` is the draft the
  * person is looking at; a draft that moved on since is a conflict, and nothing is changed.
  */
-export async function applyRun(runId: string, accept: string[], baseRev: number): Promise<{ rev: number; created: string[] }> {
+export async function applyRun(runId: string, accept: string[], baseRev: number): Promise<AppliedRun> {
   const run = await getRun(runId)
   if (!run) throw notFound()
   if (run.status !== 'ready' || !run.proposalDoc) throw new GraphQLError('Only a run waiting for review can be applied', { extensions: { code: 'BAD_USER_INPUT' } })
@@ -404,8 +465,24 @@ function bucketIdOf(publicId: string): string {
   return id
 }
 
+/** A citation of a step of a roadmap's draft (see `stepSources`). */
+export type StepSourceRow = {
+  /** The step's id in the document. */
+  nodeId: string
+  /** The source's id. */
+  sourceId: string
+  /** Its file name or page title. */
+  name: string
+  /** Where a web page was fetched from; null for a file. */
+  url: string | null
+  /** The page, when the source has pages. */
+  page: number | null
+  /** A short exact quote that supports the step. */
+  quote: string | null
+}
+
 /** Where each step of a roadmap's draft came from, for the editor. */
-export async function stepSources(roadmapId: string) {
+export async function stepSources(roadmapId: string): Promise<StepSourceRow[]> {
   return db
     .select({ nodeId: stepSource.nodeId, sourceId: stepSource.sourceId, name: roadmapSource.name, url: roadmapSource.url, page: stepSource.page, quote: stepSource.quote })
     .from(stepSource)

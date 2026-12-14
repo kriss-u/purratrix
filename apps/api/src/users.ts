@@ -6,9 +6,13 @@ import { env } from './env.ts'
 import { cleanRoles, permissionsFor, type Permission, type Role } from './auth/rbac.ts'
 import type { SignInResult } from './auth/oidc.ts'
 
+/** A person with an account, with what they can do worked out from their roles. */
 export type User = {
+  /** Their id. */
   id: string
+  /** Their email address, lower case, as the provider last sent it. */
   email: string
+  /** What they asked to be called. */
   name: string
   /** Granted in Purratrix. */
   roles: Role[]
@@ -16,10 +20,22 @@ export type User = {
   providerRoles: Role[]
   /** Both together: what the person can actually do. */
   effectiveRoles: Role[]
+  /** What their roles allow. Checks use these, never role names. */
   permissions: Permission[]
+  /** Whether the account is disabled: it cannot sign in, and its sessions are ended. */
   disabled: boolean
+  /** When they last signed in; null if never. */
   lastSignInAt: Date | null
+  /** When the account was made. */
   createdAt: Date
+}
+
+/** What an admin changes about an account; a value left out stays as it is. */
+export type UserAccessInput = {
+  /** The roles granted in Purratrix. Unknown names are dropped. */
+  roles?: readonly string[] | null
+  /** Whether the account is disabled. */
+  disabled?: boolean | null
 }
 
 type Row = typeof appUser.$inferSelect
@@ -46,7 +62,9 @@ const bad = (message: string, code = 'BAD_USER_INPUT') => new GraphQLError(messa
 
 /** Why a sign-in was refused. The web app turns the code into words the person can act on; nothing the provider sent is echoed back. */
 export type RefusalCode = 'no_email' | 'invalid_email' | 'unverified_email' | 'disabled' | 'email_in_use'
+/** A refused sign-in, carrying the code the web app shows words for. */
 export class SignInRefused extends Error {
+  /** Why it was refused. */
   readonly code: RefusalCode
   constructor(code: RefusalCode) {
     super(code)
@@ -133,7 +151,7 @@ export async function listUsers(): Promise<User[]> {
  * Sets the roles granted in Purratrix and whether the account is disabled. An admin cannot take away their own admin role or disable
  * themselves, so an install always keeps someone who can undo a mistake.
  */
-export async function updateUserAccess(actorId: string, userId: string, input: { roles?: readonly string[] | null; disabled?: boolean | null }): Promise<User> {
+export async function updateUserAccess(actorId: string, userId: string, input: UserAccessInput): Promise<User> {
   if (!z.uuid().safeParse(userId).success) throw bad('Account not found')
   const [row] = await db.select().from(appUser).where(eq(appUser.id, userId)).limit(1)
   if (!row) throw bad('Account not found')

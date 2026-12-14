@@ -3,7 +3,9 @@ import mammoth from 'mammoth'
 
 /** Why a source could not be read, as codes the API passes on. */
 export type SourceErrorCode = 'SOURCE_UNSUPPORTED' | 'SOURCE_NO_TEXT' | 'SOURCE_TOO_BIG' | 'SOURCE_UNREADABLE' | 'SOURCE_FETCH_REFUSED' | 'SOURCE_FETCH_FAILED'
+/** A source that could not be read, as a code (see `SourceErrorCode`). */
 export class SourceError extends Error {
+  /** Why. */
   code: SourceErrorCode
   constructor(code: SourceErrorCode) {
     super(code)
@@ -11,11 +13,13 @@ export class SourceError extends Error {
   }
 }
 
+/** The largest file or page read: 20 MB. */
 export const MAX_SOURCE_BYTES = 20 * 1024 * 1024
 /** Text past this is not kept: a source this long would not fit a model's context anyway. */
 export const MAX_SOURCE_CHARS = 2_000_000
 const MAX_PDF_PAGES = 500
 
+/** What a source is read as, decided from its first bytes, its type and its name (see `sniff`). */
 export type SourceKind = 'pdf' | 'docx' | 'html' | 'text'
 
 /**

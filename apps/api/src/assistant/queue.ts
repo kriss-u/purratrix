@@ -10,6 +10,7 @@ import { processRun } from './runs.ts'
 const QUEUE = 'assistant'
 let queue: Queue | null = null
 
+/** Puts a run on the queue for a worker to pick up. */
 export async function enqueueRun(runId: string): Promise<void> {
   queue ??= new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }) })
   // A run that fails is stored as failed by processRun, so the job itself is never retried (that would spend tokens twice).

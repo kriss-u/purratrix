@@ -1,4 +1,4 @@
-import type { ConditionClauseT, Imported, RoadmapOutline, TaskOutline } from '@purratrix/graph-core'
+import type { AttributeSource, ConditionClauseT, Imported, Labels, RoadmapOutline, ScheduleRules, TaskOutline } from '@purratrix/graph-core'
 
 /**
  * The example: Whisker Wood Cat Rescue, a made-up shelter. Its roadmaps use every part of Purratrix (categories, a schedule passed down a category,
@@ -6,29 +6,92 @@ import type { ConditionClauseT, Imported, RoadmapOutline, TaskOutline } from '@p
  * new install has something to look at. The advice is general; the links go to well-known cat welfare charities.
  */
 
-export const PERIODS = [
+/** A period or a kind of deadline the example sets up. */
+export type ExampleEntry = {
+  /** Its key. */
+  key: string
+  /** Its name. */
+  name: string
+  /** What it is for. */
+  description: string
+}
+
+/** The example's schedule. */
+export type ExampleSchedule = {
+  /** Its name. */
+  name: string
+  /** What it is for. */
+  description: string
+  /** When each kind of deadline falls in each period. */
+  rules: ScheduleRules
+}
+
+/** An attribute the example sets up. */
+export type ExampleAttribute = {
+  /** Its key. */
+  key: string
+  /** Its name. */
+  name: string
+  /** The question a person answers. */
+  question: string
+  /** What the people are called in a sentence. */
+  noun: string
+  /** Always a choice of options here. */
+  kind: 'choice'
+  /** Who gives the value: the person, or an admin. */
+  source: AttributeSource
+  /** Its options. */
+  options: {
+    /** The option's key. */
+    key: string
+    /** Its name. */
+    label: string
+    /** How a person says it about themselves, for a self-answered attribute. */
+    statement?: string
+  }[]
+}
+
+/** The example's bucket: named task groups. */
+export type ExampleBucket = {
+  /** The bucket's title. */
+  title: string
+  /** Its items. */
+  items: {
+    /** The item's id, which roadmaps import it by. */
+    id: string
+    /** Its name. */
+    name: string
+    /** Its tasks. */
+    tasks: TaskOutline[]
+  }[]
+}
+
+/** The rescue's two adoption drives. */
+export const PERIODS: ExampleEntry[] = [
   { key: 'spring_drive', name: 'Spring drive', description: 'The spring adoption drive. Applications open in January and most cats go home in April.' },
   { key: 'autumn_drive', name: 'Autumn drive', description: 'The autumn adoption drive, for the kittens born over the summer. Most go home in October.' },
 ]
 
-export const DEADLINE_TYPES = [
+/** The deadlines of an adoption drive. */
+export const DEADLINE_TYPES: ExampleEntry[] = [
   { key: 'applications_close', name: 'Applications close', description: 'The last day the rescue takes adoption applications for the drive.' },
   { key: 'home_visit', name: 'Home visit by', description: "The day by which a volunteer has visited the adopter's home." },
   { key: 'adoption_day', name: 'Adoption day', description: 'The day adopters collect their cat from the rescue.' },
 ]
 
 /** The schedule both adoption roadmaps follow, set on the Adoption category. Every date is in the drive's own year. */
-export const SCHEDULE = {
+export const SCHEDULE: ExampleSchedule = {
   name: 'Adoption drives',
   description: "The rescue's two adoption drives a year. Both adoption roadmaps follow it through the Adoption category.",
   rules: {
     applications_close: { spring_drive: { month: 3, day: 15, yearOffset: 0 }, autumn_drive: { month: 9, day: 15, yearOffset: 0 } },
     home_visit: { spring_drive: { month: 4, day: 1, yearOffset: 0 }, autumn_drive: { month: 10, day: 1, yearOffset: 0 } },
     adoption_day: { spring_drive: { month: 4, day: 12, yearOffset: 0 }, autumn_drive: { month: 10, day: 12, yearOffset: 0 } },
-  } as Record<string, Record<string, { month: number; day: number; yearOffset: number }>>,
+  },
 }
 
-export const ATTRIBUTES = [
+/** What adopters say about their home and pets, and the role an admin gives helpers. */
+export const ATTRIBUTES: ExampleAttribute[] = [
   {
     key: 'home',
     name: 'Your home',
@@ -69,13 +132,15 @@ export const ATTRIBUTES = [
 ]
 
 /** The words on the home page. */
-export const LABELS = { browse: "Browse the rescue's roadmaps", filterTop: 'Topic', filterRows: 'Kind' }
+/** The home page's words for a rescue. */
+export const LABELS: Labels = { browse: "Browse the rescue's roadmaps", filterTop: 'Topic', filterRows: 'Kind' }
 
 const flat: ConditionClauseT[] = [{ facet: 'home', op: 'is', values: ['flat'] }]
 const house: ConditionClauseT[] = [{ facet: 'home', op: 'is', values: ['house'] }]
 const hasPets: ConditionClauseT[] = [{ facet: 'other_pets', op: 'isNot', values: ['none'] }]
 const hasCat: ConditionClauseT[] = [{ facet: 'other_pets', op: 'is', values: ['cat'] }]
 const hasDog: ConditionClauseT[] = [{ facet: 'other_pets', op: 'is', values: ['dog'] }]
+/** Who can open the volunteer handbook: helpers an admin marked as volunteers. */
 export const VOLUNTEERS: ConditionClauseT[] = [{ facet: 'rescue_role', op: 'is', values: ['volunteer'] }]
 
 const ICC = { label: 'International Cat Care', url: 'https://icatcare.org' }
@@ -83,7 +148,7 @@ const CATS_PROTECTION = { label: 'Cats Protection', url: 'https://www.cats.org.u
 const ASPCA = { label: 'ASPCA cat care', url: 'https://www.aspca.org/pet-care/cat-care' }
 
 /** The bucket both adoption roadmaps take their home checks from: change a task here and both follow. */
-export const BUCKET = {
+export const BUCKET: ExampleBucket = {
   title: 'Home checks',
   items: [
     {
@@ -121,16 +186,43 @@ export const BUCKET = {
 
 /** Roadmaps, by the category path they go in. `term` is a period and year; `access` limits who can open it. */
 export type ExampleRoadmap = {
+  /** The category it goes in: the top category's name, then the child's. */
   category: [string, string]
+  /** Its title. */
   title: string
-  term?: { period: string; year: number }
+  /** Its term. */
+  term?: {
+    /** The period's key. */
+    period: string
+    /** The year. */
+    year: number
+  }
+  /** Who can open it, when not everyone. */
   access?: ConditionClauseT[]
+  /** Builds its outline; `bucket` gives a bucket item to use as a step's tasks. */
   outline: (bucket: (itemId: string) => Imported) => RoadmapOutline
 }
 
+/** A category the example sets up. */
+export type CategorySpec = {
+  /** Its name. */
+  name: string
+  /** What it is for. */
+  description?: string
+  /** Whether the home page only announces it ("coming soon"), with no roadmap yet. */
+  comingSoon?: boolean
+}
+
+/** A top category, with its children. */
+export type TopCategorySpec = CategorySpec & {
+  /** The categories under it. */
+  children: CategorySpec[]
+  /** Whether it sets the example's schedule, which its roadmaps then follow. */
+  schedule?: boolean
+}
+
 /** The categories, with those that only say "coming soon" on the home page. */
-type CategorySpec = { name: string; description?: string; comingSoon?: boolean }
-export const CATEGORIES: (CategorySpec & { children: CategorySpec[]; schedule?: boolean })[] = [
+export const CATEGORIES: TopCategorySpec[] = [
   {
     name: 'Adoption',
     description: 'Giving a rescue cat a home, from applying to the first weeks together.',
@@ -147,6 +239,7 @@ export const CATEGORIES: (CategorySpec & { children: CategorySpec[]; schedule?: 
 
 const nextSpring = () => ({ period: 'spring_drive', year: new Date().getFullYear() + 1 })
 
+/** The example's roadmaps. */
 export const ROADMAPS: ExampleRoadmap[] = [
   {
     category: ['Adoption', 'Adopt a kitten'],

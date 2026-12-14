@@ -4,6 +4,7 @@ import { db, registryEntry, roadmap } from '../db.ts'
 import { loadAttributes } from '../attributes.ts'
 import { bucketsForDoc } from '../buckets.ts'
 
+/** Compile issues that stop a publish: a step whose node type doesn't exist. The other two kinds are no longer produced by the compiler; they stay listed so an old issue still blocks. */
 export const BLOCKING_KINDS = new Set(['unknown_type', 'block_missing', 'inline_shared_group'])
 
 /**
@@ -50,10 +51,18 @@ export async function compileStored(doc: unknown, termDates: Record<string, stri
   return compileRoadmap(doc, { knownTypes: await activeNodeTypes(), termDates, buckets: buckets ?? (await bucketsForDoc(doc)), attributes: await loadAttributes() })
 }
 
+/** What checking a document found. */
+export type DocCheck = {
+  /** What compiling it found. */
+  issues: CompileIssue[]
+  /** The ids of steps off the route. */
+  heldBack: string[]
+}
+
 /**
  * Compiles a document against the active registry and returns the problems an editor should see.
  */
-export async function checkDoc(doc: unknown, termDates: Record<string, string>): Promise<{ issues: CompileIssue[]; heldBack: string[] }> {
+export async function checkDoc(doc: unknown, termDates: Record<string, string>): Promise<DocCheck> {
   const { graph, issues } = await compileStored(doc, termDates)
   return { issues, heldBack: graph.needsReview }
 }

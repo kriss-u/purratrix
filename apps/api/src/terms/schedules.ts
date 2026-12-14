@@ -4,6 +4,48 @@ import { GraphQLError } from 'graphql'
 import { category, db, deadlineRule, deadlineType, period, roadmap, schedule } from '../db.ts'
 import { cleanDescription } from '../description.ts'
 
+/** A schedule as the admin's list shows it, with its rules and how much names it. */
+export type ScheduleListing = typeof schedule.$inferSelect & {
+  /** When each kind of deadline falls in each period. */
+  rules: ScheduleRules
+  /** How many categories name it themselves. */
+  categories: number
+  /** How many roadmaps name it themselves. */
+  roadmaps: number
+}
+
+/** A schedule as an editor saves it. */
+export type ScheduleInput = {
+  /** The schedule to rename; empty to create one. */
+  id?: string | null
+  /** Its name. */
+  name: string
+  /** What it is for; left out keeps the saved one. */
+  description?: string | null
+}
+
+/** The schedule a category passes down, and which category set it. */
+export type PassedSchedule = {
+  /** The schedule's id. */
+  id: string
+  /** Its name. */
+  name: string
+  /** The name of the category that set it: the category itself, or the nearest one above. */
+  from: string
+}
+
+/** The schedule a roadmap or category follows, and where it comes from. */
+export type EffectiveSchedule = {
+  /** The schedule's id. */
+  id: string
+  /** Its name. */
+  name: string
+  /** Whether it comes from a category above, not from the thing itself. */
+  inherited: boolean
+  /** The category that set it, when inherited. */
+  from: string | null
+}
+
 const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 const conflict = (message: string) => new GraphQLError(message, { extensions: { code: 'CONFLICT' } })
 type Executor = Pick<typeof db, 'select' | 'execute'>
@@ -18,7 +60,7 @@ export async function scheduleRules(scheduleId: string | null, tx: Executor = db
 }
 
 /** Every schedule with its rules and how many categories and roadmaps name it directly. */
-export async function listSchedules() {
+export async function listSchedules(): Promise<ScheduleListing[]> {
   const rows = await db.select().from(schedule).orderBy(asc(schedule.name))
   const cats = await db.select({ id: category.scheduleId, n: sql<number>`count(*)::int` }).from(category).groupBy(category.scheduleId)
   const maps = await db.select({ id: roadmap.scheduleId, n: sql<number>`count(*)::int` }).from(roadmap).groupBy(roadmap.scheduleId)
@@ -51,7 +93,7 @@ const cleanName = (name: string) => {
 }
 
 /** Creates a schedule, or renames one. A description left out keeps the saved one. */
-export async function saveSchedule(input: { id?: string | null; name: string; description?: string | null }) {
+export async function saveSchedule(input: ScheduleInput) {
   const name = cleanName(input.name)
   const description = cleanDescription(input.description)
   const id = await named(async () => {
@@ -124,7 +166,7 @@ export async function deleteSchedule(id: string) {
 }
 
 /** The schedule a category passes down: its own, or the nearest one above it. */
-export async function categorySchedule(categoryId: string, tx: Executor = db): Promise<{ id: string; name: string; from: string } | null> {
+export async function categorySchedule(categoryId: string, tx: Executor = db): Promise<PassedSchedule | null> {
   const result = await tx.execute<{ id: string; name: string; from: string }>(sql`
     WITH RECURSIVE up AS (
       SELECT id, parent_id, schedule_id, name, 0 AS d FROM category WHERE id = ${categoryId}
@@ -140,7 +182,7 @@ export async function categorySchedule(categoryId: string, tx: Executor = db): P
  * The schedule a roadmap's default dates come from: its own if it sets one, otherwise its category's. `inherited` says which, and `from` names the
  * category that set it.
  */
-export async function roadmapSchedule(r: { scheduleId: string | null; categoryId: string }, tx: Executor = db) {
+export async function roadmapSchedule(r: Pick<typeof roadmap.$inferSelect, 'scheduleId' | 'categoryId'>, tx: Executor = db): Promise<EffectiveSchedule | null> {
   if (r.scheduleId) {
     const [own] = await tx.select({ id: schedule.id, name: schedule.name }).from(schedule).where(eq(schedule.id, r.scheduleId)).limit(1)
     if (own) return { ...own, inherited: false, from: null as string | null }

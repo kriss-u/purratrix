@@ -7,6 +7,7 @@ import { slugify } from '../categories.ts'
 import { roadmapTermDates } from '../terms.ts'
 import { bucketsForDoc } from '../buckets.ts'
 import { splitLinks, versionsLinking, withLinks, withLinksOne, writeLinks } from '../docLinks.ts'
+import type { BucketShape, PublishBucketResultShape, SaveBucketResultShape } from '../graphql/shapes.ts'
 
 const MESSAGE = {
   notFound: 'Bucket not found',
@@ -59,10 +60,10 @@ export async function createBucket(title: string) {
 }
 
 /** Lists the buckets with whether each has a published version, how many items it offers and how many roadmaps link to it. */
-export async function listBuckets() {
+export async function listBuckets(): Promise<BucketShape[]> {
   const rows = await db.select().from(bucket).orderBy(asc(bucket.title))
   const published = new Map((await db.select({ id: bucketVersion.bucketId, doc: bucketVersion.doc }).from(bucketVersion).where(eq(bucketVersion.state, 'published'))).map((r) => [r.id, r.doc] as const))
-  const out = []
+  const out: BucketShape[] = []
   for (const b of rows) {
     const doc = published.get(b.id) as RoadmapDocT | undefined
     out.push({ id: b.id, slug: b.slug, title: b.title, state: b.state, isPublished: !!doc, items: doc?.items?.length ?? 0, inUse: (await bucketUsage(b.id)).length })
@@ -80,8 +81,18 @@ export async function bucketUsage(bucketId: string) {
   return rows.map((r) => r.roadmapId)
 }
 
+/** A bucket's newest published version, with its links read in. */
+export type PublishedBucket = {
+  /** The bucket's database id. */
+  id: string
+  /** Its title. */
+  title: string
+  /** Its published document, with what it links to resolved. */
+  doc: RoadmapDocT
+}
+
 /** The newest published version of every active bucket, with the items each offers, for the import picker. Each document has its own links read. */
-export async function publishedBuckets() {
+export async function publishedBuckets(): Promise<PublishedBucket[]> {
   const rows = await withLinks(
     'bucket',
     await db
@@ -96,7 +107,7 @@ export async function publishedBuckets() {
 }
 
 /** Saves a bucket's draft if the caller's revision is current. Throws a CONFLICT error otherwise. */
-export async function saveBucketDraft(bucketId: string, input: unknown, baseRev: number) {
+export async function saveBucketDraft(bucketId: string, input: unknown, baseRev: number): Promise<SaveBucketResultShape> {
   const parsed = RoadmapDoc.safeParse(input)
   if (!parsed.success) {
     throw new GraphQLError(`Invalid document: ${parsed.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`, { extensions: { code: 'BAD_USER_INPUT' } })
@@ -140,7 +151,7 @@ async function compileDependants(bucketId: string, candidate?: BucketInput) {
 }
 
 /** Publishes a bucket's draft. Every roadmap that links to it follows at once, so it is refused if a published roadmap would stop compiling. */
-export async function publishBucket(bucketId: string) {
+export async function publishBucket(bucketId: string): Promise<PublishBucketResultShape> {
   const draft = await getOrCreateBucketDraft(bucketId)
   const [row] = await db.select().from(bucket).where(eq(bucket.id, bucketId)).limit(1)
   const doc = parseRoadmapDoc(draft.doc)
@@ -174,6 +185,7 @@ export async function archiveBucket(bucketId: string) {
   await db.update(bucket).set({ state: 'archived' }).where(eq(bucket.id, bucketId))
 }
 
-export async function restoreBucket(bucketId: string) {
+/** Brings back an archived bucket, so its items can be imported again. */
+export async function restoreBucket(bucketId: string): Promise<void> {
   await db.update(bucket).set({ state: 'active' }).where(eq(bucket.id, bucketId))
 }

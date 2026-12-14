@@ -6,11 +6,16 @@ import { attribute, attributeOption, db, memberAttribute } from './db.ts'
 
 const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 
-type AttributeRow = typeof attribute.$inferSelect
-type OptionRow = typeof attributeOption.$inferSelect
+/** An attribute as the `attribute` table holds it. */
+export type AttributeRow = typeof attribute.$inferSelect
+/** An option as the `attribute_option` table holds it. */
+export type OptionRow = typeof attributeOption.$inferSelect
 
 /** An attribute as editors manage it, with its options in order. */
-export type AttributeRecord = AttributeRow & { options: OptionRow[] }
+export type AttributeRecord = AttributeRow & {
+  /** Its options, in order. Empty for a number. */
+  options: OptionRow[]
+}
 
 async function loadRecords(activeOnly: boolean): Promise<AttributeRecord[]> {
   const rows = await db
@@ -56,20 +61,43 @@ const OptionKey = z.string().regex(/^[a-z0-9][a-z0-9_]{0,39}$/, 'Option keys use
 const Text = (max: number, what: string) => z.string().trim().min(1, `Enter ${what}`).max(max)
 const Optional = (max: number) => z.string().trim().max(max).transform((s) => s || null).nullish()
 
+/** An attribute as an admin saves it, checked whole: a choice has at least two options with distinct keys, a number has none, and an attribute read from sign-in names its claim and each option's claim value. */
 export const AttributeInput = z
   .object({
+    /** Its key, which documents refer to. Fixed once the attribute exists. */
     key: Key,
+    /** Its name. */
     name: Text(60, 'a name'),
+    /** The question a person is asked. */
     question: Text(200, 'the question'),
+    /** What the people are called in a sentence ("students"). */
     noun: Text(60, 'what the people are called'),
+    /** One of the options, or a number. */
     kind: z.enum(['choice', 'number']),
+    /** For a number: the lowest value allowed. */
     min: z.number().finite().nullish(),
+    /** For a number: the highest value allowed. */
     max: z.number().finite().nullish(),
+    /** For a number: the hint in the empty field. */
     placeholder: Optional(40),
+    /** Who gives the value: the person, an admin, or the identity provider at sign-in. */
     source: z.enum(['self', 'admin', 'idp']),
+    /** For `idp`: the claim the value is read from, as a dotted path. */
     idpClaim: Optional(100),
+    /** For a choice: its options, in order. */
     options: z
-      .array(z.object({ key: OptionKey, label: Text(60, 'a label for each option'), statement: Optional(120), idpValue: Optional(200) }))
+      .array(
+        z.object({
+          /** The option's key, which documents refer to. */
+          key: OptionKey,
+          /** Its name. */
+          label: Text(60, 'a label for each option'),
+          /** How a person says it about themselves: "I am an international student". */
+          statement: Optional(120),
+          /** For `idp`: the claim value that selects it. */
+          idpValue: Optional(200),
+        }),
+      )
       .max(50),
   })
   .superRefine((a, ctx) => {
@@ -80,6 +108,7 @@ export const AttributeInput = z
     if (a.source === 'idp' && !a.idpClaim) ctx.addIssue({ code: 'custom', message: 'Name the sign-in claim the value comes from' })
     if (a.source === 'idp' && a.kind === 'choice' && a.options.some((o) => !o.idpValue)) ctx.addIssue({ code: 'custom', message: 'Give each option the claim value that selects it' })
   })
+/** An attribute as an admin saves it (see `AttributeInput`). */
 export type AttributeInputT = z.infer<typeof AttributeInput>
 
 /**
@@ -144,7 +173,12 @@ export async function reorderAttributes(ids: string[]): Promise<void> {
 }
 
 /** A person's values as graph-core reads them (attribute key → option key or number), and who set each one. */
-export type MemberValues = { answers: Answers; sources: Record<string, AttributeSource> }
+export type MemberValues = {
+  /** The values, by attribute key. */
+  answers: Answers
+  /** Who set each value, by attribute key. */
+  sources: Record<string, AttributeSource>
+}
 
 /** Reads a person's values for the active attributes. */
 export async function memberValues(userId: string): Promise<MemberValues> {
