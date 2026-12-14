@@ -55,7 +55,7 @@ services:
 
   # Catches every email Keycloak sends (verification, password reset). Inbox: http://localhost:8025
   mailpit:
-    image: axllent/mailpit:v1.29
+    image: axllent/mailpit:v1.35
     ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]
 
 volumes:

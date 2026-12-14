@@ -4,7 +4,7 @@
 # TLS_MODE=internal), and set HTTP Host Header to SITE_ADDRESS. Set HTTP_PORT and HTTPS_PORT to unused high ports, or remove Caddy's ports.
 services:
   tunnel:
-    image: cloudflare/cloudflared:2025.11.1
+    image: cloudflare/cloudflared:2026.12.0
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
