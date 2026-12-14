@@ -39,7 +39,7 @@ export default async function BucketsPage() {
       <Flex direction="column" gap="1" mb="6">
         <Heading as="h1" fontSize="3xl" fontWeight="bold">Buckets</Heading>
         <Text color="gray.700" maxW="720px">
-          A bucket holds steps, groups and routed notes that more than one roadmap needs, such as the international student rules. Mark the parts roadmaps can import as items. A roadmap keeps what it imports linked to the bucket, and can override any field of it.
+          A bucket holds steps, groups and routed notes that more than one roadmap needs, such as checks every applicant goes through. Mark the parts roadmaps can import as items. A roadmap keeps what it imports linked to the bucket, and can override any field of it.
         </Text>
       </Flex>
       <BucketsAdmin buckets={data.buckets} />
