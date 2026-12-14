@@ -22,6 +22,7 @@ import { env } from './env.ts'
 import { onRawIdsWithheld } from './ids.ts'
 import { redis } from './redis.ts'
 import { uploadRoutes } from './sources/uploadRoute.ts'
+import { mcpRoutes } from './mcp/route.ts'
 import { assistantEnabled } from './assistant/runs.ts'
 import { startAssistantWorker } from './assistant/queue.ts'
 import { schema } from './schema.ts'
@@ -123,6 +124,7 @@ app.route({
 
 await app.register(authRoutes)
 await app.register(uploadRoutes)
+await app.register(mcpRoutes)
 
 // Runs the assistant's queued runs here unless a separate worker does (see worker.ts).
 const stopAssistant = assistantEnabled() && env.AI_WORKER ? startAssistantWorker() : null

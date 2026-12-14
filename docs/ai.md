@@ -12,6 +12,8 @@ Either way, the answer comes back as a **proposal**: the steps, stages and tasks
 
 While it works, the panel shows what it is doing: the model's own words as it writes them, each edit (and any edit it was refused), and the tokens used so far. **Show on canvas** draws the proposal over the editor as it grows, with added steps ringed in green and changed ones in dashed amber; removals are listed in the panel. **Stop** ends a run within a second or two and keeps what it has done so far for review. If the model times out partway through a revision, its edits so far are kept the same way.
 
+Editors can also work with an AI agent of their own (Claude Code, Claude Desktop, VS Code) instead: its changes come to the same panel as a proposal. See [mcp.md](mcp.md).
+
 Nothing changes until an editor applies the proposal.
 - **Apply to draft** puts the proposal in the draft: a revision's changes, or (for a draft from sources) a whole new roadmap in place of the old. It creates only the configuration the editor ticked, and only if nothing with that key exists yet.
 - A revision applies only to the draft it was made from. If the draft was edited while the assistant worked, applying is refused, so those edits are never undone; ask again instead.

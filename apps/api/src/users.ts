@@ -130,6 +130,13 @@ export async function upsertFromSignIn(result: SignInResult): Promise<User> {
   })
 }
 
+/** Loads an account by the provider's `<issuer>|<subject>`, for an agent's access token, or null if there is none or it is disabled. */
+export async function findUserBySubject(subject: string): Promise<User | null> {
+  if (subject.length > 600) return null
+  const [row] = await db.select().from(appUser).where(eq(appUser.subject, subject)).limit(1)
+  return row && !row.disabled ? toUser(row) : null
+}
+
 /** Loads an account by id for the session, or null if it is gone or disabled. */
 export async function findUser(id: string): Promise<User | null> {
   if (!z.uuid().safeParse(id).success) return null

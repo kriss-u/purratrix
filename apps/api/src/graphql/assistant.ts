@@ -16,10 +16,14 @@ import type { Context } from '../context.ts'
 import { addUrlSource, listSources, removeSource, sourceGraphQLError, type SourceSummary } from '../sources/sources.ts'
 import { checkRoadmapSources, recheckState, setRecheck, type RecheckOutcome, type RecheckState } from '../assistant/recheck.ts'
 
-const AssistantStatusRef = builder.objectRef<{ enabled: boolean; model: string | null; maxRunsPerDay: number; runsToday: number }>('AssistantStatus')
+const AssistantStatusRef = builder.objectRef<{ enabled: boolean; agents: boolean; mcpUrl: string | null; model: string | null; maxRunsPerDay: number; runsToday: number }>('AssistantStatus')
 AssistantStatusRef.implement({
   fields: (t) => ({
     enabled: t.exposeBoolean('enabled'),
+    /** Whether editors can connect their own agent over MCP, whose proposals are reviewed in the same panel. */
+    agents: t.exposeBoolean('agents'),
+    /** The address an agent connects to, when agents are on. */
+    mcpUrl: t.exposeString('mcpUrl', { nullable: true }),
     /** The configured model's name, so editors know what they are using. */
     model: t.exposeString('model', { nullable: true }),
     maxRunsPerDay: t.exposeInt('maxRunsPerDay'),

@@ -1,0 +1,14 @@
+# Optional overlay: let editors connect their own AI agents (Claude Code, Claude Desktop, VS Code and others) over MCP. See docs/mcp.md.
+#   docker compose -f docker-compose.prod.yml -f deploy/compose/mcp.yml up -d
+# then, once, give Keycloak the policy that lets agents register themselves:
+#   docker compose -f docker-compose.prod.yml -f deploy/compose/mcp.yml exec -e KC_BOOTSTRAP_ADMIN_PASSWORD api node src/keycloak-mcp.ts
+# The two Keycloak features are marked experimental by Keycloak; read docs/mcp.md before upgrading Keycloak with them on.
+services:
+  keycloak:
+    environment:
+      KC_FEATURES: cimd,resource-indicators
+  api:
+    environment:
+      MCP_ENABLED: "true"
+      KC_ADMIN_URL: http://keycloak:8080/idp
+      MCP_TRUSTED_DOMAINS: ${MCP_TRUSTED_DOMAINS:-claude.ai,localhost,127.0.0.1}

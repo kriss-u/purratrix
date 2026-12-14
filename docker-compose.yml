@@ -40,6 +40,8 @@ services:
       KC_BACKCHANNEL_LOGOUT_URL: http://host.docker.internal:${PORT:-4000}/auth/backchannel-logout
       KC_SMTP_HOST: mailpit
       KC_SMTP_PORT: "1025"
+      # Lets AI agents sign in over MCP once the policy is added (pnpm --filter @purratrix/api keycloak:mcp; docs/mcp.md). Nothing uses them before.
+      KC_FEATURES: cimd,resource-indicators
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:${KC_PORT:-8080}:8080"]
     volumes:

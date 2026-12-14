@@ -16,7 +16,8 @@
     "db:deploy": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "worker": "node src/worker.ts",
-    "draft:eval": "node --env-file-if-exists=../../.env src/draft-eval.ts"
+    "draft:eval": "node --env-file-if-exists=../../.env src/draft-eval.ts",
+    "keycloak:mcp": "node src/keycloak-mcp.ts"
   },
   "devDependencies": {
     "@types/html-to-text": "^9.0.4",

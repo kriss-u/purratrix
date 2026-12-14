@@ -37,8 +37,10 @@ type AssistantRunPreview {
 }
 
 type AssistantStatus {
+  agents: Boolean!
   enabled: Boolean!
   maxRunsPerDay: Int!
+  mcpUrl: String
   model: String
   runsToday: Int!
 }

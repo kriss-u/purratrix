@@ -47,6 +47,10 @@ const config: NextConfig = {
       { source: '/graphql', destination: apiUrl },
       { source: '/auth/:path*', destination: `${apiOrigin}/auth/:path*` },
       { source: '/uploads/:path*', destination: `${apiOrigin}/uploads/:path*` },
+      // Agents connecting over MCP, and the OAuth metadata that tells them where to sign in (the API answers 404 unless MCP_ENABLED is set).
+      { source: '/mcp', destination: `${apiOrigin}/mcp` },
+      { source: '/.well-known/oauth-protected-resource', destination: `${apiOrigin}/.well-known/oauth-protected-resource` },
+      { source: '/.well-known/oauth-protected-resource/:path*', destination: `${apiOrigin}/.well-known/oauth-protected-resource/:path*` },
     ]
   },
   async redirects() {

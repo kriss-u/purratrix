@@ -660,7 +660,7 @@ export const assistantRun = pgTable(
     roadmapId: uuid('roadmap_id')
       .notNull()
       .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
-    /** `draft` (from sources), `revise` (change the draft) or `recheck` (scheduled check of sources). */
+    /** `draft` (from sources), `revise` (change the draft), `recheck` (scheduled check of sources) or `agent` (edits by an editor's own agent over MCP). */
     kind: text('kind').notNull(),
     /** `queued`, `running`, `ready` (to review), `applied`, `discarded` or `failed`. */
     status: text('status').notNull().default('queued'),
@@ -690,10 +690,12 @@ export const assistantRun = pgTable(
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
     /** When it finished, failed or was stopped. */
     finishedAt: timestamp('finished_at', { precision: 3 }),
+    /** When it last changed. An agent's proposal that has sat untouched for long is closed, so it doesn't hold the roadmap. */
+    updatedAt: timestamp('updated_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [
     index('assistant_run_roadmap_id_idx').on(t.roadmapId, t.createdAt),
-    check('assistant_run_kind_check', sql`${t.kind} in ('draft', 'revise', 'recheck')`),
+    check('assistant_run_kind_check', sql`${t.kind} in ('draft', 'revise', 'recheck', 'agent')`),
     check('assistant_run_status_check', sql`${t.status} in ('queued', 'running', 'ready', 'applied', 'discarded', 'failed')`),
     check('assistant_run_instruction_check', sql`length(${t.instruction}) <= 2000`),
   ],
