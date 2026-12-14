@@ -12,7 +12,7 @@ Purratrix speaks one protocol: OpenAI-style chat completions. Most providers and
 
 | | `AI_BASE_URL` | `AI_API_KEY` | `AI_MODEL` (an example; see the provider's list) |
 |---|---|---|---|
-| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | your key | `gemini-2.5-flash` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | your key | `gemini-3.8-flash` |
 | OpenRouter | `https://openrouter.ai/api/v1` | your key | any model it lists, such as `meta-llama/llama-3.3-70b-instruct` |
 | Ollama on the same machine | `http://localhost:11434/v1` (from Docker: `http://host.docker.internal:11434/v1`) | leave empty | `qwen2.5:14b`, or another model you have pulled |
 | LM Studio | `http://localhost:1234/v1` | leave empty | the model loaded in LM Studio |
@@ -30,6 +30,7 @@ Purratrix speaks one protocol: OpenAI-style chat completions. Most providers and
 - Free tiers of hosted models may keep what you send and use it to train models.
 - Use a paid key with a no-training agreement, or a local model, for anything internal.
 - The API key stays on the server: it's never sent to browsers or written to logs.
+- Purratrix sends each request whole and asks no provider to keep a conversation, so nothing is stored for later turns. (Gemini's own Interactions API would store conversations, for 1 day on the free tier and up to 55 on paid; Purratrix doesn't use it.)
 
 ## Limits
 
