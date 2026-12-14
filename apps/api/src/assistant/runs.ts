@@ -140,10 +140,16 @@ export const startDraftRun = (roadmapId: string, userId: string, instruction: st
 /** Queues a run that changes the current draft as the editor asks, using the sources if there are any. */
 export const startReviseRun = (roadmapId: string, userId: string, instruction: string, enqueue: (runId: string) => Promise<void>): Promise<RunRow> => startRun('revise', roadmapId, userId, instruction, enqueue)
 
-async function startRun(kind: 'draft' | 'revise', roadmapId: string, userId: string, instruction: string | null, enqueue: (runId: string) => Promise<void>) {
+/**
+ * Queues a re-check run: a revision started by the daily check of web pages (see recheck.ts), with no editor behind it. `enqueue` is called once the
+ * run is recorded, so the caller can store the new page text first.
+ */
+export const startRecheckRun = (roadmapId: string, instruction: string, enqueue: (runId: string) => Promise<void>): Promise<RunRow> => startRun('recheck', roadmapId, null, instruction, enqueue)
+
+async function startRun(kind: 'draft' | 'revise' | 'recheck', roadmapId: string, userId: string | null, instruction: string | null, enqueue: (runId: string) => Promise<void>): Promise<RunRow> {
   if (!assistantEnabled()) throw new GraphQLError('The assistant is not set up on this site', { extensions: { code: 'AI_DISABLED' } })
   const text = instruction?.trim().slice(0, 2000) || null
-  if (kind === 'revise' && !text) throw new GraphQLError('Say what to change.', { extensions: { code: 'BAD_USER_INPUT' } })
+  if (kind !== 'draft' && !text) throw new GraphQLError('Say what to change.', { extensions: { code: 'BAD_USER_INPUT' } })
   if ((await runsToday()) >= env.AI_MAX_RUNS_PER_DAY) throw new GraphQLError('The assistant has done all the runs it may today. Try again tomorrow.', { extensions: { code: 'AI_DAILY_LIMIT' } })
   const sources = await db.select({ id: roadmapSource.id }).from(roadmapSource).where(eq(roadmapSource.roadmapId, roadmapId)).orderBy(asc(roadmapSource.createdAt))
   if (kind === 'draft' && !sources.length) throw new GraphQLError(RUN_ERRORS.AI_NO_SOURCES!, { extensions: { code: 'AI_NO_SOURCES' } })
@@ -185,7 +191,7 @@ export async function processRun(runId: string): Promise<void> {
     const sources: RunSource[] = numbered.map((s) => ({ number: s.number, name: s.name, pages: s.pages as string[] }))
     // Ids get the random end of the run's id, so two runs never share ids.
     const idPrefix = `a${runId.replaceAll('-', '').slice(-8)}`
-    if (run.kind === 'revise') await revise(run, setup, sources, idPrefix, log)
+    if (run.kind === 'revise' || run.kind === 'recheck') await revise(run, setup, sources, idPrefix, log)
     else await draft(run, setup, sources, idPrefix, log)
     await log.emit({ type: 'done' }).catch(() => {})
   } catch (e) {

@@ -1,6 +1,6 @@
 'use client'
 
-import { Box, Button, Dialog, Flex, Portal, Stack, Table, Text } from '@chakra-ui/react'
+import { Badge, Box, Button, Dialog, Flex, Portal, Stack, Table, Text } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
 import { termLabel, type TermT } from '@purratrix/graph-core'
 import NextLink from 'next/link'
@@ -40,6 +40,8 @@ export type RoadmapRow = {
   isPublished: boolean
   /** Whether its published version has steps off the route that an editor should look at. */
   needsReview: boolean
+  /** Whether an assistant proposal (from a re-check of its web pages, for instance) is waiting for an editor to apply or discard it. */
+  proposalWaiting?: boolean
   /** Who can open it: public, signedIn or cohorts. */
   access: string
 }
@@ -138,7 +140,14 @@ export function RoadmapsTable({ roadmaps, periods, categories, within, emptyText
               <Table.Row key={r.id}>
                 <Table.Cell pl="6">
                   {trailOf(r).length > 0 && <Text fontSize="xs" color="fg.muted" lineHeight="1.2">{trailOf(r).join(' › ')}</Text>}
-                  <Text fontWeight="semibold">{nameOf(r)}</Text>
+                  <Flex align="center" gap="2" wrap="wrap">
+                    <Text fontWeight="semibold">{nameOf(r)}</Text>
+                    {r.proposalWaiting && (
+                      <Badge size="sm" colorPalette="purple" variant="subtle" title="The assistant proposed changes. Open the editor's Assistant panel to review them.">
+                        Proposal waiting
+                      </Badge>
+                    )}
+                  </Flex>
                 </Table.Cell>
                 <Table.Cell fontSize="sm" color="gray.700">{labelOf(r) || 'Not set'}</Table.Cell>
                 <Table.Cell>

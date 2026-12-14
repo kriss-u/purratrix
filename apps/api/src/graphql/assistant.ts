@@ -14,6 +14,7 @@ import { enqueueRun } from '../assistant/queue.ts'
 import { builder } from '../builder.ts'
 import type { Context } from '../context.ts'
 import { addUrlSource, listSources, removeSource, sourceGraphQLError, type SourceSummary } from '../sources/sources.ts'
+import { checkRoadmapSources, recheckState, setRecheck, type RecheckOutcome, type RecheckState } from '../assistant/recheck.ts'
 
 const AssistantStatusRef = builder.objectRef<{ enabled: boolean; model: string | null; maxRunsPerDay: number; runsToday: number }>('AssistantStatus')
 AssistantStatusRef.implement({
@@ -37,6 +38,35 @@ RoadmapSourceRef.implement({
     chars: t.exposeInt('chars'),
     pages: t.exposeInt('pages'),
     fetchedAt: t.string({ resolve: (s) => s.fetchedAt.toISOString() }),
+    /** Why the last re-check could not read this web page (an error code such as SOURCE_FETCH_FAILED); null when it could. */
+    checkError: t.exposeString('checkError', { nullable: true }),
+  }),
+})
+
+const SourceRecheckRef = builder.objectRef<RecheckState>('SourceRecheck')
+SourceRecheckRef.implement({
+  fields: (t) => ({
+    /** `every` (every `days` days), `before_deadline` (`days` days before each of the term's deadlines), or null for never. */
+    mode: t.exposeString('mode', { nullable: true }),
+    days: t.exposeInt('days', { nullable: true }),
+    /** When the web pages were last fetched and compared, or null if never. */
+    checkedAt: t.string({ nullable: true, resolve: (s) => s.checkedAt?.toISOString() ?? null }),
+  }),
+})
+
+const SourceCheckRef = builder.objectRef<RecheckOutcome>('SourceCheck')
+SourceCheckRef.implement({
+  fields: (t) => ({
+    /** How many web pages were fetched. */
+    checked: t.exposeInt('checked'),
+    /** The names of those whose text changed. */
+    changed: t.exposeStringList('changed'),
+    /** The names of those that could not be fetched or read. */
+    failed: t.exposeStringList('failed'),
+    /** The re-check run started for the changes, if any. */
+    run: t.field({ type: AssistantRunRef, nullable: true, resolve: (o) => o.run }),
+    /** Why no run started for changes that were found: AI_DISABLED, AI_DAILY_LIMIT or AI_BUSY. The change is found again next time. */
+    deferred: t.exposeString('deferred', { nullable: true }),
   }),
 })
 
@@ -220,6 +250,13 @@ builder.queryFields((t) => ({
     args: { id: t.arg({ type: 'PublicID', required: true }) },
     resolve: async (_r, args, ctx) => (needsContent(ctx), runPreview(await runOf(String(args.id)))),
   }),
+  /** When the roadmap's web-page sources are checked for changes. */
+  sourceRecheck: t.field({
+    type: SourceRecheckRef,
+    authScopes: { can: 'content:write' },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
+    resolve: (_r, args) => recheckState(String(args.roadmapId)),
+  }),
   assistantRun: t.field({
     type: AssistantRunRef,
     authScopes: { can: 'assistant:run' },
@@ -281,6 +318,23 @@ builder.mutationFields((t) => ({
     authScopes: { can: 'content:write' },
     args: { id: t.arg({ type: 'PublicID', required: true }), baseRev: t.arg.int({ required: true }), accept: t.arg.stringList({ required: false }) },
     resolve: async (_r, args) => (await applyRun(String(args.id), (args.accept ?? []).slice(0, 50), args.baseRev)).rev,
+  }),
+  /**
+   * Sets when the roadmap's web pages are checked for changes: `mode` `every` or `before_deadline` with 1 to 365 `days`, or both null for never. A
+   * change starts a re-check run, which spends tokens, so it needs `assistant:run`.
+   */
+  setSourceRecheck: t.field({
+    type: SourceRecheckRef,
+    authScopes: { can: 'assistant:run' },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }), mode: t.arg.string({ required: false }), days: t.arg.int({ required: false }) },
+    resolve: (_r, args, ctx) => (needsContent(ctx), setRecheck(String(args.roadmapId), { mode: args.mode ?? null, days: args.days ?? null })),
+  }),
+  /** Checks the roadmap's web pages now, as the daily check would, and starts a re-check run if any changed. */
+  checkSourcesNow: t.field({
+    type: SourceCheckRef,
+    authScopes: { can: 'assistant:run' },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }) },
+    resolve: (_r, args, ctx) => (needsContent(ctx), checkRoadmapSources(String(args.roadmapId), enqueueRun)),
   }),
   discardAssistantRun: t.field({
     type: AssistantRunRef,

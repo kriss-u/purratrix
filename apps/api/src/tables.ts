@@ -211,10 +211,20 @@ export const roadmap = pgTable('roadmap', {
   access: text('access').notNull().default('public'),
   /** For `cohorts`: clauses on admin- or sign-in-set attributes, by attribute and option key (never ids), that must all hold. */
   accessCondition: jsonb('access_condition').notNull().default([]),
+  /**
+   * When its web-page sources are fetched again to see whether they changed: every `sourceRecheckDays` days (`every`), or once that many days before
+   * the term's first deadline (`before_deadline`). Empty for never. A change starts a re-check run, whose proposal waits for an editor.
+   */
+  sourceRecheck: text('source_recheck'),
+  /** The days for `sourceRecheck`. */
+  sourceRecheckDays: integer('source_recheck_days'),
+  /** When its web-page sources were last fetched and compared; empty if never. */
+  sourcesCheckedAt: timestamp('sources_checked_at', { precision: 3 }),
   /** When it was made. */
   createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
 }, (t) => [
   check('roadmap_access_check', sql`${t.access} in ('public', 'signedIn', 'cohorts')`),
+  check('roadmap_source_recheck_check', sql`(${t.sourceRecheck} is null and ${t.sourceRecheckDays} is null) or (${t.sourceRecheck} in ('every', 'before_deadline') and ${t.sourceRecheckDays} between 1 and 365)`),
   check('roadmap_term_check', sql`(${t.periodKey} is null) = (${t.termYear} is null) and (${t.termYear} is null or ${t.termYear} between 2000 and 2200)`),
 ])
 
@@ -595,6 +605,8 @@ export const roadmapSource = pgTable(
     chars: integer('chars').notNull(),
     /** When the text was read. */
     fetchedAt: timestamp('fetched_at', { precision: 3 }).notNull().defaultNow(),
+    /** Why the last re-check could not read it, as an error code; empty when it could. */
+    checkError: text('check_error'),
     /** The editor who added it; empty once their account is gone. */
     createdBy: uuid('created_by').references(() => appUser.id, { onDelete: 'set null', onUpdate: 'cascade' }),
     /** When it was added. */

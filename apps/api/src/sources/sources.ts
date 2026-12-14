@@ -50,6 +50,8 @@ export type SourceSummary = {
   pages: number
   /** When the text was read. */
   fetchedAt: Date
+  /** Why the last re-check could not read a web page, as an error code; null when it could, or for a file. */
+  checkError: string | null
 }
 
 /** A file an editor uploaded. */
@@ -106,7 +108,7 @@ async function store(roadmapId: string, userId: string | null, s: { kind: 'file'
 }
 
 function summary(r: typeof roadmapSource.$inferSelect): SourceSummary {
-  return { id: r.id, kind: r.kind, name: r.name, url: r.url, contentType: r.contentType, chars: r.chars, pages: (r.textPages as string[]).length, fetchedAt: r.fetchedAt }
+  return { id: r.id, kind: r.kind, name: r.name, url: r.url, contentType: r.contentType, chars: r.chars, pages: (r.textPages as string[]).length, fetchedAt: r.fetchedAt, checkError: r.checkError }
 }
 
 /** Reads an uploaded file and keeps its text as a source of the roadmap. */

@@ -7,6 +7,7 @@
 import { Queue, Worker } from 'bullmq'
 import { env } from '../env.ts'
 import { newRedis } from '../redis.ts'
+import { recheckDueRoadmaps } from './recheck.ts'
 import { processRun } from './runs.ts'
 
 /**
@@ -23,10 +24,30 @@ export async function enqueueRun(runId: string): Promise<void> {
   await queue.add('draft', { runId }, { jobId: runId, attempts: 1, removeOnComplete: 1000, removeOnFail: 1000 })
 }
 
-/** Starts working through the queue in this process. Returns a function that stops it, letting the current run finish. */
+/** The id of the daily job that checks roadmaps' web pages; there is one for the whole site, however many workers run. */
+const RECHECK_JOB = 'recheck-sources'
+
+/**
+ * Starts working through the queue in this process, and schedules the daily check of web pages (AI_RECHECK_CRON, or none when it is `off`). Returns a
+ * function that stops it, letting the current run finish.
+ */
 export function startAssistantWorker(): () => Promise<void> {
-  const worker = new Worker(QUEUE, async (job) => processRun(String(job.data.runId)), { connection: newRedis({ maxRetriesPerRequest: null }), concurrency: env.AI_CONCURRENCY })
+  const worker = new Worker(
+    QUEUE,
+    async (job) => {
+      if (job.name === 'recheck') {
+        const found = await recheckDueRoadmaps(enqueueRun)
+        if (found.size) console.log(`source re-check: ${found.size} roadmap(s) checked, ${[...found.values()].filter((o) => o.run).length} run(s) started`)
+        return
+      }
+      await processRun(String(job.data.runId))
+    },
+    { connection: newRedis({ maxRetriesPerRequest: null }), concurrency: env.AI_CONCURRENCY },
+  )
   worker.on('error', (e) => console.error('assistant worker', e.message))
+  queue ??= new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }) })
+  const scheduled = env.AI_RECHECK_CRON === 'off' ? queue.removeJobScheduler(RECHECK_JOB) : queue.upsertJobScheduler(RECHECK_JOB, { pattern: env.AI_RECHECK_CRON, tz: 'UTC' }, { name: 'recheck', opts: { attempts: 1, removeOnComplete: 100, removeOnFail: 100 } })
+  void scheduled.catch((e: Error) => console.error('could not schedule the source re-check', e.message))
   return async () => {
     await worker.close()
     await queue?.close()
