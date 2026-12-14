@@ -10,7 +10,7 @@ export function SiteFooter({ wide = false }: { wide?: boolean }) {
         <Flex justify="space-between" align="baseline" wrap="wrap" columnGap="6" rowGap="1" fontSize="xs" color="gray.600">
           <Text>
             Powered by{' '}
-            <Link href="https://purratrix.dev" fontWeight="semibold" color="black" target="_blank" rel="noopener">
+            <Link href="https://purratrix.nepcodex.com" fontWeight="semibold" color="black" target="_blank" rel="noopener">
               Purratrix
             </Link>
           </Text>
