@@ -36,6 +36,9 @@ export async function uploadRoutes(app: FastifyInstance) {
         const code = String(err.extensions.code)
         return reply.code(code === 'NOT_FOUND' ? 404 : code === 'SOURCE_TOO_BIG' ? 413 : 422).send({ error: code, message: err.message })
       }
+      // A form that is cut off or malformed (a proxy gave up, the browser went away) is the client's problem, not a server error.
+      const code = String((e as { code?: unknown }).code ?? '')
+      if (code.startsWith('FST_') || code === 'ECONNRESET') return reply.code(400).send({ error: 'bad_upload' })
       throw e
     }
   })
