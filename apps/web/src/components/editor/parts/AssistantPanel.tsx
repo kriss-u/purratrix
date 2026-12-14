@@ -1,7 +1,7 @@
 'use client'
 
-import { useMutation, useQuery } from '@apollo/client/react'
-import { Badge, Box, Button, Checkbox, CloseButton, Drawer, Field, Flex, HStack, Input, Portal, Stack, Text, Textarea } from '@chakra-ui/react'
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react'
+import { Badge, Box, Button, Checkbox, CloseButton, Drawer, Field, Flex, HStack, Input, Portal, Stack, Switch, Text, Textarea } from '@chakra-ui/react'
 import type { RoadmapDocT } from '@purratrix/graph-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { graphql } from '@/gql'
@@ -36,6 +36,7 @@ const PanelQuery = graphql(`
     }
     assistantRuns(roadmapId: $roadmapId) {
       id
+      kind
       status
       instruction
       summary
@@ -51,8 +52,17 @@ const RunQuery = graphql(`
   query AssistantRunReview($id: PublicID!) {
     assistantRun(id: $id) {
       id
+      kind
       status
       summary
+      changes {
+        added
+        changed
+        removed {
+          nodeId
+          title
+        }
+      }
       errorMessage
       proposalDoc
       proposedConfig {
@@ -94,6 +104,36 @@ const StartDraft = graphql(`
     }
   }
 `)
+const StartRevise = graphql(`
+  mutation StartAssistantRevise($roadmapId: PublicID!, $instruction: String!) {
+    startAssistantRevise(roadmapId: $roadmapId, instruction: $instruction) {
+      id
+      status
+    }
+  }
+`)
+const StopRun = graphql(`
+  mutation StopAssistantRun($id: PublicID!) {
+    stopAssistantRun(id: $id) {
+      id
+      status
+    }
+  }
+`)
+const EventsQuery = graphql(`
+  query AssistantRunEvents($id: PublicID!, $after: String) {
+    assistantRunEvents(id: $id, after: $after) {
+      cursor
+      events {
+        id
+        type
+        text
+        ok
+        n
+      }
+    }
+  }
+`)
 const ApplyRun = graphql(`
   mutation ApplyAssistantRun($id: PublicID!, $baseRev: Int!, $accept: [String!]) {
     applyAssistantRun(id: $id, baseRev: $baseRev, accept: $accept)
@@ -121,17 +161,26 @@ type Props = {
   prepareApply: () => Promise<number>
   /** The draft changed on the server: reload the editor. */
   onApplied: () => void
+  /** Draws a run's proposal over the canvas (null takes it away); `canvasRunId` is the one shown now. */
+  onShowOnCanvas: (run: { id: string; live: boolean; replaces: boolean } | null) => void
+  canvasRunId: string | null
 }
 
+export type CanvasRun = Parameters<Props['onShowOnCanvas']>[0]
+
 /**
- * The authoring assistant, beside the editor: the roadmap's sources, a button that asks for a draft from them, and the review of what came back. A
- * proposal changes nothing until it is applied, and applying puts it in the draft only; publishing stays the editor's own step.
+ * The authoring assistant, beside the editor: the roadmap's sources, a request box with two ways to use it (change the draft, or draft it afresh from
+ * the sources), what the assistant is doing while it works, and the review of what came back. The panel doesn't cover the canvas, so the proposal can
+ * be watched there as it grows. A proposal changes nothing until it is applied, and applying puts it in the draft only; publishing stays the editor's
+ * own step.
  */
-export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onApplied }: Props) {
+export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onApplied, onShowOnCanvas, canvasRunId }: Props) {
   const { data, refetch } = useQuery(PanelQuery, { variables: { roadmapId }, skip: !open, fetchPolicy: 'network-only' })
   const [addUrl, addUrlState] = useMutation(AddUrl)
   const [removeSource] = useMutation(RemoveSource)
   const [startDraft, startState] = useMutation(StartDraft)
+  const [startRevise, reviseState] = useMutation(StartRevise)
+  const [stopRun, stopState] = useMutation(StopRun)
   const [url, setUrl] = useState('')
   const [instruction, setInstruction] = useState('')
   const [uploading, setUploading] = useState(false)
@@ -189,22 +238,44 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
     }
   }
 
-  const start = async () => {
+  const start = async (kind: 'draft' | 'revise') => {
     setMessage(null)
     try {
-      await startDraft({ variables: { roadmapId, instruction: instruction.trim() || null } })
+      // A revision works from the saved draft, so what the editor shows is saved first.
+      if (kind === 'revise') await prepareApply()
+      const r =
+        kind === 'revise'
+          ? (await startRevise({ variables: { roadmapId, instruction: instruction.trim() } })).data?.startAssistantRevise
+          : (await startDraft({ variables: { roadmapId, instruction: instruction.trim() || null } })).data?.startAssistantDraft
+      if (r) onShowOnCanvas({ id: r.id, live: true, replaces: kind === 'draft' })
       void refetch()
     } catch (e) {
       setMessage({ tone: 'error', text: errorText(e) })
     }
   }
 
+  // The canvas follows the run it shows: live while it works, then the finished proposal; it goes away when the run is discarded or applied.
+  useEffect(() => {
+    if (!canvasRunId || !latest || latest.id !== canvasRunId) return
+    if (latest.status === 'ready' || latest.status === 'queued' || latest.status === 'running') onShowOnCanvas({ id: latest.id, live: !!working, replaces: latest.kind === 'draft' })
+    else onShowOnCanvas(null)
+  }, [canvasRunId, latest, working, onShowOnCanvas])
+  const showing = !!latest && canvasRunId === latest.id
+  const canvasSwitch = latest && (working || latest.status === 'ready') && (
+    <Switch.Root size="sm" checked={showing} onCheckedChange={(e) => onShowOnCanvas(e.checked ? { id: latest.id, live: !!working, replaces: latest.kind === 'draft' } : null)}>
+      <Switch.HiddenInput />
+      <Switch.Control />
+      <Switch.Label fontSize="sm">Show on canvas</Switch.Label>
+    </Switch.Root>
+  )
+
   return (
-    <Drawer.Root open={open} onOpenChange={(e) => !e.open && onClose()} size="md">
+    // Not modal and without a backdrop: the canvas beside it stays visible, to watch the proposal on it.
+    <Drawer.Root open={open} onOpenChange={(e) => !e.open && onClose()} size="sm" modal={false} closeOnInteractOutside={false} preventScroll={false} trapFocus={false}>
       <Portal>
-        <Drawer.Backdrop />
-        <Drawer.Positioner>
-          <Drawer.Content>
+        {/* Below the editor's header (56px), so Publish and the other header buttons stay in reach. */}
+        <Drawer.Positioner pointerEvents="none" top="56px">
+          <Drawer.Content pointerEvents="auto" boxShadow="lg" h="calc(100dvh - 56px)" maxH="calc(100dvh - 56px)">
             <Drawer.Header>
               <Drawer.Title>Assistant</Drawer.Title>
               <Drawer.CloseTrigger asChild>
@@ -214,8 +285,8 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
             <Drawer.Body>
               <Stack gap="6">
                 <Text fontSize="sm" color="fg.muted">
-                  Give the assistant the documents this roadmap is based on, and it drafts the steps for you to review. Nothing changes until you apply a
-                  proposal, and applying only changes the draft: you still publish it yourself.
+                  Ask the assistant to change the draft, or to draft the whole roadmap from the documents it is based on. You review what it proposes;
+                  nothing changes until you apply it, and applying only changes the draft: you still publish it yourself.
                   {status?.model && ` Model: ${status.model}. ${status.runsToday} of ${status.maxRunsPerDay} runs used today.`}
                 </Text>
 
@@ -255,15 +326,25 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
 
                 <Stack gap="3">
                   <Field.Root>
-                    <Field.Label>Anything to keep in mind (optional)</Field.Label>
-                    <Textarea size="sm" rows={2} maxLength={2000} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="For example: only the steps for international applicants" />
+                    <Field.Label>What should the assistant do?</Field.Label>
+                    <Textarea
+                      size="sm"
+                      rows={3}
+                      maxLength={2000}
+                      value={instruction}
+                      onChange={(e) => setInstruction(e.target.value)}
+                      placeholder="For example: add the qualifying exam deadline from the handbook, and make the waiver an alternative task"
+                    />
+                    <Field.HelperText>Revise changes only what you ask. Draft from sources writes the whole roadmap again, and your note is optional.</Field.HelperText>
                   </Field.Root>
-                  <Box>
-                    <Button size="sm" onClick={() => void start()} loading={startState.loading} disabled={!sources.length || !!working}>
+                  <HStack>
+                    <Button size="sm" onClick={() => void start('revise')} loading={reviseState.loading} disabled={!instruction.trim() || !!working}>
+                      Revise the draft
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => void start('draft')} loading={startState.loading} disabled={!sources.length || !!working}>
                       Draft from sources
                     </Button>
-                  </Box>
-                  {working && <Text fontSize="sm" color="fg.muted" aria-live="polite">Reading the sources and drafting… This can take a few minutes.</Text>}
+                  </HStack>
                   {message && (
                     <Text fontSize="sm" color={message.tone === 'error' ? 'fg.error' : 'fg.muted'} role={message.tone === 'error' ? 'alert' : undefined}>
                       {message.text}
@@ -271,6 +352,22 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
                   )}
                 </Stack>
 
+                {latest && (working || latest.status === 'ready' || latest.status === 'failed') && (
+                  <Stack gap="2" borderTopWidth="1px" pt="4">
+                    <Flex align="center" gap="3" wrap="wrap">
+                      <Text fontWeight="semibold" flex="1">
+                        {working ? (latest.kind === 'revise' ? 'Revising the draft…' : 'Drafting from the sources…') : 'What the assistant did'}
+                      </Text>
+                      {canvasSwitch}
+                      {working && (
+                        <Button size="xs" variant="outline" colorPalette="red" loading={stopState.loading} onClick={() => void stopRun({ variables: { id: latest.id } }).then(() => refetch())}>
+                          Stop
+                        </Button>
+                      )}
+                    </Flex>
+                    <Activity runId={latest.id} live={!!working} />
+                  </Stack>
+                )}
                 {latest?.status === 'failed' && (
                   <Text fontSize="sm" color="fg.error" role="alert">
                     The last run did not finish. {latest.errorMessage}
@@ -283,6 +380,96 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
         </Drawer.Positioner>
       </Portal>
     </Drawer.Root>
+  )
+}
+
+type RunEvent = { id: string; type: string; text?: string | null; ok?: boolean | null; n?: number | null }
+
+/**
+ * What a run is doing, as it happens: what it is reading, the model's own words, each edit (and edits it was refused), the steps of a draft as they are
+ * written, and tokens so far. It asks for newer events every second while the run works, and once more when it ends. Everything is shown as text.
+ */
+function Activity({ runId, live }: { runId: string; live: boolean }) {
+  const client = useApolloClient()
+  const [events, setEvents] = useState<RunEvent[]>([])
+  const cursor = useRef<string | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+
+  const shownRun = useRef(runId)
+  useEffect(() => {
+    if (shownRun.current !== runId) {
+      shownRun.current = runId
+      setEvents([])
+      cursor.current = null
+    }
+    // An answer that arrives after this effect is cleaned up (another run, or the run ended) is dropped, and events already shown are never added twice.
+    let alive = true
+    let busy = false
+    const tick = async () => {
+      if (busy) return
+      busy = true
+      try {
+        const r = await client.query({ query: EventsQuery, variables: { id: runId, after: cursor.current }, fetchPolicy: 'no-cache' })
+        const page = r.data?.assistantRunEvents
+        if (!alive || !page?.events.length) return
+        cursor.current = page.cursor ?? cursor.current
+        setEvents((old) => {
+          const seen = new Set(old.map((e) => e.id))
+          return [...old, ...page.events.filter((e) => !seen.has(e.id))].slice(-400)
+        })
+      } catch {
+        // A missed look is made up by the next one.
+      } finally {
+        busy = false
+      }
+    }
+    void tick()
+    const timer = live ? setInterval(() => void tick(), 1000) : undefined
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [client, runId, live])
+  // Keep the newest line in view while the run works.
+  useEffect(() => {
+    if (live && list.current) list.current.scrollTop = list.current.scrollHeight
+  }, [events, live])
+
+  // The model's text arrives in pieces: consecutive pieces read as one paragraph.
+  const lines: { key: string; kind: string; text: string; ok?: boolean | null }[] = []
+  let tokens: number | null = null
+  for (const e of events) {
+    if (e.type === 'usage') tokens = e.n ?? tokens
+    // A failure is said once, below the list, with what to do about it.
+    else if (e.type === 'preview' || e.type === 'failed') continue
+    else if (e.type === 'text' && lines.at(-1)?.kind === 'text') lines.at(-1)!.text += e.text ?? ''
+    else if (e.text) lines.push({ key: e.id, kind: e.type, text: e.text, ok: e.ok })
+  }
+
+  if (!lines.length && !live) return null
+  return (
+    <Stack gap="1">
+      <Box ref={list} maxH="260px" overflowY="auto" borderWidth="1px" borderRadius="md" p="2" bg="bg.subtle" fontSize="xs">
+        {!lines.length && <Text color="fg.muted">Waiting for the model…</Text>}
+        {lines.map((l) =>
+          l.kind === 'text' ? (
+            <Text key={l.key} whiteSpace="pre-wrap" my="1">
+              {l.text.trim()}
+            </Text>
+          ) : (
+            <Text key={l.key} color={l.ok === false || l.kind === 'failed' ? 'fg.error' : l.kind === 'status' ? 'fg.muted' : undefined}>
+              {l.kind === 'tool' ? (l.ok === false ? '✗ ' : '✓ ') : l.kind === 'step' ? '+ ' : ''}
+              {l.text}
+            </Text>
+          ),
+        )}
+      </Box>
+      {tokens !== null && (
+        <Text fontSize="xs" color="fg.muted">
+          About {tokens.toLocaleString()} tokens so far.
+        </Text>
+      )}
+    </Stack>
   )
 }
 
@@ -327,6 +514,7 @@ function Review({ runId, prepareApply, onApplied, onDiscarded }: { runId: string
   }, [run])
 
   if (!run) return null
+  const isRevision = run.kind === 'revise'
   const toggle = (id: string, on: boolean) => {
     const next = new Set(accept)
     if (on) next.add(id)
@@ -352,7 +540,8 @@ function Review({ runId, prepareApply, onApplied, onDiscarded }: { runId: string
           {run.summary}
         </Text>
       )}
-      <Stack gap="3" as="ol" pl="5">
+      {isRevision && run.changes && <Changes doc={run.proposalDoc as RoadmapDocT} changes={run.changes} citations={(run.citations ?? []) as Cite[]} />}
+      <Stack gap="3" as="ol" pl="5" display={isRevision ? 'none' : undefined}>
         {outline.map(({ node, stage, cites, tasks }) => (
           <li key={node.id}>
             {stage && (
@@ -407,7 +596,11 @@ function Review({ runId, prepareApply, onApplied, onDiscarded }: { runId: string
           ))}
         </Stack>
       )}
-      <Text fontSize="xs" color="fg.muted">Applying replaces everything in the draft with this proposal. Your unsaved changes are saved first, and Discard draft still takes you back to the published version.</Text>
+      <Text fontSize="xs" color="fg.muted">
+        {isRevision
+          ? 'Applying puts these changes in the draft. It works only if the draft has not changed since you asked; Discard draft still takes you back to the published version.'
+          : 'Applying replaces everything in the draft with this proposal. Your unsaved changes are saved first, and Discard draft still takes you back to the published version.'}
+      </Text>
       {error && (
         <Text fontSize="sm" color="fg.error" role="alert">
           {error}
@@ -421,6 +614,57 @@ function Review({ runId, prepareApply, onApplied, onDiscarded }: { runId: string
           Discard proposal
         </Button>
       </HStack>
+    </Stack>
+  )
+}
+
+/** A revision's changes: what it adds, changes and removes, each with its facts and sources. */
+function Changes({ doc, changes, citations }: { doc: RoadmapDocT; changes: { added: string[]; changed: string[]; removed: { nodeId: string; title: string }[] }; citations: Cite[] }) {
+  const byId = new Map(doc.nodes.map((n) => [n.id, n]))
+  const cites = (id: string) => citations.filter((c) => c.nodeId === id)
+  const group = (label: string, ids: string[], color: string) =>
+    ids.length > 0 && (
+      <Stack gap="1">
+        <Text fontSize="sm" fontWeight="semibold" color={color}>
+          {label} ({ids.length})
+        </Text>
+        <Stack gap="2" as="ul" pl="5">
+          {ids.map((id) => {
+            const n = byId.get(id)
+            return (
+              n && (
+                <li key={id}>
+                  <Text fontSize="sm">
+                    {n.content.title} <Text as="span" color="fg.muted">({n.typeKey})</Text>
+                  </Text>
+                  <Facts node={n} cites={cites(id)} />
+                </li>
+              )
+            )
+          })}
+        </Stack>
+      </Stack>
+    )
+  return (
+    <Stack gap="3">
+      {group('Added', changes.added, 'green.fg')}
+      {group('Changed', changes.changed, 'orange.fg')}
+      {changes.removed.length > 0 && (
+        <Stack gap="1">
+          <Text fontSize="sm" fontWeight="semibold" color="red.fg">
+            Removed ({changes.removed.length})
+          </Text>
+          <Stack gap="1" as="ul" pl="5">
+            {changes.removed.map((r) => (
+              <li key={r.nodeId}>
+                <Text fontSize="sm" textDecoration="line-through">
+                  {r.title || '(untitled)'}
+                </Text>
+              </li>
+            ))}
+          </Stack>
+        </Stack>
+      )}
     </Stack>
   )
 }

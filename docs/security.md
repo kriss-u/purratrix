@@ -45,6 +45,8 @@ See [ai.md](ai.md).
   rendered as markup.
 - **What a run can change.** A run writes only a proposal. A person applies it to the draft, with a revision check, and the assistant has no way to
   publish.
+- **Progress.** While a run works, its events (the model's text, each edit) and its working copy are kept in Valkey, capped at 1000 events and expiring a
+  day after the run. They're read with the same permissions as the run, and the model's text is shown only as text.
 - **Secrets and errors.** The API key stays in the server's environment. Errors reach clients as codes with fixed messages, never the provider's text.
 
 ## Deployment hardening
