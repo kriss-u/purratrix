@@ -2,6 +2,7 @@ import { DeadlineRule, type ScheduleRules } from '@purratrix/graph-core'
 import { asc, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { category, db, deadlineRule, deadlineType, period, roadmap, schedule } from '../db.ts'
+import { cleanDescription } from '../description.ts'
 
 const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 const conflict = (message: string) => new GraphQLError(message, { extensions: { code: 'CONFLICT' } })
@@ -49,16 +50,21 @@ const cleanName = (name: string) => {
   return n
 }
 
-/** Creates a schedule, or renames one. */
-export async function saveSchedule(input: { id?: string | null; name: string }) {
+/** Creates a schedule, or renames one. A description left out keeps the saved one. */
+export async function saveSchedule(input: { id?: string | null; name: string; description?: string | null }) {
   const name = cleanName(input.name)
+  const description = cleanDescription(input.description)
   const id = await named(async () => {
     if (input.id) {
-      const [row] = await db.update(schedule).set({ name }).where(eq(schedule.id, input.id)).returning({ id: schedule.id })
+      const [row] = await db
+        .update(schedule)
+        .set({ name, ...(description === undefined ? {} : { description }) })
+        .where(eq(schedule.id, input.id))
+        .returning({ id: schedule.id })
       if (!row) throw new GraphQLError('Schedule not found', { extensions: { code: 'NOT_FOUND' } })
       return row.id
     }
-    const [row] = await db.insert(schedule).values({ name }).returning({ id: schedule.id })
+    const [row] = await db.insert(schedule).values({ name, description: description ?? null }).returning({ id: schedule.id })
     return row!.id
   })
   return one(id)
@@ -69,7 +75,9 @@ export async function copySchedule(id: string, name: string) {
   const clean = cleanName(name)
   const newId = await named(() =>
     db.transaction(async (tx) => {
-      const [created] = await tx.insert(schedule).values({ name: clean }).returning({ id: schedule.id })
+      const [source] = await tx.select({ description: schedule.description }).from(schedule).where(eq(schedule.id, id)).limit(1)
+      if (!source) throw new GraphQLError('Schedule not found', { extensions: { code: 'NOT_FOUND' } })
+      const [created] = await tx.insert(schedule).values({ name: clean, description: source.description }).returning({ id: schedule.id })
       const rules = await tx.select().from(deadlineRule).where(eq(deadlineRule.scheduleId, id))
       if (rules.length) await tx.insert(deadlineRule).values(rules.map((r) => ({ ...r, scheduleId: created!.id })))
       return created!.id

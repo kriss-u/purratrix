@@ -33,10 +33,13 @@ export const period = pgTable(
   {
     key: text('key').primaryKey(),
     name: text('name').notNull(),
+    /** What it is for, in plain text, for editors and the assistant (see description.ts). */
+    description: text('description'),
     position: integer('position').notNull().default(0),
     state: text('state').notNull().default('active'),
   },
   (t) => [
+    check('period_description_check', sql`length(${t.description}) <= 500`),
     check('period_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,31}$'`),
     check('period_name_check', sql`length(${t.name}) between 1 and 60`),
     check('period_state_check', sql`${t.state} in ('active', 'archived')`),
@@ -49,10 +52,13 @@ export const deadlineType = pgTable(
   {
     key: text('key').primaryKey(),
     name: text('name').notNull(),
+    /** What it is for, in plain text, for editors and the assistant (see description.ts). */
+    description: text('description'),
     position: integer('position').notNull().default(0),
     state: text('state').notNull().default('active'),
   },
   (t) => [
+    check('deadline_type_description_check', sql`length(${t.description}) <= 500`),
     check('deadline_type_key_check', sql`${t.key} ~ '^[a-z][a-z0-9_]{0,31}$'`),
     check('deadline_type_name_check', sql`length(${t.name}) between 1 and 60`),
     check('deadline_type_state_check', sql`${t.state} in ('active', 'archived')`),
@@ -68,9 +74,15 @@ export const schedule = pgTable(
   {
     id: uuid('id').primaryKey().default(sql`uuidv7()`),
     name: text('name').notNull(),
+    /** What it is for, in plain text, for editors and the assistant (see description.ts). */
+    description: text('description'),
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('schedule_name_key').on(sql`lower(${t.name})`), check('schedule_name_check', sql`length(${t.name}) between 1 and 80`)],
+  (t) => [
+    uniqueIndex('schedule_name_key').on(sql`lower(${t.name})`),
+    check('schedule_name_check', sql`length(${t.name}) between 1 and 80`),
+    check('schedule_description_check', sql`length(${t.description}) <= 500`),
+  ],
 )
 
 /** When one kind of deadline falls in one period under a schedule: a month and day, and the year relative to the term's year. */
@@ -106,6 +118,8 @@ export const category = pgTable(
     name: text('name').notNull(),
     /** A short form of the name, such as CSE for Computer Science and Engineering. */
     abbreviation: text('abbreviation'),
+    /** What it is for, in plain text, for editors and the assistant (see description.ts). */
+    description: text('description'),
     /** Order among its siblings. */
     position: integer('position').notNull().default(0),
     /**
@@ -124,6 +138,7 @@ export const category = pgTable(
     uniqueIndex('category_sibling_name_key').on(sql`coalesce(${t.parentId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${t.name})`),
     check('category_name_check', sql`length(${t.name}) between 1 and 80`),
     check('category_abbreviation_check', sql`length(${t.abbreviation}) between 1 and 12`),
+    check('category_description_check', sql`length(${t.description}) <= 500`),
     check('category_state_check', sql`${t.state} in ('active', 'archived')`),
     check('category_parent_check', sql`${t.parentId} is distinct from ${t.id}`),
   ],

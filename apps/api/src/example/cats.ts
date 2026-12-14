@@ -8,19 +8,20 @@ import type { Imported, RoadmapOutline, TaskOutline } from './layout.ts'
  */
 
 export const PERIODS = [
-  { key: 'spring_drive', name: 'Spring drive' },
-  { key: 'autumn_drive', name: 'Autumn drive' },
+  { key: 'spring_drive', name: 'Spring drive', description: 'The spring adoption drive. Applications open in January and most cats go home in April.' },
+  { key: 'autumn_drive', name: 'Autumn drive', description: 'The autumn adoption drive, for the kittens born over the summer. Most go home in October.' },
 ]
 
 export const DEADLINE_TYPES = [
-  { key: 'applications_close', name: 'Applications close' },
-  { key: 'home_visit', name: 'Home visit by' },
-  { key: 'adoption_day', name: 'Adoption day' },
+  { key: 'applications_close', name: 'Applications close', description: 'The last day the rescue takes adoption applications for the drive.' },
+  { key: 'home_visit', name: 'Home visit by', description: "The day by which a volunteer has visited the adopter's home." },
+  { key: 'adoption_day', name: 'Adoption day', description: 'The day adopters collect their cat from the rescue.' },
 ]
 
 /** The schedule both adoption roadmaps follow, set on the Adoption category. Every date is in the drive's own year. */
 export const SCHEDULE = {
   name: 'Adoption drives',
+  description: "The rescue's two adoption drives a year. Both adoption roadmaps follow it through the Adoption category.",
   rules: {
     applications_close: { spring_drive: { month: 3, day: 15, yearOffset: 0 }, autumn_drive: { month: 9, day: 15, yearOffset: 0 } },
     home_visit: { spring_drive: { month: 4, day: 1, yearOffset: 0 }, autumn_drive: { month: 10, day: 1, yearOffset: 0 } },
@@ -129,10 +130,20 @@ export type ExampleRoadmap = {
 }
 
 /** The categories, with those that only say "coming soon" on the home page. */
-export const CATEGORIES: { name: string; children: { name: string; comingSoon?: boolean }[]; schedule?: boolean }[] = [
-  { name: 'Adoption', schedule: true, children: [{ name: 'Adopt a kitten' }, { name: 'Adopt an adult cat' }, { name: 'Foster a cat', comingSoon: true }] },
-  { name: 'Cat care', children: [{ name: "A kitten's first year" }, { name: 'Caring for a senior cat', comingSoon: true }] },
-  { name: 'Volunteering', children: [{ name: 'Volunteer handbook' }] },
+type CategorySpec = { name: string; description?: string; comingSoon?: boolean }
+export const CATEGORIES: (CategorySpec & { children: CategorySpec[]; schedule?: boolean })[] = [
+  {
+    name: 'Adoption',
+    description: 'Giving a rescue cat a home, from applying to the first weeks together.',
+    schedule: true,
+    children: [{ name: 'Adopt a kitten' }, { name: 'Adopt an adult cat' }, { name: 'Foster a cat', comingSoon: true }],
+  },
+  {
+    name: 'Cat care',
+    description: 'Looking after a cat once it is home, at each age.',
+    children: [{ name: "A kitten's first year" }, { name: 'Caring for a senior cat', comingSoon: true }],
+  },
+  { name: 'Volunteering', description: 'For people who help at the rescue.', children: [{ name: 'Volunteer handbook' }] },
 ]
 
 const nextSpring = () => ({ period: 'spring_drive', year: new Date().getFullYear() + 1 })

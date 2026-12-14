@@ -1,6 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { db, deadlineType } from '../db.ts'
+import { cleanDescription } from '../description.ts'
 
 const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 
@@ -30,16 +31,17 @@ export async function listDeadlineTypes() {
 
 /**
  * Creates a kind of deadline, or renames one and brings it back if it was archived. The key is fixed once made, since steps refer to it. When it
- * falls is set per schedule.
+ * falls is set per schedule. A description left out keeps the saved one.
  */
-export async function saveDeadlineType(input: { key: string; name: string }) {
+export async function saveDeadlineType(input: { key: string; name: string; description?: string | null }) {
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(input.key)) throw bad('The key must start with a letter and use only lowercase letters, numbers and underscores')
   const name = input.name.trim()
   if (!name || name.length > 60) throw bad('Give the deadline a name of up to 60 characters')
+  const description = cleanDescription(input.description)
   await db
     .insert(deadlineType)
-    .values({ key: input.key, name, position: await db.$count(deadlineType) })
-    .onConflictDoUpdate({ target: deadlineType.key, set: { name, state: 'active' } })
+    .values({ key: input.key, name, description: description ?? null, position: await db.$count(deadlineType) })
+    .onConflictDoUpdate({ target: deadlineType.key, set: { name, state: 'active', ...(description === undefined ? {} : { description }) } })
   return (await listDeadlineTypes()).find((t) => t.key === input.key)!
 }
 

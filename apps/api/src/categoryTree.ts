@@ -11,6 +11,8 @@ export type CategoryNode = {
   parentId: string | null
   name: string
   abbreviation: string | null
+  /** What the category holds, in plain text. Optional, so trees built in tests and checks can leave it out. */
+  description?: string | null
   position: number
   comingSoon: boolean
   state: string

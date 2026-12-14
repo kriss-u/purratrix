@@ -1,6 +1,6 @@
 'use client'
 
-import { Badge, Box, Button, Checkbox, Dialog, Field, Flex, IconButton, Input, Menu, NativeSelect, Portal, Stack, Table, Text } from '@chakra-ui/react'
+import { Badge, Box, Button, Checkbox, Dialog, Field, Flex, IconButton, Input, Menu, NativeSelect, Portal, Stack, Table, Text, Textarea } from '@chakra-ui/react'
 import { useMutation } from '@apollo/client/react'
 import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -11,8 +11,8 @@ import { matchesSearch, TableFilters } from './TableFilters'
 import { treeLayout, TreeCellContent } from './CategoryTree'
 
 const SaveCategoryMutation = graphql(`
-  mutation SaveCategory($id: PublicID, $parentId: PublicID, $name: String!, $abbreviation: String, $comingSoon: Boolean) {
-    saveCategory(id: $id, parentId: $parentId, name: $name, abbreviation: $abbreviation, comingSoon: $comingSoon) {
+  mutation SaveCategory($id: PublicID, $parentId: PublicID, $name: String!, $abbreviation: String, $description: String, $comingSoon: Boolean) {
+    saveCategory(id: $id, parentId: $parentId, name: $name, abbreviation: $abbreviation, description: $description, comingSoon: $comingSoon) {
       id
     }
   }
@@ -67,6 +67,7 @@ export type CategoryRow = {
   parentId?: string | null
   name: string
   abbreviation?: string | null
+  description?: string | null
   comingSoon: boolean
   state: string
   depth: number
@@ -82,8 +83,8 @@ export type CategoryRow = {
 
 /** What the open dialog is doing. */
 type Draft =
-  | { kind: 'add'; parent: CategoryRow | null; name: string; abbreviation: string; comingSoon: boolean; scheduleId: string }
-  | { kind: 'edit'; row: CategoryRow; name: string; abbreviation: string; comingSoon: boolean; scheduleId: string }
+  | { kind: 'add'; parent: CategoryRow | null; name: string; abbreviation: string; description: string; comingSoon: boolean; scheduleId: string }
+  | { kind: 'edit'; row: CategoryRow; name: string; abbreviation: string; description: string; comingSoon: boolean; scheduleId: string }
   | { kind: 'move'; row: CategoryRow; parentId: string }
   | { kind: 'clone'; row: CategoryRow; name: string }
   | { kind: 'delete'; row: CategoryRow }
@@ -129,7 +130,7 @@ export function CategoriesAdmin({ categories, schedules }: { categories: Categor
   // Categories whose sub-categories are folded away. While searching the tree is flattened to the matches, each with the path above it.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const tree = treeLayout(categories)
-  const shown = search ? categories.filter((c) => matchesSearch(search, c.name, c.abbreviation)) : categories.filter((c) => !tree.hidden(c, collapsed))
+  const shown = search ? categories.filter((c) => matchesSearch(search, c.name, c.abbreviation, c.description)) : categories.filter((c) => !tree.hidden(c, collapsed))
   const toggle = (id: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev)
@@ -164,10 +165,10 @@ export function CategoriesAdmin({ categories, schedules }: { categories: Categor
     setError(null)
     try {
       if (draft.kind === 'add') {
-        const { data } = await save({ variables: { parentId: draft.parent?.id ?? null, name: draft.name, abbreviation: draft.abbreviation, comingSoon: draft.comingSoon } })
+        const { data } = await save({ variables: { parentId: draft.parent?.id ?? null, name: draft.name, abbreviation: draft.abbreviation, description: draft.description, comingSoon: draft.comingSoon } })
         if (data && draft.scheduleId) await setSchedule({ variables: { id: data.saveCategory.id, scheduleId: draft.scheduleId } })
       } else if (draft.kind === 'edit') {
-        await save({ variables: { id: draft.row.id, name: draft.name, abbreviation: draft.abbreviation, comingSoon: draft.comingSoon } })
+        await save({ variables: { id: draft.row.id, name: draft.name, abbreviation: draft.abbreviation, description: draft.description, comingSoon: draft.comingSoon } })
         const before = draft.row.ownSchedule ? draft.row.schedule?.id ?? INHERIT : INHERIT
         if (draft.scheduleId !== before) await setSchedule({ variables: { id: draft.row.id, scheduleId: draft.scheduleId || null } })
       }
@@ -189,12 +190,12 @@ export function CategoriesAdmin({ categories, schedules }: { categories: Categor
   return (
     <Stack gap="6">
       <Flex justify="flex-end">
-        <Button onClick={() => open({ kind: 'add', parent: null, name: '', abbreviation: '', comingSoon: false, scheduleId: INHERIT })}><PlusIcon />Add a category</Button>
+        <Button onClick={() => open({ kind: 'add', parent: null, name: '', abbreviation: '', description: '', comingSoon: false, scheduleId: INHERIT })}><PlusIcon />Add a category</Button>
       </Flex>
 
       {pageError && <Text role="alert" color="fg.error" fontSize="sm">{pageError}</Text>}
 
-      <TableFilters search={search} onSearch={setSearch} placeholder="Search name or abbreviation" shown={shown.length} total={categories.length} />
+      <TableFilters search={search} onSearch={setSearch} placeholder="Search categories" shown={shown.length} total={categories.length} />
       {!search && parents.length > 0 && (
         <Flex gap="2" mt="-3">
           <Button size="xs" variant="ghost" onClick={() => setCollapsed(new Set())} disabled={collapsed.size === 0}>Expand all</Button>
@@ -265,11 +266,11 @@ export function CategoriesAdmin({ categories, schedules }: { categories: Categor
                       ) : (
                         <>
                           {c.canHaveChildren && (
-                            <Button size="sm" variant="ghost" title={`Add a category inside ${c.name}`} onClick={() => open({ kind: 'add', parent: c, name: '', abbreviation: '', comingSoon: false, scheduleId: INHERIT })}>
+                            <Button size="sm" variant="ghost" title={`Add a category inside ${c.name}`} onClick={() => open({ kind: 'add', parent: c, name: '', abbreviation: '', description: '', comingSoon: false, scheduleId: INHERIT })}>
                               <PlusIcon />Add inside
                             </Button>
                           )}
-                          <Button size="sm" variant="ghost" onClick={() => open({ kind: 'edit', row: c, name: c.name, abbreviation: c.abbreviation ?? '', comingSoon: c.comingSoon, scheduleId: c.ownSchedule ? c.schedule?.id ?? INHERIT : INHERIT })}><EditIcon />Edit</Button>
+                          <Button size="sm" variant="ghost" onClick={() => open({ kind: 'edit', row: c, name: c.name, abbreviation: c.abbreviation ?? '', description: c.description ?? '', comingSoon: c.comingSoon, scheduleId: c.ownSchedule ? c.schedule?.id ?? INHERIT : INHERIT })}><EditIcon />Edit</Button>
                           {!search && (
                             <>
                               <IconButton size="xs" variant="ghost" aria-label={`Move ${c.name} up`} disabled={index <= 0 || reordering.loading} onClick={() => void step(c, -1)}>↑</IconButton>
@@ -343,6 +344,11 @@ export function CategoriesAdmin({ categories, schedules }: { categories: Categor
                           <Field.Label>Abbreviation</Field.Label>
                           <Input value={draft.abbreviation} maxLength={12} placeholder="CSE" onChange={(e) => setDraft({ ...draft, abbreviation: e.target.value })} borderColor="gray.400" />
                           <Field.HelperText fontSize="xs">Optional. A short form, such as CSE for Computer Science and Engineering, shown on its home page card.</Field.HelperText>
+                        </Field.Root>
+                        <Field.Root>
+                          <Field.Label>Description</Field.Label>
+                          <Textarea value={draft.description} maxLength={500} rows={3} onChange={(e) => setDraft({ ...draft, description: e.target.value })} borderColor="gray.400" />
+                          <Field.HelperText fontSize="xs">Optional. What belongs in this category. Editors and the assistant read it to tell what it is for.</Field.HelperText>
                         </Field.Root>
                         <Checkbox.Root checked={draft.comingSoon} onCheckedChange={(e) => setDraft({ ...draft, comingSoon: !!e.checked })}>
                           <Checkbox.HiddenInput />

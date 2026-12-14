@@ -60,7 +60,7 @@ builder.mutationFields((t) => ({
   saveDeadlineType: t.field({
     type: DeadlineTypeRef,
     authScopes: { can: 'content:write' },
-    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }) },
+    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }), description: t.arg.string({ required: false }) },
     resolve: (_root, args) => saveDeadlineType(args),
   }),
   cloneRoadmap: t.field({
@@ -86,7 +86,7 @@ builder.mutationFields((t) => ({
   }),
   /**
    * Adds a category under `parentId` (or at the top of the tree), or, given `id`, renames it and sets its abbreviation and whether the home page
-   * announces it as coming soon. Leave `abbreviation` or `comingSoon` out to keep them; an empty abbreviation clears it.
+   * announces it as coming soon. Leave `abbreviation`, `description` or `comingSoon` out to keep them; an empty abbreviation or description clears it.
    */
   saveCategory: t.field({
     type: CategoryRef,
@@ -96,10 +96,11 @@ builder.mutationFields((t) => ({
       parentId: t.arg({ type: 'PublicID', required: false }),
       name: t.arg.string({ required: true }),
       abbreviation: t.arg.string({ required: false }),
+      description: t.arg.string({ required: false }),
       comingSoon: t.arg.boolean({ required: false }),
     },
-    resolve: async (_root, { id, parentId, name, abbreviation, comingSoon }) => {
-      const saved = await saveCategory({ id: id ? String(id) : null, parentId: parentId ? String(parentId) : null, name, abbreviation, comingSoon })
+    resolve: async (_root, { id, parentId, name, abbreviation, description, comingSoon }) => {
+      const saved = await saveCategory({ id: id ? String(id) : null, parentId: parentId ? String(parentId) : null, name, abbreviation, description, comingSoon })
       return (await listCategories()).find((c) => c.id === saved)!
     },
   }),
@@ -155,11 +156,11 @@ builder.mutationFields((t) => ({
     args: { key: t.arg.string({ required: true }), archived: t.arg.boolean({ required: false }) },
     resolve: (_root, { key, archived }) => archiveDeadlineType(key, archived ?? true),
   }),
-  /** Adds a period, or renames one. The key is fixed once made. */
+  /** Adds a period, or renames one. The key is fixed once made. A description left out is kept; an empty one clears it. */
   savePeriod: t.field({
     type: PeriodRef,
     authScopes: { can: 'content:write' },
-    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }) },
+    args: { key: t.arg.string({ required: true }), name: t.arg.string({ required: true }), description: t.arg.string({ required: false }) },
     resolve: (_root, args) => savePeriod(args),
   }),
   reorderPeriods: t.field({
@@ -175,12 +176,12 @@ builder.mutationFields((t) => ({
     args: { key: t.arg.string({ required: true }), archived: t.arg.boolean({ required: true }) },
     resolve: (_root, { key, archived }) => archivePeriod(key, archived),
   }),
-  /** Creates a schedule, or renames one given its id. */
+  /** Creates a schedule, or renames one given its id. A description left out is kept; an empty one clears it. */
   saveSchedule: t.field({
     type: ScheduleRef,
     authScopes: { can: 'content:write' },
-    args: { id: t.arg({ type: 'PublicID', required: false }), name: t.arg.string({ required: true }) },
-    resolve: (_root, { id, name }) => saveSchedule({ id: id ? String(id) : null, name }),
+    args: { id: t.arg({ type: 'PublicID', required: false }), name: t.arg.string({ required: true }), description: t.arg.string({ required: false }) },
+    resolve: (_root, { id, name, description }) => saveSchedule({ id: id ? String(id) : null, name, description }),
   }),
   copySchedule: t.field({
     type: ScheduleRef,

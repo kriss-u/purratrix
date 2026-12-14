@@ -23,6 +23,7 @@ const CategoryDetailQuery = graphql(`
       id
       name
       abbreviation
+      description
       state
       depth
       path
@@ -82,6 +83,7 @@ export default async function CategoryDetailPage({ params }: { params: Promise<{
             {archived && <Badge variant="outline">Archived</Badge>}
           </Flex>
           {category.path.length > 1 && <Text color="gray.600" fontSize="sm">{category.path.slice(0, -1).join(' › ')}</Text>}
+          {category.description && <Text mt="2" maxW="720px" whiteSpace="pre-line">{category.description}</Text>}
           <Text color="gray.700" mt="1">
             {category.schedule
               ? <>Schedule: <b>{category.schedule.name}</b>{category.schedule.inherited && category.schedule.from ? ` (from ${category.schedule.from})` : ''}. </>

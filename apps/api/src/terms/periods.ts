@@ -1,6 +1,7 @@
 import { asc, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { db, deadlineRule, period, roadmap } from '../db.ts'
+import { cleanDescription } from '../description.ts'
 
 const bad = (message: string) => new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } })
 const KEY = /^[a-z][a-z0-9_]{0,31}$/
@@ -20,15 +21,19 @@ export async function activePeriod(key: string) {
   return row
 }
 
-/** Adds a period, or renames one and brings it back if it was archived. The key is fixed once made, since terms and rules refer to it. */
-export async function savePeriod(input: { key: string; name: string }) {
+/**
+ * Adds a period, or renames one and brings it back if it was archived. The key is fixed once made, since terms and rules refer to it. A description
+ * left out keeps the saved one.
+ */
+export async function savePeriod(input: { key: string; name: string; description?: string | null }) {
   if (!KEY.test(input.key)) throw bad('The key must start with a letter and use only lowercase letters, numbers and underscores')
   const name = input.name.trim()
   if (!name || name.length > 60) throw bad('Give the period a name of up to 60 characters')
+  const description = cleanDescription(input.description)
   await db
     .insert(period)
-    .values({ key: input.key, name, position: await db.$count(period) })
-    .onConflictDoUpdate({ target: period.key, set: { name, state: 'active' } })
+    .values({ key: input.key, name, description: description ?? null, position: await db.$count(period) })
+    .onConflictDoUpdate({ target: period.key, set: { name, state: 'active', ...(description === undefined ? {} : { description }) } })
   return (await listPeriods()).find((p) => p.key === input.key)!
 }
 

@@ -17,6 +17,7 @@ const CategoriesQuery = graphql(`
       parentId
       name
       abbreviation
+      description
       comingSoon
       state
       depth

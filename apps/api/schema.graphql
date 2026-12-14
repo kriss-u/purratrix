@@ -46,6 +46,7 @@ type Category {
   canHaveChildren: Boolean!
   comingSoon: Boolean!
   depth: Int!
+  description: String
   id: PublicID!
   name: String!
   ownSchedule: Boolean!
@@ -82,6 +83,7 @@ type CategoryCardRow {
 }
 
 type DeadlineType {
+  description: String
   inUse: Int!
   key: String!
   name: String!
@@ -137,13 +139,13 @@ type Mutation {
   saveAnswers(answers: JSON!): Viewer!
   saveAttribute(input: JSON!): Attribute!
   saveBucketDraft(baseRev: Int!, bucketId: PublicID!, doc: JSON!): SaveBucketResult!
-  saveCategory(abbreviation: String, comingSoon: Boolean, id: PublicID, name: String!, parentId: PublicID): Category!
-  saveDeadlineType(key: String!, name: String!): DeadlineType!
+  saveCategory(abbreviation: String, comingSoon: Boolean, description: String, id: PublicID, name: String!, parentId: PublicID): Category!
+  saveDeadlineType(description: String, key: String!, name: String!): DeadlineType!
   saveDraft(baseRev: Int!, doc: JSON!, roadmapId: PublicID!): SaveDraftResult!
   saveName(name: String!): Viewer!
   saveNodeType(border: String!, borderWidth: Float!, fill: String!, group: String!, key: String!, meaning: String!, name: String!, order: Int): RegistryEntry!
-  savePeriod(key: String!, name: String!): Period!
-  saveSchedule(id: PublicID, name: String!): Schedule!
+  savePeriod(description: String, key: String!, name: String!): Period!
+  saveSchedule(description: String, id: PublicID, name: String!): Schedule!
   setAttributeArchived(archived: Boolean!, id: PublicID!): Attribute!
   setCategoryArchived(archived: Boolean!, id: PublicID!): Category!
   setCategorySchedule(id: PublicID!, scheduleId: PublicID): Category!
@@ -169,6 +171,7 @@ type NextDraft {
 }
 
 type Period {
+  description: String
   inUse: Int!
   key: String!
   name: String!
@@ -276,6 +279,7 @@ type SaveDraftResult {
 
 type Schedule {
   categories: Int!
+  description: String
   id: PublicID!
   name: String!
   roadmaps: Int!

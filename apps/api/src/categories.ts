@@ -2,6 +2,7 @@ import { GraphQLError } from 'graphql'
 import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { category, db, roadmap, roadmapPublished, schedule } from './db.ts'
 import { buildTree, categoryCards, isActive, MAX_DEPTH, pathOf, placementProblem, subtree, type CategoryCard, type CategoryNode, type Tree } from './categoryTree.ts'
+import { cleanDescription } from './description.ts'
 
 /**
  * Turns a name into a URL slug. Apostrophes are dropped, so Master's becomes masters, not master-s.
@@ -23,7 +24,17 @@ type Executor = Pick<typeof db, 'select'>
 /** The whole tree. It is small (a few hundred rows at most), so it is read at once and walked in memory. */
 export async function loadTree(tx: Executor = db): Promise<Tree> {
   const rows = await tx
-    .select({ id: category.id, parentId: category.parentId, name: category.name, abbreviation: category.abbreviation, position: category.position, comingSoon: category.comingSoon, state: category.state, scheduleId: category.scheduleId })
+    .select({
+      id: category.id,
+      parentId: category.parentId,
+      name: category.name,
+      abbreviation: category.abbreviation,
+      description: category.description,
+      position: category.position,
+      comingSoon: category.comingSoon,
+      state: category.state,
+      scheduleId: category.scheduleId,
+    })
     .from(category)
   return buildTree(rows)
 }
@@ -144,12 +155,20 @@ async function guarded<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Adds a category under `parentId` (or at the top), at the end of its siblings; or, given `id`, renames it and sets its abbreviation and whether it
- * is announced. Moving is separate (moveCategory), so a rename never moves anything by accident.
+ * Adds a category under `parentId` (or at the top), at the end of its siblings; or, given `id`, renames it and sets its abbreviation, description and
+ * whether it is announced (each left out keeps its saved value). Moving is separate (moveCategory), so a rename never moves anything by accident.
  */
-export async function saveCategory(input: { id?: string | null; parentId?: string | null; name: string; abbreviation?: string | null; comingSoon?: boolean | null }): Promise<string> {
+export async function saveCategory(input: {
+  id?: string | null
+  parentId?: string | null
+  name: string
+  abbreviation?: string | null
+  description?: string | null
+  comingSoon?: boolean | null
+}): Promise<string> {
   const name = cleanName(input.name)
   const abbreviation = cleanAbbreviation(input.abbreviation)
+  const description = cleanDescription(input.description)
   const tree = await loadTree()
   if (input.id) {
     const current = tree.byId.get(input.id)
@@ -158,7 +177,12 @@ export async function saveCategory(input: { id?: string | null; parentId?: strin
     await guarded(() =>
       db
         .update(category)
-        .set({ name, ...(abbreviation === undefined ? {} : { abbreviation }), ...(input.comingSoon == null ? {} : { comingSoon: input.comingSoon }) })
+        .set({
+          name,
+          ...(abbreviation === undefined ? {} : { abbreviation }),
+          ...(description === undefined ? {} : { description }),
+          ...(input.comingSoon == null ? {} : { comingSoon: input.comingSoon }),
+        })
         .where(eq(category.id, input.id!)),
     )
     return input.id
@@ -169,7 +193,10 @@ export async function saveCategory(input: { id?: string | null; parentId?: strin
   checkSiblingName(tree, parentId, name, null)
   const position = Math.max(-1, ...(tree.children.get(parentId) ?? []).map((c) => c.position)) + 1
   const [created] = await guarded(() =>
-    db.insert(category).values({ parentId, name, abbreviation: abbreviation ?? null, comingSoon: input.comingSoon ?? false, position }).returning({ id: category.id }),
+    db
+      .insert(category)
+      .values({ parentId, name, abbreviation: abbreviation ?? null, description: description ?? null, comingSoon: input.comingSoon ?? false, position })
+      .returning({ id: category.id }),
   )
   return created!.id
 }
@@ -234,7 +261,8 @@ export async function deleteCategory(id: string): Promise<void> {
 
 /**
  * Copies a category, with its sub-categories, next to itself under a new name, and returns the new ids by old id. The copies are not announced as
- * coming soon: they start out being set up. The copy itself starts without an abbreviation, since the old one names the original. Runs inside the caller's transaction so the roadmaps can be copied with them (see cloneCategory in drafts).
+ * coming soon: they start out being set up. The copy itself starts without an abbreviation, since the old one names the original; descriptions are
+ * copied. Runs inside the caller's transaction so the roadmaps can be copied with them (see cloneCategory in drafts).
  */
 export async function copyBranch(tx: Pick<typeof db, 'select' | 'insert'>, id: string, name: string): Promise<Map<string, string>> {
   const tree = await loadTree(tx)
@@ -247,7 +275,16 @@ export async function copyBranch(tx: Pick<typeof db, 'select' | 'insert'>, id: s
     const position = c.id === id ? Math.max(-1, ...(tree.children.get(parentId) ?? []).map((s) => s.position)) + 1 : c.position
     const [row] = await tx
       .insert(category)
-      .values({ parentId, name: label, abbreviation: c.id === id ? null : c.abbreviation, position, comingSoon: false, state: c.state, scheduleId: c.scheduleId })
+      .values({
+        parentId,
+        name: label,
+        abbreviation: c.id === id ? null : c.abbreviation,
+        description: c.description ?? null,
+        position,
+        comingSoon: false,
+        state: c.state,
+        scheduleId: c.scheduleId,
+      })
       .returning({ id: category.id })
     ids.set(c.id, row!.id)
     for (const child of tree.children.get(c.id) ?? []) await copy(child, row!.id, child.name)
