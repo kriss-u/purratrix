@@ -3,10 +3,12 @@ import { GraphQLError } from 'graphql'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { db, roadmap, roadmapPublished, roadmapVersion } from '../db.ts'
 import { roadmapTermDates } from '../terms.ts'
+import { splitLinks, withLinksOne, writeLinks } from '../docLinks.ts'
 import { BLOCKING_KINDS, emptyDoc, checkDoc, compileStored } from './shared.ts'
 
 /**
- * Returns the roadmap's draft, creating it from the latest published version or from an empty document.
+ * Returns the roadmap's draft, with its bucket links read back into the document, creating it from the latest published version or from an empty
+ * document.
  */
 export async function getOrCreateDraft(roadmapId: string) {
   const [existing] = await db
@@ -14,19 +16,33 @@ export async function getOrCreateDraft(roadmapId: string) {
     .from(roadmapVersion)
     .where(and(eq(roadmapVersion.roadmapId, roadmapId), eq(roadmapVersion.state, 'draft')))
     .limit(1)
-  if (existing) return existing
-  const [latest] = await db
-    .select()
-    .from(roadmapVersion)
-    .where(eq(roadmapVersion.roadmapId, roadmapId))
-    .orderBy(desc(roadmapVersion.number))
-    .limit(1)
+  if (existing) return (await withLinksOne('roadmap', existing))!
+  const latest = await withLinksOne(
+    'roadmap',
+    (await db.select().from(roadmapVersion).where(eq(roadmapVersion.roadmapId, roadmapId)).orderBy(desc(roadmapVersion.number)).limit(1))[0],
+  )
   const doc = latest ? parseRoadmapDoc(latest.doc) : emptyDoc()
-  const [created] = await db
-    .insert(roadmapVersion)
-    .values({ roadmapId, number: (latest?.number ?? 0) + 1, state: 'draft', doc })
-    .returning()
-  return created!
+  return db.transaction(async (tx) => {
+    const stored = splitLinks(doc)
+    const [created] = await tx
+      .insert(roadmapVersion)
+      .values({ roadmapId, number: (latest?.number ?? 0) + 1, state: 'draft', doc: stored.doc })
+      .returning()
+    await writeLinks(tx, 'roadmap', created!.id, stored.links)
+    return { ...created!, doc }
+  })
+}
+
+/** Stores a version's document: the document without bucket ids in the version row, and its links in the link table. */
+async function storeDoc(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], versionId: string, doc: unknown, baseRev?: number) {
+  const stored = splitLinks(doc)
+  const updated = await tx
+    .update(roadmapVersion)
+    .set({ doc: stored.doc, rev: sql`${roadmapVersion.rev} + 1` })
+    .where(baseRev === undefined ? eq(roadmapVersion.id, versionId) : and(eq(roadmapVersion.id, versionId), eq(roadmapVersion.rev, baseRev)))
+    .returning({ rev: roadmapVersion.rev })
+  if (updated.length) await writeLinks(tx, 'roadmap', versionId, stored.links)
+  return updated[0]
 }
 
 /**
@@ -41,12 +57,8 @@ export async function saveDraft(roadmapId: string, input: unknown, baseRev: numb
   }
   const doc = parsed.data
   const draft = await getOrCreateDraft(roadmapId)
-  const updated = await db
-    .update(roadmapVersion)
-    .set({ doc, rev: sql`${roadmapVersion.rev} + 1` })
-    .where(and(eq(roadmapVersion.id, draft.id), eq(roadmapVersion.rev, baseRev)))
-    .returning({ id: roadmapVersion.id })
-  if (updated.length === 0) {
+  const updated = await db.transaction((tx) => storeDoc(tx, draft.id, doc, baseRev))
+  if (!updated) {
     throw new GraphQLError('The draft changed since you loaded it', { extensions: { code: 'CONFLICT' } })
   }
   const { issues } = await checkDoc(doc, await roadmapTermDates(roadmapId))
@@ -63,16 +75,12 @@ export async function discardDraft(roadmapId: string) {
   if (!row?.publishedVersionId) {
     throw new GraphQLError('Nothing has been published yet, so there is no published version to go back to', { extensions: { code: 'BAD_USER_INPUT' } })
   }
-  const [published] = await db.select().from(roadmapVersion).where(eq(roadmapVersion.id, row.publishedVersionId)).limit(1)
+  const published = await withLinksOne('roadmap', (await db.select().from(roadmapVersion).where(eq(roadmapVersion.id, row.publishedVersionId)).limit(1))[0])
   if (!published) throw new GraphQLError('The published version could not be found', { extensions: { code: 'NOT_FOUND' } })
   const doc = parseRoadmapDoc(published.doc)
   const draft = await getOrCreateDraft(roadmapId)
   // A draft just created from the published version already matches it, but resetting it again is harmless.
-  const [updated] = await db
-    .update(roadmapVersion)
-    .set({ doc, rev: sql`${roadmapVersion.rev} + 1` })
-    .where(eq(roadmapVersion.id, draft.id))
-    .returning({ rev: roadmapVersion.rev })
+  const updated = await db.transaction((tx) => storeDoc(tx, draft.id, doc))
   return { rev: updated!.rev, doc }
 }
 

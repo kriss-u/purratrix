@@ -1,6 +1,7 @@
 import { defaultTermDates, parseRoadmapDoc, type TermT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
 import { eq, sql } from 'drizzle-orm'
+import { withLinksOne } from '../docLinks.ts'
 import { db, deadlineType, roadmap, roadmapDeadline, roadmapPublished, roadmapVersion } from '../db.ts'
 import { compileStored } from '../drafts.ts'
 import { activePeriod } from './periods.ts'
@@ -55,7 +56,7 @@ export async function setDeadlinesLocked(roadmapId: string, locked: boolean) {
 export async function recompilePublished(roadmapId: string): Promise<void> {
   const [row] = await db.select({ publishedVersionId: roadmap.publishedVersionId }).from(roadmap).where(eq(roadmap.id, roadmapId)).limit(1)
   if (!row?.publishedVersionId) return
-  const [published] = await db.select().from(roadmapVersion).where(eq(roadmapVersion.id, row.publishedVersionId)).limit(1)
+  const published = await withLinksOne('roadmap', (await db.select().from(roadmapVersion).where(eq(roadmapVersion.id, row.publishedVersionId)).limit(1))[0])
   if (!published) return
   const { graph } = await compileStored(parseRoadmapDoc(published.doc), await roadmapTermDates(roadmapId))
   await db

@@ -5,6 +5,7 @@ import { db, roadmap, roadmapVersion } from '../db.ts'
 import { activeCategory, copyBranch, slugify } from '../categories.ts'
 import { activePeriod, deadlinesMissing, roadmapSchedule, roadmapTermDates, scheduleRules, termOf, writeTermDates } from '../terms.ts'
 import { emptyDoc } from './shared.ts'
+import { splitLinks, withLinksOne, writeLinks } from '../docLinks.ts'
 
 type Executor = Pick<typeof db, 'select' | 'insert' | 'delete' | 'execute' | 'update'>
 
@@ -37,7 +38,9 @@ async function insertRoadmap(
   const schedule = await roadmapSchedule(created!, tx)
   const termDates = input.termDates ?? (input.term ? defaultTermDates(input.term, await scheduleRules(schedule?.id ?? null, tx)) : {})
   await writeTermDates(tx, created!.id, termDates)
-  await tx.insert(roadmapVersion).values({ roadmapId: created!.id, number: 1, state: 'draft', doc: input.doc ?? emptyDoc() })
+  const stored = splitLinks(input.doc ?? emptyDoc())
+  const [version] = await tx.insert(roadmapVersion).values({ roadmapId: created!.id, number: 1, state: 'draft', doc: stored.doc }).returning({ id: roadmapVersion.id })
+  await writeLinks(tx, 'roadmap', version!.id, stored.links)
   return { ...created!, categoryPath: path }
 }
 
@@ -49,7 +52,7 @@ export async function createRoadmap(input: { title: string; categoryId: string; 
 
 /** Returns the newest document of a roadmap: its draft if there is one, otherwise the latest published or archived version. */
 async function latestDoc(roadmapId: string): Promise<RoadmapDocT> {
-  const [latest] = await db.select().from(roadmapVersion).where(eq(roadmapVersion.roadmapId, roadmapId)).orderBy(desc(roadmapVersion.number)).limit(1)
+  const latest = await withLinksOne('roadmap', (await db.select().from(roadmapVersion).where(eq(roadmapVersion.roadmapId, roadmapId)).orderBy(desc(roadmapVersion.number)).limit(1))[0])
   return latest ? parseRoadmapDoc(latest.doc) : emptyDoc()
 }
 

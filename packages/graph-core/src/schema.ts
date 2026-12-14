@@ -53,8 +53,8 @@ export const NodeContent = z.preprocess((input) => {
  * field not listed in its `overrides` is read from the master every time the roadmap is compiled; a listed field is the step's own, even when empty.
  * Masters can be instances too, up to `MAX_REF_DEPTH` levels.
  *
- * TODO: move bucket links out of the document JSON into a table with foreign keys to bucket (planned with the phase 3 data model), so the
- * database enforces them, "which roadmaps use this bucket" is plain SQL, and no database id is stored inside JSON.
+ * The API stores `bucketId` in a link table with a foreign key to the bucket, not in the stored document, and puts it back whenever it reads one, so
+ * every document this schema sees has it.
  */
 export const NodeRef = z.object({
   bucketId: z.string(),

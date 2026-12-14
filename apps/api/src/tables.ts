@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, doublePrecision, foreignKey, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 
 export const registryEntry = pgTable(
   'registry_entry',
@@ -229,6 +229,50 @@ export const bucketVersion = pgTable(
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
   (t) => [unique('bucket_version_bucket_id_number_key').on(t.bucketId, t.number)],
+)
+
+/**
+ * The bucket links in a roadmap version's document: which bucket each linked step (`node`) or connector (`edge`) comes from. The document keeps the
+ * rest of the link (the master's id and the anchor) but not the bucket id, so no database id is stored in JSON, the database refuses to delete a bucket
+ * that anything links to, and "which roadmaps use this bucket" is a join. Links are merged back into the document whenever it is read.
+ */
+export const roadmapVersionLink = pgTable(
+  'roadmap_version_link',
+  {
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => roadmapVersion.id, { onDelete: 'cascade' }),
+    elementKind: text('element_kind').notNull(),
+    elementId: text('element_id').notNull(),
+    bucketId: uuid('bucket_id')
+      .notNull()
+      .references(() => bucket.id, { onDelete: 'restrict' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.elementKind, t.elementId] }),
+    index('roadmap_version_link_bucket_id_idx').on(t.bucketId),
+    check('roadmap_version_link_kind_check', sql`${t.elementKind} in ('node', 'edge')`),
+  ],
+)
+
+/** The same for a bucket version's document, since a bucket can link to the items of another. */
+export const bucketVersionLink = pgTable(
+  'bucket_version_link',
+  {
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => bucketVersion.id, { onDelete: 'cascade' }),
+    elementKind: text('element_kind').notNull(),
+    elementId: text('element_id').notNull(),
+    bucketId: uuid('bucket_id')
+      .notNull()
+      .references(() => bucket.id, { onDelete: 'restrict' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.elementKind, t.elementId] }),
+    index('bucket_version_link_bucket_id_idx').on(t.bucketId),
+    check('bucket_version_link_kind_check', sql`${t.elementKind} in ('node', 'edge')`),
+  ],
 )
 
 /**

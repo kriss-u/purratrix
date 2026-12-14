@@ -1,6 +1,7 @@
 import { MAX_REF_DEPTH, hasLinks, parseRoadmapDoc, type BucketInput } from '@purratrix/graph-core'
 import { and, eq, inArray } from 'drizzle-orm'
 import { bucket, bucketVersion, db } from './db.ts'
+import { withLinks } from './docLinks.ts'
 
 /** The buckets a document links to (a step's or connector's `ref`), by id. */
 function linkedBucketIds(doc: unknown): string[] {
@@ -17,15 +18,18 @@ export async function bucketsForDoc(doc: unknown): Promise<Map<string, BucketInp
   const out = new Map<string, BucketInput>()
   let wanted = linkedBucketIds(doc)
   for (let level = 0; level < MAX_REF_DEPTH && wanted.length; level++) {
-    const rows = await db
-      .select({ id: bucket.id, title: bucket.title, doc: bucketVersion.doc })
-      .from(bucket)
-      .innerJoin(bucketVersion, and(eq(bucketVersion.bucketId, bucket.id), eq(bucketVersion.state, 'published')))
-      .where(and(inArray(bucket.id, wanted), eq(bucket.state, 'active')))
+    const rows = await withLinks(
+      'bucket',
+      await db
+        .select({ id: bucketVersion.id, bucketId: bucket.id, title: bucket.title, doc: bucketVersion.doc })
+        .from(bucket)
+        .innerJoin(bucketVersion, and(eq(bucketVersion.bucketId, bucket.id), eq(bucketVersion.state, 'published')))
+        .where(and(inArray(bucket.id, wanted), eq(bucket.state, 'active'))),
+    )
     const next: string[] = []
     for (const r of rows) {
       const parsed = parseRoadmapDoc(r.doc)
-      out.set(r.id, { id: r.id, title: r.title, doc: parsed })
+      out.set(r.bucketId, { id: r.bucketId, title: r.title, doc: parsed })
       if (hasLinks(parsed)) next.push(...linkedBucketIds(parsed))
     }
     wanted = [...new Set(next)].filter((id) => !out.has(id))

@@ -1,11 +1,12 @@
 import { parseRoadmapDoc, resolveRefs, RoadmapDoc, type BucketInput, type RoadmapDocT } from '@purratrix/graph-core'
 import { GraphQLError } from 'graphql'
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
-import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion } from '../db.ts'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import { bucket, bucketVersion, db, roadmapPublished, roadmapVersion, roadmapVersionLink } from '../db.ts'
 import { compileStored, emptyDoc } from '../drafts.ts'
 import { slugify } from '../categories.ts'
 import { roadmapTermDates } from '../terms.ts'
 import { bucketsForDoc } from '../buckets.ts'
+import { splitLinks, versionsLinking, withLinks, withLinksOne, writeLinks } from '../docLinks.ts'
 
 const MESSAGE = {
   notFound: 'Bucket not found',
@@ -29,16 +30,20 @@ export function bucketProblems(doc: RoadmapDocT, buckets: Map<string, BucketInpu
   return [...new Set(out)]
 }
 
-/** Returns the bucket's draft, creating it from the newest version (or from an empty document). */
+/** Returns the bucket's draft, with its links read back into the document, creating it from the newest version (or from an empty document). */
 export async function getOrCreateBucketDraft(bucketId: string) {
   const [found] = await db.select().from(bucket).where(eq(bucket.id, bucketId)).limit(1)
   if (!found) throw new GraphQLError(MESSAGE.notFound, { extensions: { code: 'NOT_FOUND' } })
   const [existing] = await db.select().from(bucketVersion).where(and(eq(bucketVersion.bucketId, bucketId), eq(bucketVersion.state, 'draft'))).limit(1)
-  if (existing) return existing
-  const [latest] = await db.select().from(bucketVersion).where(eq(bucketVersion.bucketId, bucketId)).orderBy(desc(bucketVersion.number)).limit(1)
+  if (existing) return (await withLinksOne('bucket', existing))!
+  const latest = await withLinksOne('bucket', (await db.select().from(bucketVersion).where(eq(bucketVersion.bucketId, bucketId)).orderBy(desc(bucketVersion.number)).limit(1))[0])
   const doc = latest ? parseRoadmapDoc(latest.doc) : { ...emptyDoc(), items: [] }
-  const [created] = await db.insert(bucketVersion).values({ bucketId, number: (latest?.number ?? 0) + 1, state: 'draft', doc }).returning()
-  return created!
+  return db.transaction(async (tx) => {
+    const stored = splitLinks(doc)
+    const [created] = await tx.insert(bucketVersion).values({ bucketId, number: (latest?.number ?? 0) + 1, state: 'draft', doc: stored.doc }).returning()
+    await writeLinks(tx, 'bucket', created!.id, stored.links)
+    return { ...created!, doc }
+  })
 }
 
 /** Creates a bucket with a unique web-safe slug and an empty draft. */
@@ -65,25 +70,29 @@ export async function listBuckets() {
   return out
 }
 
-/** The roadmaps that link to a bucket, in their draft, their published version or both. */
+/** The roadmaps that link to a bucket, in their draft, their published version or both. Older versions do not count. */
 export async function bucketUsage(bucketId: string) {
-  const result = await db.execute<{ roadmap_id: string; state: string }>(sql`
-    SELECT DISTINCT roadmap_id, state FROM roadmap_version
-    WHERE state IN ('draft', 'published')
-      AND jsonb_path_exists(doc, '$.nodes[*].ref ? (@.bucketId == $b)', jsonb_build_object('b', ${bucketId}::text))`)
-  return [...new Set(result.rows.map((r) => r.roadmap_id))]
+  const rows = await db
+    .selectDistinct({ roadmapId: roadmapVersion.roadmapId })
+    .from(roadmapVersionLink)
+    .innerJoin(roadmapVersion, eq(roadmapVersion.id, roadmapVersionLink.versionId))
+    .where(and(eq(roadmapVersionLink.bucketId, bucketId), inArray(roadmapVersion.state, ['draft', 'published'])))
+  return rows.map((r) => r.roadmapId)
 }
 
 /** The newest published version of every active bucket, with the items each offers, for the import picker. Each document has its own links read. */
 export async function publishedBuckets() {
-  const rows = await db
-    .select({ id: bucket.id, title: bucket.title, doc: bucketVersion.doc })
-    .from(bucket)
-    .innerJoin(bucketVersion, and(eq(bucketVersion.bucketId, bucket.id), eq(bucketVersion.state, 'published')))
-    .where(eq(bucket.state, 'active'))
-    .orderBy(asc(bucket.title))
-  const all = new Map(rows.map((r) => [r.id, { id: r.id, title: r.title, doc: parseRoadmapDoc(r.doc) }] as const))
-  return rows.map((r) => ({ id: r.id, title: r.title, doc: resolveRefs(all.get(r.id)!.doc, all).doc }))
+  const rows = await withLinks(
+    'bucket',
+    await db
+      .select({ id: bucketVersion.id, bucketId: bucket.id, title: bucket.title, doc: bucketVersion.doc })
+      .from(bucket)
+      .innerJoin(bucketVersion, and(eq(bucketVersion.bucketId, bucket.id), eq(bucketVersion.state, 'published')))
+      .where(eq(bucket.state, 'active'))
+      .orderBy(asc(bucket.title)),
+  )
+  const all = new Map(rows.map((r) => [r.bucketId, { id: r.bucketId, title: r.title, doc: parseRoadmapDoc(r.doc) }] as const))
+  return rows.map((r) => ({ id: r.bucketId, title: r.title, doc: resolveRefs(all.get(r.bucketId)!.doc, all).doc }))
 }
 
 /** Saves a bucket's draft if the caller's revision is current. Throws a CONFLICT error otherwise. */
@@ -93,22 +102,33 @@ export async function saveBucketDraft(bucketId: string, input: unknown, baseRev:
     throw new GraphQLError(`Invalid document: ${parsed.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`, { extensions: { code: 'BAD_USER_INPUT' } })
   }
   const draft = await getOrCreateBucketDraft(bucketId)
-  const updated = await db
-    .update(bucketVersion)
-    .set({ doc: parsed.data, rev: sql`${bucketVersion.rev} + 1` })
-    .where(and(eq(bucketVersion.id, draft.id), eq(bucketVersion.rev, baseRev)))
-    .returning({ id: bucketVersion.id })
+  const updated = await db.transaction(async (tx) => {
+    const stored = splitLinks(parsed.data)
+    const rows = await tx
+      .update(bucketVersion)
+      .set({ doc: stored.doc, rev: sql`${bucketVersion.rev} + 1` })
+      .where(and(eq(bucketVersion.id, draft.id), eq(bucketVersion.rev, baseRev)))
+      .returning({ id: bucketVersion.id })
+    if (rows.length) await writeLinks(tx, 'bucket', draft.id, stored.links)
+    return rows
+  })
   if (updated.length === 0) throw new GraphQLError('The draft changed since you loaded it', { extensions: { code: 'CONFLICT' } })
   return { rev: baseRev + 1, problems: bucketProblems(parsed.data, await bucketsForDoc(parsed.data)) }
 }
 
 /** Compiles the published roadmaps that link to a bucket again, using `candidate` in place of its published version when given. Returns each roadmap's new graph and whether it still compiles. */
 async function compileDependants(bucketId: string, candidate?: BucketInput) {
-  const rows = await db
-    .select({ roadmapId: roadmapVersion.roadmapId, versionId: roadmapVersion.id, doc: roadmapVersion.doc })
-    .from(roadmapPublished)
-    .innerJoin(roadmapVersion, eq(roadmapVersion.id, roadmapPublished.versionId))
-    .where(sql`jsonb_path_exists(${roadmapVersion.doc}, '$.nodes[*].ref ? (@.bucketId == $b)', jsonb_build_object('b', ${bucketId}::text))`)
+  const linking = await versionsLinking('roadmap', bucketId)
+  const rows = linking.length
+    ? await withLinks(
+        'roadmap',
+        await db
+          .select({ id: roadmapVersion.id, roadmapId: roadmapVersion.roadmapId, doc: roadmapVersion.doc })
+          .from(roadmapPublished)
+          .innerJoin(roadmapVersion, eq(roadmapVersion.id, roadmapPublished.versionId))
+          .where(inArray(roadmapVersion.id, linking)),
+      )
+    : []
   const out = []
   for (const r of rows) {
     const buckets = await bucketsForDoc(r.doc)
