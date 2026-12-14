@@ -27,15 +27,25 @@ const SetValuesMutation = graphql(`
   }
 `)
 
+/** An account as the Users page lists it. */
 export type UserRow = {
+  /** Its public id. */
   id: string
+  /** The person's email address. */
   email: string
+  /** What they asked to be called. */
   name: string
+  /** Roles granted here. */
   roles: string[]
+  /** Roles the identity provider asserted at their last sign-in. */
   providerRoles: string[]
+  /** Whether the account is disabled. */
   disabled: boolean
+  /** When they last signed in, as an ISO time; empty if never. */
   lastSignInAt?: string | null
+  /** When the account was made, as an ISO time. */
   createdAt: string
+  /** Their attribute values, unchecked as they arrive. */
   answers?: unknown
 }
 

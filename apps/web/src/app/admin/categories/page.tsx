@@ -41,6 +41,7 @@ const CategoriesQuery = graphql(`
   }
 `)
 
+/** Rendered on every request, since what it shows depends on who is signed in and on data that changes. */
 export const dynamic = 'force-dynamic'
 
 /**

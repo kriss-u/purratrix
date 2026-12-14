@@ -4,26 +4,57 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { docToFlow, type FlowEdge, type FlowNode } from '../flow'
 import { AUTOSAVE_DELAY_MS } from '../editorConstants'
 import type { SaveStatus } from '../editorTypes'
-import type { useEditorBackend } from '../useEditorBackend'
+import type { EditorBackend } from '../useEditorBackend'
 
-type Args = {
-  backend: ReturnType<typeof useEditorBackend>
+/** What `useAutosave` needs from the editor. */
+export type AutosaveArgs = {
+  /** The calls that save. */
+  backend: EditorBackend
+  /** The document as JSON; a change starts the save timer. */
   docJson: string
+  /** The latest JSON, read when the save actually happens. */
   latestJson: MutableRefObject<string>
+  /** Whether the document passes the schema. An invalid one is not sent. */
   valid: boolean
+  /** The document the editor opened with, as JSON. */
   initialJson: string
+  /** The draft's revision when the editor opened. */
   rev: number
+  /** The last saved document, which a revert goes back to. */
   base: MutableRefObject<RoadmapDocT>
+  /** The node types, for redrawing the canvas on a revert. */
   registry: Registry
+  /** Changes the canvas nodes. */
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  /** Changes the canvas edges. */
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
+}
+
+/** What `useAutosave` gives the editor. */
+export type Autosave = {
+  /** Where saving stands, for the header. */
+  status: SaveStatus
+  /** What the server found when it last compiled the draft. */
+  serverIssues: CompileIssue[] | null
+  /** Saves now, after any save in flight. */
+  save: () => Promise<void>
+  /** The draft's current revision. */
+  revRef: MutableRefObject<number>
+  /** The chain of saves, to wait on. */
+  queue: MutableRefObject<Promise<void>>
+  /** Set while the draft is being discarded, so nothing is saved meanwhile. */
+  discarding: MutableRefObject<boolean>
+  /** Goes back to the last saved document. Returns whether it did. */
+  revertToSaved: () => boolean
+  /** Whether there is anything unsaved to go back from. */
+  canRevert: boolean
 }
 
 /**
  * Saves the document a moment after it stops changing. Saves are chained so they never overlap, and the server's revision is tracked so a
  * stale editor is told ("conflict") rather than overwriting someone else's work.
  */
-export function useAutosave({ backend, docJson, latestJson, valid, initialJson, rev, base, registry, setNodes, setEdges }: Args) {
+export function useAutosave({ backend, docJson, latestJson, valid, initialJson, rev, base, registry, setNodes, setEdges }: AutosaveArgs): Autosave {
   const [status, setStatus] = useState<SaveStatus>('saved')
   const [serverIssues, setServerIssues] = useState<CompileIssue[] | null>(null)
   const revRef = useRef(rev)

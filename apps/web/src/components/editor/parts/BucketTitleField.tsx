@@ -3,15 +3,20 @@ import { useRef, useState } from 'react'
 import { isMacNow, matches } from '@/lib/shortcuts'
 import type { Banner } from '../editorTypes'
 
-type Props = {
+/** What the `BucketTitleField` takes. */
+export type BucketTitleFieldProps = {
+  /** The bucket's title. */
   initialTitle: string
+  /** Whether the bucket has a published version. */
   published: boolean
+  /** Saves a new title; left out where renaming is not allowed. */
   rename?: (title: string) => Promise<unknown>
+  /** Shows a message across the top. */
   onBanner: (banner: Banner) => void
 }
 
 /** The sidebar header when a bucket is being edited: its name (renamed in place) and a note on items. */
-export function BucketTitleField({ initialTitle, published, rename, onBanner }: Props) {
+export function BucketTitleField({ initialTitle, published, rename, onBanner }: BucketTitleFieldProps) {
   const [title, setTitle] = useState(initialTitle)
   const savedTitle = useRef(initialTitle)
 

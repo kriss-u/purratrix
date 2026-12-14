@@ -1,8 +1,20 @@
+import type { Point } from '@purratrix/graph-core'
 import { type FlowNode, type StepData, parentOffset } from './flow'
 
-type Point = { x: number; y: number }
 
-export type DropHint = { x: number; y: number; text: string; before?: string; key?: 'alt' }
+/** A short message beside what a dragged item would attach to. */
+export type DropHint = {
+  /** Where it is centred, in canvas coordinates. */
+  x: number
+  /** Where its bottom edge sits, in canvas coordinates. */
+  y: number
+  /** What it says (after the key, when there is one). */
+  text: string
+  /** Words before the key, such as "Hold". */
+  before?: string
+  /** A key drawn as a key cap: `alt` is shown as Alt, or Option on a Mac. */
+  key?: 'alt'
+}
 
 /**
  * The short message shown beside whatever a dragged item would attach to, placed in canvas coordinates. Null when there is nothing to say.

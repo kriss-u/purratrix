@@ -2,21 +2,56 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'
 import type { Banner, EditorProps } from '../editorTypes'
 import type { TermState } from '../RegistryContext'
-import type { useEditorBackend } from '../useEditorBackend'
+import type { EditorBackend } from '../useEditorBackend'
 
-type Args = {
+/** What `usePublishing` needs from the editor. */
+export type PublishingArgs = {
+  /** What the editor opened with. */
   props: EditorProps
+  /** Whether a bucket is being edited. */
   isBucket: boolean
-  backend: ReturnType<typeof useEditorBackend>
+  /** The calls that save, publish and discard. */
+  backend: EditorBackend
+  /** Saves pending changes now. */
   save: () => Promise<void>
+  /** The draft's current revision, which publishing moves to the new draft's. */
   revRef: MutableRefObject<number>
+  /** The chain of saves in flight, to wait for before publishing or discarding. */
   queue: MutableRefObject<Promise<void>>
+  /** Set while discarding, so autosave holds off. */
   discarding: MutableRefObject<boolean>
+  /** Updates the term state: publishing locks the dates. */
   setTermState: Dispatch<SetStateAction<TermState>>
 }
 
+/** What `usePublishing` gives the editor. */
+export type Publishing = {
+  /** The message across the top, if any. */
+  banner: Banner | null
+  /** Shows or clears it. */
+  setBanner: Dispatch<SetStateAction<Banner | null>>
+  /** The ids of steps off the route waiting for confirmation, if any. */
+  confirm: string[] | null
+  /** Opens or closes that confirmation. */
+  setConfirm: Dispatch<SetStateAction<string[] | null>>
+  /** Whether a version is published. */
+  published: boolean
+  /** Whether the "Discard draft" confirmation is open. */
+  confirmDiscard: boolean
+  /** Opens or closes it. */
+  setConfirmDiscard: Dispatch<SetStateAction<boolean>>
+  /** Throws the draft away and reloads from the published version. */
+  discardDraft: () => Promise<void>
+  /** Saves pending changes, then publishes. */
+  publish: (confirmHeldBack: boolean) => Promise<void>
+  /** Saves, then opens the draft preview in a new tab. */
+  openPreview: () => Promise<void>
+  /** Clears the banner and any open confirmation. */
+  clearMessages: () => void
+}
+
 /** Publishing, previewing and discarding the draft, with the banner and dialogs state that goes with them. */
-export function usePublishing({ props, isBucket, backend, save, revRef, queue, discarding, setTermState }: Args) {
+export function usePublishing({ props, isBucket, backend, save, revRef, queue, discarding, setTermState }: PublishingArgs): Publishing {
   const [banner, setBanner] = useState<Banner | null>(null)
   // The steps that are not on the route, when publishing needs the author to confirm leaving them out.
   const [confirm, setConfirm] = useState<string[] | null>(null)

@@ -13,34 +13,64 @@ import { placeLabel } from '@/lib/categories'
 import { accessLabel, type RoadmapAccess } from '@/lib/access'
 import { ConnectorRows, groupedStepTypes, StartEndRows } from '../../Legend'
 
-type Props = {
+/** A bucket's items, and how to change them. */
+export type BucketItemsControls = {
+  /** The items the bucket offers. */
+  items: NonNullable<RoadmapDocT['items']>
+  /** How many nodes are selected, which a new item is made from. */
+  selectedCount: number
+  /** Makes an item of the selected steps. Returns whether it did. */
+  onMake: (name: string) => boolean
+  /** Stops offering an item. */
+  onRemove: (id: string) => void
+  /** Renames an item. */
+  onRename: (id: string, name: string) => void
+}
+
+/** What the `PaletteSidebar` takes. */
+export type PaletteSidebarProps = {
+  /** Whether a bucket is being edited. */
   isBucket: boolean
+  /** The node and connector types. */
   registry: Registry
   /** Roadmap: the buckets items can be imported from. */
   buckets?: LibraryBucket[]
+  /** Imports an item from a bucket. Returns whether it did. */
   onImport?: (bucketId: string, itemId: string) => boolean
   /** Bucket: the items it offers and how to change them. */
-  bucketItems?: { items: NonNullable<RoadmapDocT['items']>; selectedCount: number; onMake: (name: string) => boolean; onRemove: (id: string) => void; onRename: (id: string, name: string) => void }
+  bucketItems?: BucketItemsControls
+  /** Whether a version is published. */
   published: boolean
+  /** The palette item picked by clicking it, if any. */
   armed: string | null
   /** The stored key that picks each node type (after the node leader key), by node type key. */
   chords?: Record<string, string>
+  /** Arms an item, or puts it down. */
   onToggle: (key: string) => void
+  /** Starts dragging an item. */
   onDragStart: (key: string) => void
   // Roadmap header
+  /** Where the roadmap is listed, top first. */
   categoryPath: string[]
+  /** The roadmap's term and dates. */
   termState: TermState
+  /** Opens the term dialog. */
   onOpenTerm: () => void
+  /** Who can open the roadmap. */
   access: RoadmapAccess
+  /** Opens the access dialog. */
   onOpenAccess: () => void
   // Block header
+  /** The bucket's title. */
   bucketTitle: string
+  /** Saves the bucket's new title. */
   rename?: (title: string) => Promise<unknown>
+  /** Shows a message across the top. */
   onBanner: (banner: Banner) => void
 }
 
 /** The left column: what is being edited (roadmap term or block title) and the palette of things to add to the map. */
-export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketItems, published, armed, chords, onToggle, onDragStart, categoryPath, termState, onOpenTerm, access, onOpenAccess, bucketTitle, rename, onBanner }: Props) {
+export function PaletteSidebar({ isBucket, registry, buckets, onImport, bucketItems, published, armed, chords, onToggle, onDragStart, categoryPath, termState, onOpenTerm, access, onOpenAccess, bucketTitle, rename, onBanner }: PaletteSidebarProps) {
   // Grouped like the legend (main route, tasks under a step, notes and goals, grouping). Shared blocks are added from "Import" below, not placed empty.
   const groups = groupedStepTypes(registry)
     .map((g) => ({ ...g, types: g.types.filter((s) => !OVERLAY_TYPES.includes(s.key) && !LEGACY_MARKER_TYPES.includes(s.key) && s.key !== BLOCK_TYPE_KEY) }))

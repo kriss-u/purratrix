@@ -5,7 +5,27 @@ import type { ReactNode } from 'react'
 import { ChevronDownIcon } from './editor/icons'
 
 /** What the tree drawing needs to know about a category. */
-export type TreeNode = { id: string; parentId?: string | null; depth: number }
+export type TreeNode = {
+  /** The category's id. */
+  id: string
+  /** The category above it; empty at the top. */
+  parentId?: string | null
+  /** How deep it is: 1 at the top. */
+  depth: number
+}
+
+/** How a row is drawn in the tree: what each column left of it shows. */
+export type TreeGuide = 'line' | 'none' | 'tee' | 'end'
+
+/** What `treeLayout` works out for the rows. */
+export type TreeLayout<T extends TreeNode> = {
+  /** Whether a row has categories under it. */
+  hasChildren: (r: T) => boolean
+  /** For each column left of the row: 'line' (pass straight down), 'none', 'tee' (elbow, line continues) or 'end' (elbow, last sibling). */
+  guides: (r: T) => TreeGuide[]
+  /** Whether any category above the row is collapsed, so the row is hidden. */
+  hidden: (r: T, collapsed: Set<string>) => boolean
+}
 
 /** Width of one level of the tree, in pixels. Indents are exact pixels, so every level steps in by the same amount. */
 const STEP = 22
@@ -15,7 +35,7 @@ const STEP = 22
  * a straight line where an ancestor still has siblings to come, and in the last column an elbow into the row, carried on down when the row itself
  * has a next sibling.
  */
-export function treeLayout<T extends TreeNode>(rows: T[]) {
+export function treeLayout<T extends TreeNode>(rows: T[]): TreeLayout<T> {
   const byId = new Map(rows.map((r) => [r.id, r]))
   const kids = new Map<string | null, T[]>()
   for (const r of rows) kids.set(r.parentId ?? null, [...(kids.get(r.parentId ?? null) ?? []), r])
@@ -30,12 +50,10 @@ export function treeLayout<T extends TreeNode>(rows: T[]) {
   }
   return {
     hasChildren: (r: T) => (kids.get(r.id)?.length ?? 0) > 0,
-    /** For each column left of the row: 'line' (pass straight down), 'none', 'tee' (elbow, line continues) or 'end' (elbow, last sibling). */
-    guides: (r: T): ('line' | 'none' | 'tee' | 'end')[] => {
+    guides: (r: T): TreeGuide[] => {
       const c = chain(r)
       return c.slice(1).map((n, i) => (i === c.length - 2 ? (hasNext(n) ? 'tee' : 'end') : hasNext(n) ? 'line' : 'none'))
     },
-    /** Whether any category above the row is collapsed, so the row is hidden. */
     hidden: (r: T, collapsed: Set<string>) => chain(r).slice(0, -1).some((a) => collapsed.has(a.id)),
   }
 }

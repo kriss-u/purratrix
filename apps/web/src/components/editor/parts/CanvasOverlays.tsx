@@ -2,7 +2,7 @@ import { Box, Button, Flex, Text } from '@chakra-ui/react'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useState } from 'react'
 import { type FlowNode, previewPath, defaultSize } from '../flow'
-import type { Registry } from '@purratrix/graph-core'
+import type { Registry, Point, Size } from '@purratrix/graph-core'
 import { Swatch } from '../../Legend'
 import type { DropHint } from '../dropHint'
 import { STAGE_KEY } from '../editorConstants'
@@ -41,8 +41,16 @@ function InfoIcon({ warn }: { warn?: boolean }) {
   )
 }
 
+/** What `PickBanner` takes. */
+export type PickBannerProps = {
+  /** Which end of the route is being picked. */
+  pick: LineKind
+  /** Stops picking. */
+  onCancel: () => void
+}
+
 /** Shown only while you are picking, because you asked to: it is never shown on its own, since the roadmap may still be a work in progress. */
-export function PickBanner({ pick, onCancel }: { pick: LineKind; onCancel: () => void }) {
+export function PickBanner({ pick, onCancel }: PickBannerProps) {
   return (
     <Flex
       position="absolute"
@@ -68,8 +76,20 @@ export function PickBanner({ pick, onCancel }: { pick: LineKind; onCancel: () =>
   )
 }
 
+/** What `GlueMarker` takes. */
+export type GlueMarkerProps = {
+  /** The spot, in canvas coordinates. */
+  point: Point
+  /** The viewport's x offset, in screen pixels. */
+  vx: number
+  /** The viewport's y offset, in screen pixels. */
+  vy: number
+  /** The viewport's zoom. */
+  zoom: number
+}
+
 /** Start and end lines are not connectors, so the spot a stage would glue to is marked here. */
-export function GlueMarker({ point, vx, vy, zoom }: { point: { x: number; y: number }; vx: number; vy: number; zoom: number }) {
+export function GlueMarker({ point, vx, vy, zoom }: GlueMarkerProps) {
   return (
     <Box
       position="absolute"
@@ -88,8 +108,22 @@ export function GlueMarker({ point, vx, vy, zoom }: { point: { x: number; y: num
   )
 }
 
+/** What `DropHintBubble` takes. */
+export type DropHintBubbleProps = {
+  /** What the dragged item would attach to, and where. */
+  hint: DropHint
+  /** The viewport's x offset, in screen pixels. */
+  vx: number
+  /** The viewport's y offset, in screen pixels. */
+  vy: number
+  /** The viewport's zoom. */
+  zoom: number
+  /** Whether to name the Mac modifier keys. */
+  isMac: boolean
+}
+
 /** The short message beside whatever a dragged item would attach to. */
-export function DropHintBubble({ hint, vx, vy, zoom, isMac }: { hint: DropHint; vx: number; vy: number; zoom: number; isMac: boolean }) {
+export function DropHintBubble({ hint, vx, vy, zoom, isMac }: DropHintBubbleProps) {
   return (
     <Box
       position="absolute"
@@ -122,8 +156,22 @@ export function DropHintBubble({ hint, vx, vy, zoom, isMac }: { hint: DropHint; 
   )
 }
 
+/** What `ArmedGhost` takes. */
+export type ArmedGhostProps = {
+  /** The palette item: a node type key, or the stage key. */
+  armed: string
+  /** The pointer, in canvas coordinates. */
+  ghost: Point
+  /** The viewport's zoom. */
+  zoom: number
+  /** The node types, for drawing the preview. */
+  registry: Registry
+  /** The size of a stage being drawn, or null before one is. */
+  size: Size | null
+}
+
 /** The preview that follows the cursor while a palette item is armed. */
-export function ArmedGhost({ armed, ghost, zoom, registry, size }: { armed: string; ghost: { x: number; y: number }; zoom: number; registry: Registry; size: { w: number; h: number } | null }) {
+export function ArmedGhost({ armed, ghost, zoom, registry, size }: ArmedGhostProps) {
   const isStage = armed === STAGE_KEY
   return (
     <Box
@@ -155,11 +203,21 @@ export const NOTICE_MS = 9000
 /** The fade-out at the end of either; it must match canvas-msg-out in editor.css. */
 const MSG_FADE_OUT_MS = 250
 
+/** What `CanvasNotice` takes. */
+export type CanvasNoticeProps = {
+  /** What it says. */
+  text: string
+  /** `info` for a rule just run into, `warning` for something to fix. */
+  tone?: 'info' | 'warning'
+  /** Closes it. */
+  onClose: () => void
+}
+
 /**
  * A message floating in the middle of the graph, for a rule the author has just run into (`info`) or something that needs fixing (`warning`). It is larger than the
  * shortcut labels and tinted, so it stands out from the white graph and from the other floating cards. It goes away by itself, or with the button.
  */
-export function CanvasNotice({ text, tone = 'info', onClose }: { text: string; tone?: 'info' | 'warning'; onClose: () => void }) {
+export function CanvasNotice({ text, tone = 'info', onClose }: CanvasNoticeProps) {
   const warn = tone === 'warning'
   return (
     <Flex
@@ -186,8 +244,14 @@ export function CanvasNotice({ text, tone = 'info', onClose }: { text: string; t
   )
 }
 
+/** What `ShortcutFlash` takes. */
+export type ShortcutFlashProps = {
+  /** What it says, such as "Hand tool". */
+  text: string
+}
+
 /** A brief label that confirms a keyboard shortcut ("Hand tool"), floating in the middle of the canvas, where the eyes are when a key is pressed. It is not interactive and goes away on its own. */
-export function ShortcutFlash({ text }: { text: string }) {
+export function ShortcutFlash({ text }: ShortcutFlashProps) {
   return (
     <Box
       className="canvas-msg"
@@ -215,10 +279,27 @@ export function ShortcutFlash({ text }: { text: string }) {
 }
 
 /** How a line being drawn looks: the same colour, width and dashes the finished connector will have, or (when its type is chosen from the steps) a plain thin line. */
-export type DrawStyle = { stroke: string; strokeWidth: number; strokeDasharray?: string }
+export type DrawStyle = {
+  /** The colour. */
+  stroke: string
+  /** The width, in canvas pixels. */
+  strokeWidth: number
+  /** The dash pattern, if any. */
+  strokeDasharray?: string
+}
+
+/** What `PreviewLine` takes. */
+export type PreviewLineProps = {
+  /** The SVG path, in canvas coordinates. */
+  path: string
+  /** How it looks. */
+  style: DrawStyle
+  /** True when already drawn inside React Flow's viewport (its own connection line), so no pan and zoom is added. */
+  inViewport?: boolean
+}
 
 /** A connector being drawn, in the connector's own look. `path` is in canvas coordinates, so it sits under the viewport's pan and zoom like a finished one. */
-export function PreviewLine({ path, style, inViewport }: { path: string; style: DrawStyle; /** True when already drawn inside React Flow's viewport (its own connection line), so no pan and zoom is added. */ inViewport?: boolean }) {
+export function PreviewLine({ path, style, inViewport }: PreviewLineProps) {
   const { getViewport } = useReactFlow()
   const { x, y, zoom } = getViewport()
   return (
@@ -228,13 +309,33 @@ export function PreviewLine({ path, style, inViewport }: { path: string; style: 
   )
 }
 
+/** A connection point that was clicked. */
+export type ClickedHandle = {
+  /** The step it is on. */
+  nodeId: string
+  /** Which of its connection points. */
+  handleId: string
+}
+
+/** What `ClickConnectLine` takes. */
+export type ClickConnectLineProps = {
+  /** The canvas nodes, to route around. */
+  nodes: FlowNode[]
+  /** The connection point that was clicked. */
+  from: ClickedHandle
+  /** The step under the pointer, if any. */
+  overId: string | null
+  /** How it looks. */
+  style: DrawStyle
+}
+
 /**
  * The line from a connection point that was clicked to the pointer, for a connector that waits for its second click. (React Flow draws a line only while a
  * connection is dragged, not while it waits for a click.) It is routed as a finished connector would be, around the steps in between.
  */
-export function ClickConnectLine({ nodes, from, overId, style }: { nodes: FlowNode[]; from: { nodeId: string; handleId: string }; overId: string | null; style: DrawStyle }) {
+export function ClickConnectLine({ nodes, from, overId, style }: ClickConnectLineProps) {
   const rf = useReactFlow()
-  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
+  const [pointer, setPointer] = useState<Point | null>(null)
   useEffect(() => {
     const onMove = (e: PointerEvent) => setPointer(rf.screenToFlowPosition({ x: e.clientX, y: e.clientY }))
     window.addEventListener('pointermove', onMove)
@@ -249,8 +350,26 @@ export function ClickConnectLine({ nodes, from, overId, style }: { nodes: FlowNo
   )
 }
 
+/** What `LeaderHint` takes. */
+export type LeaderHintProps = {
+  /** The leader key pressed. */
+  leader: string
+  /** What the keys after it do, such as "Add a node type". */
+  title: string
+  /** Each key that can follow, with what it picks. */
+  options: LeaderOption[]
+}
+
+/** A key that can follow a leader key. */
+export type LeaderOption = {
+  /** The key. */
+  shortcut: string
+  /** What it picks. */
+  name: string
+}
+
 /** What waits on screen after a leader key: the keys pressed so far, and every key that can follow it. Esc cancels. */
-export function LeaderHint({ leader, title, options }: { leader: string; title: string; options: { shortcut: string; name: string }[] }) {
+export function LeaderHint({ leader, title, options }: LeaderHintProps) {
   const cap = (k: string) => (
     <Box as="kbd" display="inline-flex" alignItems="center" justifyContent="center" minW="6" h="6" px="1.5" fontSize="xs" fontFamily="inherit" fontWeight="semibold" bg="whiteAlpha.200" color="white" borderWidth="1px" borderColor="whiteAlpha.400" borderBottomWidth="2px" borderRadius="sm">
       {k}

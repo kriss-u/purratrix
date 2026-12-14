@@ -10,15 +10,25 @@ import { daysFromToday } from './dates'
 import { LinksField } from './LinksField'
 import { TextField } from './TextField'
 
-type Props = {
+/** What the `StepPanel` takes. */
+export type StepPanelProps = {
+  /** The step. */
   node: FlowNode
+  /** The canvas nodes. */
   nodes: FlowNode[]
+  /** The node and connector types. */
   registry: Registry
+  /** Whether the step is off the route. */
   offRoute: boolean
+  /** Changes the step. */
   onStep: (id: string, patch: Partial<StepData>) => void
+  /** Changes what the step says. */
   onContent: (id: string, patch: Partial<StepData['content']>) => void
+  /** Spreads the steps inside a group evenly. */
   onDistribute: (id: string) => void
+  /** Removes a group, leaving its steps where they are. */
   onUngroup: (id: string) => void
+  /** Deletes the step. */
   onDelete: () => void
 }
 
@@ -44,7 +54,7 @@ function OffRouteNotice({ d, onChange }: { d: StepData; onChange: (anytime: bool
 }
 
 /** The fields only a plain step has (not a group): details, who it is for, deadline, last checked and links. */
-function StepContentFields({ node, nodes, d, registry, onContent }: { node: FlowNode; nodes: FlowNode[]; d: StepData; registry: Registry; onContent: Props['onContent'] }) {
+function StepContentFields({ node, nodes, d, registry, onContent }: { node: FlowNode; nodes: FlowNode[]; d: StepData; registry: Registry; onContent: StepPanelProps['onContent'] }) {
   const c = d.content
   return (
     <>
@@ -84,7 +94,7 @@ function StepContentFields({ node, nodes, d, registry, onContent }: { node: Flow
 }
 
 /** The panel for a step or group: type, title, fitting, content fields and size. */
-export function StepPanel({ node, nodes, registry, offRoute, onStep, onContent, onDistribute, onUngroup, onDelete }: Props) {
+export function StepPanel({ node, nodes, registry, offRoute, onStep, onContent, onDistribute, onUngroup, onDelete }: StepPanelProps) {
   const d = node.data as StepData
   const isContainer = CONTAINER_TYPES.includes(d.typeKey)
   return (

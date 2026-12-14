@@ -22,14 +22,23 @@ const UnpublishMutation = graphql(`
   }
 `)
 
+/** A roadmap as the admin's list shows it. */
 export type RoadmapRow = {
+  /** Its public id. */
   id: string
+  /** Its address, `/roadmaps/<slug>`. */
   slug: string
+  /** Its title. */
   title: string
+  /** The category it is in. */
   categoryId: string
+  /** Where it is listed, top of the tree first. */
   categoryPath: string[]
+  /** Its term, unchecked as it arrives. */
   term: unknown
+  /** Whether a version is published. */
   isPublished: boolean
+  /** Whether its published version has steps off the route that an editor should look at. */
   needsReview: boolean
   /** Who can open it: public, signedIn or cohorts. */
   access: string

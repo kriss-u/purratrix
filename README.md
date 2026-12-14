@@ -78,11 +78,11 @@ The full guide covers TLS options, connecting your organisation's SAML/OIDC/LDAP
 
 ## Reference docs
 
-The reference for `graph-core` and the API is generated from the doc comments in the source, with this README and the guides in `docs/` as its
+The reference for `graph-core`, the API and the web app is generated from the doc comments in the source, with this README and the guides in `docs/` as its
 first pages.
 
 ```
-pnpm docs          # builds the site into build/docs
+pnpm docs:build    # builds the site into build/docs
 pnpm docs:check    # fails if any exported symbol has no doc comment
 ```
 

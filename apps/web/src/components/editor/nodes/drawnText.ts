@@ -1,9 +1,25 @@
 import type { CSSProperties } from 'react'
-import { hasDrawnIcon, plainWeight, type NodeSpec } from '@purratrix/graph-core'
+import { hasDrawnIcon, plainWeight, type Box, type NodeSpec } from '@purratrix/graph-core'
 
 /** The font a piece of text is really drawn in, read from the page, so editing it in place can use exactly the same one. */
-export type DrawnFont = { family: string; size: string; weight: string; style: string; stretch: string; color: string; letterSpacing: string }
+export type DrawnFont = {
+  /** The font family. */
+  family: string
+  /** The size, as CSS gives it (`14px`). */
+  size: string
+  /** The weight. */
+  weight: string
+  /** Normal or italic. */
+  style: string
+  /** The stretch. */
+  stretch: string
+  /** The colour: the SVG fill, or the CSS colour. */
+  color: string
+  /** The letter spacing. */
+  letterSpacing: string
+}
 
+/** Reads the font an element is drawn in, or undefined without one. */
 export function readFont(el: Element | null): DrawnFont | undefined {
   if (!el) return undefined
   const s = getComputedStyle(el)
@@ -11,8 +27,9 @@ export function readFont(el: Element | null): DrawnFont | undefined {
 }
 
 /** Where the drawn title sits inside its node (the box around all of its lines), in the node's own pixels. */
-export type TextBox = { x: number; y: number; w: number; h: number }
+export type TextBox = Box
 
+/** Measures the drawn title inside a node's SVG, or undefined when it has none. */
 export function readTextBox(root: Element | null): TextBox | undefined {
   const parts = [...(root?.querySelectorAll('.rm-title') ?? [])] as unknown as SVGGraphicsElement[]
   if (parts.length === 0) return undefined
@@ -22,6 +39,7 @@ export function readTextBox(root: Element | null): TextBox | undefined {
   return { x, y, w: Math.max(...boxes.map((b) => b.x + b.width)) - x, h: Math.max(...boxes.map((b) => b.y + b.height)) - y }
 }
 
+/** The CSS that sets a font as it was read, caret colour included; nothing for no font. */
 export const fontStyle = (f: DrawnFont | undefined): CSSProperties => (f ? { fontFamily: f.family, fontSize: f.size, fontWeight: f.weight, fontStyle: f.style, fontStretch: f.stretch, color: f.color, letterSpacing: f.letterSpacing, caretColor: f.color } : {})
 
 /**

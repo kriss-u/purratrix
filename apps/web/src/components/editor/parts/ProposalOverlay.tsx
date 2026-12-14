@@ -2,12 +2,11 @@
 
 import { useQuery } from '@apollo/client/react'
 import { Box, Button, Flex, Text } from '@chakra-ui/react'
-import { compileRoadmap, MARK_COLORS, type ChangeMark, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
+import { compileRoadmap, MARK_COLORS, type BucketInput, type ChangeMark, type Registry, type RoadmapDocT } from '@purratrix/graph-core'
 import { useMemo } from 'react'
 import { graphql } from '@/gql'
 import { RoadmapViewer } from '../../RoadmapViewer'
 
-type CompileOptions = NonNullable<Parameters<typeof compileRoadmap>[1]>
 
 const PreviewQuery = graphql(`
   query AssistantRunPreview($id: PublicID!) {
@@ -19,15 +18,21 @@ const PreviewQuery = graphql(`
   }
 `)
 
-type Props = {
+/** What the `ProposalOverlay` takes. */
+export type ProposalOverlayProps = {
+  /** The assistant run's public id. */
   runId: string
   /** The run is still working: look for a newer working copy every second and a half. */
   live: boolean
   /** A draft run replaces the whole roadmap, so nothing is marked; a revision marks what it adds and changes. */
   replaces: boolean
+  /** The node and connector types. */
   registry: Registry
-  termDates: CompileOptions['termDates']
-  buckets: CompileOptions['buckets']
+  /** The date of each kind of deadline for the term, by key. */
+  termDates?: Record<string, string>
+  /** The published buckets the roadmap links to. */
+  buckets?: Map<string, BucketInput>
+  /** Takes the overlay away. */
   onHide: () => void
 }
 
@@ -35,7 +40,7 @@ type Props = {
  * The assistant's proposal drawn over the editor's canvas, read-only, with the same renderer as the public page. It covers the canvas, so the draft
  * can't be edited underneath while it is shown; the draft itself is never changed from here.
  */
-export function ProposalOverlay({ runId, live, replaces, registry, termDates, buckets, onHide }: Props) {
+export function ProposalOverlay({ runId, live, replaces, registry, termDates, buckets, onHide }: ProposalOverlayProps) {
   const { data, error } = useQuery(PreviewQuery, { variables: { id: runId }, pollInterval: live ? 1500 : 0, fetchPolicy: 'network-only' })
   const preview = data?.assistantRunPreview ?? null
   const doc = (preview?.doc ?? null) as RoadmapDocT | null

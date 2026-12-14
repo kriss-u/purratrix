@@ -5,18 +5,26 @@ import { SidePicker, type Side } from '../SidePicker'
 import { DeleteButton } from '../StageControls'
 import { ConnectorStyleSelect } from './ConnectorStyleSelect'
 
-type Props = {
+/** What the `ConnectorPanel` takes. */
+export type ConnectorPanelProps = {
+  /** The connector. */
   edge: FlowEdge
+  /** The canvas nodes. */
   nodes: FlowNode[]
+  /** The node and connector types. */
   registry: Registry
+  /** Changes the connector's type. */
   onConnector: (id: string, key: string) => void
+  /** Chooses the side of a step the connector leaves from or arrives at. */
   onEdgeSide: (id: string, end: 'source' | 'target', side: Side) => void
+  /** Hands the connector back to automatic routing. */
   onEdgeAuto: (id: string) => void
+  /** Deletes the connector. */
   onDelete: () => void
 }
 
 /** The panel for a selected connector: its style, the sides it leaves and arrives at, and a way back to automatic routing. */
-export function ConnectorPanel({ edge, nodes, registry, onConnector, onEdgeSide, onEdgeAuto, onDelete }: Props) {
+export function ConnectorPanel({ edge, nodes, registry, onConnector, onEdgeSide, onEdgeAuto, onDelete }: ConnectorPanelProps) {
   const ends = [['source', 'Leaves from', edge.source, edge.sourceHandle], ['target', 'Arrives at', edge.target, edge.targetHandle]] as const
   return (
     <Stack gap="3.5" p="6">

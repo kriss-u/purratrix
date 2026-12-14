@@ -1,0 +1,7 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPointStrategy": "expand",
+  "entryPoints": ["src/app", "src/lib", "src/components", "src/proxy.ts"],
+  "exclude": ["**/*.test.ts", "**/*.test.tsx", "src/gql/**"],
+  "tsconfig": "tsconfig.json"
+}

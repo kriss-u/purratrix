@@ -4,23 +4,50 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { arrangeFlow, BUCKET_ROOT, distributeGroupItems, fitHeights, formatNodes, shrinkNodes, type Density, type FormatOptions, type FlowEdge, type FlowNode, autoRoute, autoSides, clearStages, fitGroups, makeRoomFor, placeStages, pushForLabels, resolveOverlaps, squareUpBends } from '../flow'
 
-type Args = {
+/** What `useCanvasLayout` needs from the editor. */
+export type CanvasLayoutArgs = {
+  /** The node types, for sizing. */
   registry: Registry
+  /** The canvas nodes. */
   nodes: FlowNode[]
+  /** The canvas edges. */
   edges: FlowEdge[]
+  /** Changes the canvas nodes. */
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  /** Changes the canvas edges. */
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
+  /** How much room Format leaves. */
   density: Density
+  /** The toolbar's Format choices. */
   format: FormatOptions
   /** The canvas is a bucket's: all its steps are fitted and spread, with no route (on a roadmap only groups are tidied). */
   isBucket: boolean
+  /** The last saved document, for what the canvas doesn't carry. */
   base: MutableRefObject<RoadmapDocT>
+}
+
+/** What `useCanvasLayout` gives the editor. */
+export type CanvasLayout = {
+  /** Moves the given steps off anything they overlap once the layout has settled. */
+  settle: (...ids: string[]) => void
+  /** Keeps the given steps where they were dropped and pushes what they overlap out of the way. */
+  makeRoom: (...ids: string[]) => void
+  /** Says a title is being typed, or has stopped being: connectors wait until it ends. */
+  typing: (on: boolean) => void
+  /** Whether a node is being dragged; groups settle when it is let go. */
+  dragging: boolean
+  /** Format: lays the whole canvas out again with the given density. */
+  arrangeAll: (d: Density) => void
+  /** Spreads the steps in one group evenly. */
+  distributeGroup: (groupId: string) => void
+  /** Resizes every step to its text. */
+  shrinkAll: () => void
 }
 
 /**
  * Keeps the canvas laid out: groups hug their steps, glued stages follow their connectors, and connectors are routed. Also holds the auto-arrange commands.
  */
-export function useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, density, format, isBucket, base }: Args) {
+export function useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, density, format, isBucket, base }: CanvasLayoutArgs): CanvasLayout {
   const rf = useReactFlow<FlowNode, FlowEdge>()
 
   // Steps that were just dropped, resized or added, to be moved off anything they now overlap once the layout has settled.
@@ -38,12 +65,6 @@ export function useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, de
     setSettleTick((t) => t + 1)
   }, [])
 
-  /**
-   * Tidies the layout without moving anything far: the steps on the route are lined up in rows in route order with even gaps, and the groups and
-   * notes joined to them are placed under them (see arrangeLayout). Stages that are not glued to a connector are glued to the nearest route one
-   * first, so they travel with the arrangement. Bends and connection points set by hand are discarded, since the steps have moved, and then every
-   * connector is routed again. It can be undone like any other change.
-   */
   /** Resizes the steps to their text, as double clicking their borders does (nothing is moved). Can be undone. */
   const shrinkAll = useCallback(() => {
     const next = shrinkNodes(nodes, registry)
@@ -52,6 +73,12 @@ export function useCanvasLayout({ registry, nodes, edges, setNodes, setEdges, de
     settle(...next.filter((n) => n.data.kind === 'step' && !n.parentId).map((n) => n.id))
   }, [nodes, registry, setNodes, settle])
 
+  /**
+   * Tidies the layout without moving anything far: the steps on the route are lined up in rows in route order with even gaps, and the groups and
+   * notes joined to them are placed under them (see arrangeLayout). Stages that are not glued to a connector are glued to the nearest route one
+   * first, so they travel with the arrangement. Bends and connection points set by hand are discarded, since the steps have moved, and then every
+   * connector is routed again. It can be undone like any other change.
+   */
   const arrangeAll = useCallback((d: Density) => {
     // A bucket's nodes are shrunk to their text first, if asked (its groups are shrunk after its steps are spread).
     // A bucket has no group around its steps, so its whole canvas is arranged as one group (and nothing else): connected steps lie along their connectors

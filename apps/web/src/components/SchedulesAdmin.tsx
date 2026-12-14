@@ -18,9 +18,51 @@ import {
   SetScheduleRuleMutation,
 } from './schedules/operations'
 
-export type PeriodRow = { key: string; name: string; description?: string | null; position: number; state: string; inUse: number }
-export type DeadlineTypeRow = { key: string; name: string; description?: string | null; position: number; state: string; inUse: number }
-export type ScheduleRow = { id: string; name: string; description?: string | null; rules: ScheduleRules; categories: number; roadmaps: number }
+/** A period as the page lists it. */
+export type PeriodRow = {
+  /** Its key, fixed once made. */
+  key: string
+  /** Its name. */
+  name: string
+  /** What it is for, if anyone wrote it. */
+  description?: string | null
+  /** Its place in the list. */
+  position: number
+  /** `active` or `archived`. */
+  state: string
+  /** How many roadmaps use it. */
+  inUse: number
+}
+/** A kind of deadline as the page lists it. */
+export type DeadlineTypeRow = {
+  /** Its key, fixed once made. */
+  key: string
+  /** Its name. */
+  name: string
+  /** What it is for, if anyone wrote it. */
+  description?: string | null
+  /** Its place in the list. */
+  position: number
+  /** `active` or `archived`. */
+  state: string
+  /** How many roadmaps use it. */
+  inUse: number
+}
+/** A schedule as the page lists it. */
+export type ScheduleRow = {
+  /** Its public id. */
+  id: string
+  /** Its name. */
+  name: string
+  /** What it is for, if anyone wrote it. */
+  description?: string | null
+  /** When each kind of deadline falls in each period. */
+  rules: ScheduleRules
+  /** How many categories name it themselves. */
+  categories: number
+  /** How many roadmaps name it themselves. */
+  roadmaps: number
+}
 
 /** The longest description the API takes. */
 const DESCRIPTION_MAX = 500

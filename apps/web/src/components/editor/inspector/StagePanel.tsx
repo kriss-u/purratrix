@@ -5,17 +5,24 @@ import { DeleteButton, GlueFields, LabelSidePicker, OrientationPicker, type Glue
 import { LengthStepper } from './LengthStepper'
 import { TextField } from './TextField'
 
-type Props = {
+/** What the `StagePanel` takes. */
+export type StagePanelProps = {
+  /** The stage. */
   node: FlowNode
+  /** The canvas nodes. */
   nodes: FlowNode[]
+  /** The canvas edges. */
   edges: FlowEdge[]
+  /** The node and connector types. */
   registry: Registry
+  /** Changes the stage. */
   onStage: (id: string, patch: Partial<StageData>) => void
+  /** Deletes the stage. */
   onDelete: () => void
 }
 
 /** The panel for a stage divider: label, direction, length, and the connector or line it is glued to. */
-export function StagePanel({ node, nodes, edges, registry, onStage, onDelete }: Props) {
+export function StagePanel({ node, nodes, edges, registry, onStage, onDelete }: StagePanelProps) {
   const d = node.data as StageData
   return (
     <Stack gap="3.5" p="6">

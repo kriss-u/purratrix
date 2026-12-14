@@ -7,7 +7,7 @@ const SESSION_COOKIES = ['__Host-purratrix_session', 'purratrix_session']
  * Sends visitors without a session cookie straight to sign-in instead of rendering an admin page that would only redirect. Authorization is
  * still decided by the API on every request; this only saves a round trip.
  */
-export function proxy(request: NextRequest) {
+export function proxy(request: NextRequest): NextResponse {
   const { pathname, search } = request.nextUrl
   const isAdmin = pathname.startsWith('/admin') && !pathname.startsWith('/admin/login')
   if (isAdmin && !SESSION_COOKIES.some((name) => request.cookies.has(name))) {
@@ -18,4 +18,11 @@ export function proxy(request: NextRequest) {
   return NextResponse.next()
 }
 
-export const config = { matcher: ['/admin/:path*'] }
+/** Where the proxy runs. */
+export const config: ProxyConfig = { matcher: ['/admin/:path*'] }
+
+/** Next's settings for the proxy. */
+export type ProxyConfig = {
+  /** The paths it runs on: only the admin pages. */
+  matcher: string[]
+}

@@ -1,6 +1,8 @@
 import type { DeadlineRuleT } from '@purratrix/graph-core'
 
+/** The month names, January first, for the date pickers. */
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** The years a recurring date can fall in, counted from the term's year, with how the picker says each. */
 export const YEAR_OFFSETS: [number, string][] = [
   [-2, '2 years before the term'],
   [-1, 'the year before the term'],

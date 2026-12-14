@@ -4,12 +4,25 @@ import { CONTAINER_TYPES, type StepData } from '../flow'
 import type { LineKind } from '../editorTypes'
 import type { NodeActions } from './NodeActions'
 
+/** A side or corner of a step, by compass point. */
 export type Dir = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
 
-type Args = { id: string; data: StepData; actions: NodeActions | null; registry: Registry; deco: Decorations }
+/** What `useStepGestures` needs from the step. */
+export type StepGesturesArgs = {
+  /** The step's id. */
+  id: string
+  /** The step. */
+  data: StepData
+  /** The editor's actions; null outside the editor, where nothing can be changed. */
+  actions: NodeActions | null
+  /** The node types, for sizing. */
+  registry: Registry
+  /** What is drawn on the step besides its title, which needs room too. */
+  deco: Decorations
+}
 
 /** The pointer gestures on a step: dragging a resize handle, double clicking an edge to reclaim room, and dragging the end of a start or end line. */
-export function useStepGestures({ id, data, actions, registry, deco }: Args) {
+export function useStepGestures({ id, data, actions, registry, deco }: StepGesturesArgs) {
   const rf = useReactFlow()
   const absolutePosition = () => rf.getInternalNode(id)?.internals.positionAbsolute ?? { x: 0, y: 0 }
 

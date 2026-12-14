@@ -1,14 +1,48 @@
 'use client'
 
 import { Box, Stack, Text } from '@chakra-ui/react'
-import { leadMarker, renderNode, type CompiledNode, type ConditionClauseT, type ConnectorSpec, type Registry } from '@purratrix/graph-core'
+import { leadMarker, renderNode, type CompiledNode, type ConditionClauseT, type ConnectorSpec, type Registry, type Point } from '@purratrix/graph-core'
 import { useState } from 'react'
 import { isMacNow, matches } from '@/lib/shortcuts'
 
+/** A side of a step. */
 export type Side = 'top' | 'right' | 'bottom' | 'left'
 
 /** What the picker needs to draw a step. Both the editor's nodes and the saved document's inline steps fit. */
-export type PickerStep = { id: string; typeKey: string; w: number; h: number; titlePos?: { x: number; y: number }; content: { title: string; details: string; links: { label: string; url: string }[]; condition: ConditionClauseT[] } }
+export type PickerStep = {
+  /** The step's id. */
+  id: string
+  /** Its node type. */
+  typeKey: string
+  /** Its width. */
+  w: number
+  /** Its height. */
+  h: number
+  /** Where its title sits, if moved from the default. */
+  titlePos?: Point
+  /** What it says. */
+  content: PickerContent
+}
+
+/** What a step in the picker says, as far as drawing it needs. */
+export type PickerContent = {
+  /** Its title. */
+  title: string
+  /** Its details, in markdown. */
+  details: string
+  /** Its links. */
+  links: PickerLink[]
+  /** Who it applies to. */
+  condition: ConditionClauseT[]
+}
+
+/** A link on a step. */
+export type PickerLink = {
+  /** What the link says. */
+  label: string
+  /** Where it goes. */
+  url: string
+}
 
 const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 

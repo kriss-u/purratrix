@@ -1,8 +1,33 @@
-import { renderRoadmapSvg, type CompiledGraph, type Registry } from '@purratrix/graph-core'
+/**
+ * Exporting a roadmap's map as a picture, an SVG or a PDF, in the reader's browser, from the same renderer that draws it on the page.
+ *
+ * @module
+ */
 
+import { renderRoadmapSvg, type CompiledGraph, type Registry, type Size } from '@purratrix/graph-core'
+
+/** The file types the map can be exported as. */
 export type ExportFormat = 'png' | 'jpeg' | 'svg' | 'pdf'
 
+/** A file type as the export dialog offers it. */
+export type FormatChoice = {
+  /** The type. */
+  key: ExportFormat
+  /** What the dialog calls it. */
+  name: string
+  /** What it is good for, in a few words. */
+  hint: string
+}
+
+/** The size of an exported picture (see `exportSize`). */
+export type ExportSize = Size & {
+  /** The scale used, after the limits lowered it for a very large map. */
+  scale: number
+}
+
+/** What the reader chose in the export dialog. */
 export type ExportOptions = {
+  /** The file type. */
   format: ExportFormat
   /** 0 to 1. Used by JPEG, and by PDF, which holds the map as a JPEG picture. */
   quality: number
@@ -12,13 +37,15 @@ export type ExportOptions = {
   transparent: boolean
 }
 
-export const FORMATS: { key: ExportFormat; name: string; hint: string }[] = [
+/** The file types, in the order the dialog lists them. */
+export const FORMATS: FormatChoice[] = [
   { key: 'png', name: 'PNG', hint: 'Sharp picture, can be see-through' },
   { key: 'jpeg', name: 'JPEG', hint: 'Smaller picture, you choose the quality' },
   { key: 'svg', name: 'SVG', hint: 'Scales to any size, opens in design tools' },
   { key: 'pdf', name: 'PDF', hint: 'One page the size of the map, as a picture' },
 ]
 
+/** The media type of each file type. */
 export const MIME: Record<ExportFormat, string> = { png: 'image/png', jpeg: 'image/jpeg', svg: 'image/svg+xml', pdf: 'application/pdf' }
 
 /** Space kept around the map, in map units. */
@@ -29,7 +56,7 @@ const MAX_PIXELS = 100_000_000
 const FONT_NAME = 'IBM Plex Sans'
 
 /** The size of the exported picture, after the limits above have lowered the scale if the map is very large. */
-export function exportSize(graph: CompiledGraph, scale: number): { w: number; h: number; scale: number } {
+export function exportSize(graph: CompiledGraph, scale: number): ExportSize {
   const mw = graph.width + MARGIN * 2
   const mh = graph.height + MARGIN * 2
   const s = Math.min(scale, MAX_SIDE / mw, MAX_SIDE / mh, Math.sqrt(MAX_PIXELS / (mw * mh)))
@@ -101,7 +128,7 @@ const canvasBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =
   new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The browser could not make the picture. The map may be too large; try a lower scale.'))), type, quality))
 
 /** Draws the SVG on a canvas at the exported size. JPEG and PDF always get a white background. */
-async function rasterize(svg: string, size: { w: number; h: number }, transparent: boolean): Promise<HTMLCanvasElement> {
+async function rasterize(svg: string, size: Size, transparent: boolean): Promise<HTMLCanvasElement> {
   const url = URL.createObjectURL(new Blob([svg], { type: MIME.svg }))
   try {
     const img = new Image()
@@ -126,7 +153,7 @@ async function rasterize(svg: string, size: { w: number; h: number }, transparen
 const ascii = (s: string) => new TextEncoder().encode(s)
 
 /** A one page PDF holding a JPEG picture. The page is the size of the map (96 pixels to the inch), within the 200 inch limit PDF viewers allow. */
-export function pdfWithJpeg(jpeg: Uint8Array, px: { w: number; h: number }): Blob {
+export function pdfWithJpeg(jpeg: Uint8Array, px: Size): Blob {
   const k = Math.min(0.75, 14400 / Math.max(px.w, px.h))
   const pw = +(px.w * k).toFixed(2)
   const ph = +(px.h * k).toFixed(2)

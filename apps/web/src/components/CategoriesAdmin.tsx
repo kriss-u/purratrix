@@ -62,23 +62,50 @@ const CloneCategoryMutation = graphql(`
   }
 `)
 
+/** A category as the page lists it. */
 export type CategoryRow = {
+  /** Its public id. */
   id: string
+  /** The category above it; empty at the top. */
   parentId?: string | null
+  /** Its name. */
   name: string
+  /** A short form of the name. */
   abbreviation?: string | null
+  /** What it is for, if anyone wrote it. */
   description?: string | null
+  /** Whether the home page announces it while nothing is published in it. */
   comingSoon: boolean
+  /** `active` or `archived`. */
   state: string
+  /** How deep it is: 1 at the top. */
   depth: number
+  /** The names from the top down, itself included. */
   path: string[]
+  /** Roadmaps in it directly. */
   roadmaps: number
+  /** Roadmaps in it and everything under it. */
   totalRoadmaps: number
+  /** Published roadmaps in it and everything under it. */
   published: number
+  /** Whether a category can go under it without the tree getting too deep. */
   canHaveChildren: boolean
-  /** The schedule roadmaps in it follow, set here or passed down, and whether this category sets it itself. */
-  schedule?: { id: string; name: string; inherited: boolean; from?: string | null } | null
+  /** The schedule roadmaps in it follow, set here or passed down. */
+  schedule?: CategorySchedule | null
+  /** Whether this category sets that schedule itself. */
   ownSchedule?: boolean
+}
+
+/** The schedule a category's roadmaps follow. */
+export type CategorySchedule = {
+  /** The schedule's public id. */
+  id: string
+  /** Its name. */
+  name: string
+  /** Whether it comes from a category above. */
+  inherited: boolean
+  /** The category that set it, when inherited. */
+  from?: string | null
 }
 
 /** What the open dialog is doing. */

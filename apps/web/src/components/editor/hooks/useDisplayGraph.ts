@@ -1,8 +1,31 @@
 import { useMemo } from 'react'
 import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../flow'
+import type { GlueHint } from './useDragFeedback'
+
+/** What `useDisplayGraph` needs from the editor. */
+export type DisplayGraphArgs = {
+  /** The canvas nodes. */
+  nodes: FlowNode[]
+  /** The canvas edges. */
+  edges: FlowEdge[]
+  /** The ids of steps to flag as held back. */
+  held: Set<string>
+  /** The group a dragged step would join, to highlight. */
+  groupHint: string | null
+  /** The connector a dragged stage would glue to. */
+  glueHint: GlueHint | null
+}
+
+/** The nodes and edges to hand React Flow. */
+export type DisplayGraph = {
+  /** The nodes, with flags and highlights. */
+  displayNodes: FlowNode[]
+  /** The edges, with highlights. */
+  displayEdges: FlowEdge[]
+}
 
 /** The nodes and edges as drawn: flagged steps, the group a dragged step would join, raised selections, and the connector a stage would glue to. */
-export function useDisplayGraph({ nodes, edges, held, groupHint, glueHint }: { nodes: FlowNode[]; edges: FlowEdge[]; held: Set<string>; groupHint: string | null; glueHint: { connectorId: string; point: { x: number; y: number } } | null }) {
+export function useDisplayGraph({ nodes, edges, held, groupHint, glueHint }: DisplayGraphArgs): DisplayGraph {
   // Edges as drawn: the connector a dragged stage would glue to is highlighted and shows the spot.
   const displayEdges = useMemo(
     () => (glueHint ? edges.map((x) => (x.id === glueHint.connectorId ? { ...x, className: 'glue-target', data: { ...x.data!, glue: glueHint.point } } : x)) : edges),

@@ -36,7 +36,23 @@ const RestoreBucketMutation = graphql(`
   }
 `)
 
-export type BucketRow = { id: string; slug: string; title: string; state: string; isPublished: boolean; items: number; inUse: number }
+/** A bucket as the page lists it. */
+export type BucketRow = {
+  /** Its public id. */
+  id: string
+  /** The last part of its address in the admin. */
+  slug: string
+  /** Its title. */
+  title: string
+  /** `active` or `archived`. */
+  state: string
+  /** Whether a version is published. */
+  isPublished: boolean
+  /** How many items it offers. */
+  items: number
+  /** How many roadmaps link to it. */
+  inUse: number
+}
 
 type Draft = { id: string | null; title: string }
 

@@ -4,7 +4,8 @@
   "entryPointStrategy": "packages",
   "entryPoints": [
     "packages/graph-core",
-    "apps/api"
+    "apps/api",
+    "apps/web"
   ],
   "packageOptions": {
     "excludeExternals": true,

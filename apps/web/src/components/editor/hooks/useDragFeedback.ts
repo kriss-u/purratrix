@@ -1,12 +1,11 @@
-import { stageAtPoint } from '@purratrix/graph-core'
+import { stageAtPoint, type Point } from '@purratrix/graph-core'
 import { useReactFlow, useViewport, type NodeChange, type NodePositionChange } from '@xyflow/react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'
-import { stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData, gluePath, runsSideways, GLUE_REACH, UNGLUE_DISTANCE, absBox, groupAfterDrop, isManual, nearestConnector, parentOffset, slideStage } from '../flow'
+import { stageCorner, type ConnectorSpot, type FlowEdge, type FlowNode, type StageData, type StepData, gluePath, runsSideways, GLUE_REACH, UNGLUE_DISTANCE, absBox, groupAfterDrop, isManual, nearestConnector, parentOffset, slideStage } from '../flow'
 import { NO_GUIDES, SNAP_REACH_PX } from '../editorConstants'
 import { smartSnap, type Guide, type GuideBox } from '../guides'
 
-type Point = { x: number; y: number }
 
 /** The ids of the given nodes plus everything inside them, so a group is never matched as the parent of something it contains. */
 function withDescendants(all: FlowNode[], ids: Set<string>): Set<string> {
@@ -24,32 +23,86 @@ function withDescendants(all: FlowNode[], ids: Set<string>): Set<string> {
   return out
 }
 
-type Args = {
+/** What `useDragFeedback` needs from the editor. */
+export type DragFeedbackArgs = {
+  /** Whether to snap to the grid and to other steps. */
   snap: boolean
+  /** React Flow's own change handler, which the drag changes go on to. */
   onNodesChange: (changes: NodeChange<FlowNode>[]) => void
+  /** Changes the canvas nodes. */
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  /** Changes the canvas edges. */
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
+  /** Fits groups and reroutes after the given nodes moved. */
   settle: (...ids: string[]) => void
   /** Keeps the dropped steps where they are and pushes what they overlap out of the way. */
   makeRoom: (...ids: string[]) => void
+  /** Changes a stage. */
   patchStage: (id: string, patch: Partial<StageData>) => void
+  /** Puts a node in a group, or out of every group with null. */
   setParent: (id: string, parentId: string | null) => void
+}
+
+/** The smart guides to draw while dragging. */
+export type DragGuides = {
+  /** The guide lines. */
+  lines: Guide[]
+  /** The boxes they line up with, to outline. */
+  boxes: GuideBox[]
+}
+
+/** The connector a stage would glue to, and where. */
+export type GlueHint = {
+  /** The connector's id. */
+  connectorId: string
+  /** The spot on it. */
+  point: Point
+}
+
+/** A new stage placed on the connector it is over, and that connector. */
+export type OrientedStage = {
+  /** The stage, moved and turned to cross the connector. */
+  node: FlowNode
+  /** The connector it was placed on; absent when none was near. */
+  hit?: ConnectorSpot
+}
+
+/** What `useDragFeedback` gives the editor. */
+export type DragFeedback = {
+  /** The guides to draw. */
+  guides: DragGuides
+  /** The connector a dragged stage would glue to, if any. */
+  glueHint: GlueHint | null
+  /** The group a dragged step would join, if any. */
+  groupHint: string | null
+  /** Where a step being pulled out of its group is, for the message above it. */
+  leaveHint: Point | null
+  /** The node change handler to give React Flow: snaps, slides glued stages, and shows the hints. */
+  handleNodesChange: (incoming: NodeChange<FlowNode>[]) => void
+  /** Attaches what was dragged when it is let go. */
+  onNodeDragStop: (_: unknown, __: FlowNode, dragged: FlowNode[]) => void
+  /** Shows the hints for a palette item dragged over the canvas; null clears them. */
+  hintNew: (node: FlowNode | null) => void
+  /** Attaches a dropped palette item as a dragged node would be. */
+  attachNew: (node: FlowNode) => void
+  /** Places a new stage on the connector it is over. */
+  orientNew: (node: FlowNode) => OrientedStage
 }
 
 /**
  * Everything that happens while nodes are dragged: snapping to the grid and to other steps (with smart guides), stages sliding along the
  * connector they are glued to, the hints for which group or connector a drop would attach to, and the attaching itself on release.
  */
-export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settle, makeRoom, patchStage, setParent }: Args) {
+export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settle, makeRoom, patchStage, setParent }: DragFeedbackArgs): DragFeedback {
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const { zoom } = useViewport()
   const zoomRef = useRef(1)
   zoomRef.current = zoom
 
   // Smart guides: while steps are dragged, the lines shown where they line up with other steps or repeat a gap between them.
-  const [guides, setGuides] = useState<{ lines: Guide[]; boxes: GuideBox[] }>({ lines: [], boxes: [] })
+  const [guides, setGuides] = useState<DragGuides>({ lines: [], boxes: [] })
   // While a stage is dragged near a connector: which one it would glue to, and where, shown as feedback.
-  const [glueHint, setGlueHint] = useState<{ connectorId: string; point: Point } | null>(null)
+  const [glueHint, setGlueHint] = useState<GlueHint | null>(null)
   // While a step is dragged over a group: the group it would join, lit up as feedback.
   const [groupHint, setGroupHint] = useState<string | null>(null)
   // While a step in a group is pulled completely out of it: where it is, so the message can sit above it.
@@ -233,7 +286,7 @@ export function useDragFeedback({ snap, onNodesChange, setNodes, setEdges, settl
    * (upright where the connector runs sideways, across where it runs up or down). Without a connector near, it is returned as it is.
    */
   const orientNew = useCallback(
-    (node: FlowNode): { node: FlowNode; hit?: { connectorId: string; at: number; point: Point } } => {
+    (node: FlowNode): OrientedStage => {
       const all = rf.getNodes().filter((n) => n.id !== PREVIEW_ID && n.id !== node.id)
       const edges = rf.getEdges()
       const hit = nearestConnector(all, edges, node, GLUE_REACH)

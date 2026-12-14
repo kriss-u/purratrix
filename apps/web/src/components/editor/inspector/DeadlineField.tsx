@@ -12,10 +12,28 @@ const PICK_DATE = '__date__'
 const PER_PERSON = '__due__'
 
 /** What a deadline change sets: a kind of deadline or a date (`deadline`), or a deadline that depends on the person (`due`). Never both. */
-export type DeadlinePatch = { deadline: { type: string; date?: string } | undefined; due: RelativeDueT | undefined }
+export type DeadlinePatch = {
+  /** The kind of deadline the step follows, or its own date; undefined clears it. */
+  deadline: StepDeadline | undefined
+  /** A deadline that depends on the person; undefined clears it. */
+  due: RelativeDueT | undefined
+}
+
+/** A step's own deadline: a kind of deadline, and a date for the step alone when it differs from the term's. */
+export type StepDeadline = {
+  /** The key of the kind of deadline, or `custom` for a date of the step's own. */
+  type: string
+  /** A date for this step alone, as an ISO date, overriding the term's. */
+  date?: string
+}
 
 /** A step that a relative deadline can count from, for the list. */
-export type AnchorStep = { id: string; title: string }
+export type AnchorStep = {
+  /** The step's id. */
+  id: string
+  /** Its title. */
+  title: string
+}
 
 /**
  * A deadline that depends on the person: how long, and from what, either the day they start or the day they finish another step. Readers see a date

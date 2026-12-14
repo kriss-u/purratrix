@@ -5,10 +5,15 @@ import { type FlowEdge, type FlowNode, type StageData, type StepData, parentOffs
 import { isTypingTarget, newId, snapTo10 } from '../editorUtils'
 import { isMacNow, matches } from '@/lib/shortcuts'
 
-type Args = {
+/** What `useClipboard` needs from the editor. */
+export type ClipboardArgs = {
+  /** The canvas nodes. */
   nodes: FlowNode[]
+  /** The canvas edges. */
   edges: FlowEdge[]
+  /** Changes the canvas nodes. */
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  /** Changes the canvas edges. */
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
 }
 
@@ -49,7 +54,7 @@ function boxOf(list: FlowNode[], byId: Map<string, FlowNode>) {
  * steps come along. A paste lands under the selected steps, left edges lined up (or just below the copied ones when nothing is selected), and
  * the pasted steps become the selection, so pasting again stacks another copy under that one.
  */
-export function useClipboard({ nodes, edges, setNodes, setEdges }: Args) {
+export function useClipboard({ nodes, edges, setNodes, setEdges }: ClipboardArgs) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
   const clip = useRef<Clip | null>(null)
 
@@ -71,6 +76,7 @@ export function useClipboard({ nodes, edges, setNodes, setEdges }: Args) {
     return { picked, joining: edges.filter((e) => take.has(e.source) && take.has(e.target)) }
   }, [nodes, edges])
 
+  /** Copies the selected nodes, with what is inside them and the connectors between them. Returns whether anything was selected. */
   const copy = useCallback((): boolean => {
     const { picked, joining } = gather()
     if (!picked.length) return false
@@ -79,12 +85,14 @@ export function useClipboard({ nodes, edges, setNodes, setEdges }: Args) {
     return true
   }, [gather, nodes])
 
+  /** Copies the selection, then deletes it. */
   const cut = useCallback(() => {
     if (!copy()) return
     const { picked } = gather()
     void rf.deleteElements({ nodes: picked.map((n) => ({ id: n.id })) })
   }, [copy, gather, rf])
 
+  /** Pastes a fresh copy, with new ids, under the selection, or just below where it was copied from when nothing is selected. */
   const paste = useCallback(() => {
     const c = clip.current
     if (!c) return
@@ -161,5 +169,11 @@ export function useClipboard({ nodes, edges, setNodes, setEdges }: Args) {
     return () => window.removeEventListener('keydown', onKey)
   }, [copy, cut, paste, gather])
 
-  return { copy, cut, paste, canPaste: () => !!clip.current }
+  return {
+    copy,
+    cut,
+    paste,
+    /** Whether anything has been copied. */
+    canPaste: () => !!clip.current,
+  }
 }

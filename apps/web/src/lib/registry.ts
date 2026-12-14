@@ -1,11 +1,23 @@
 import { DeadlineTypeSpec, PeriodSpec, LEAD_CONNECTOR, LEGACY_MARKER_TYPES, type Attributes, type ConnectorSpec, type NodeSpec, type Registry } from '@purratrix/graph-core'
 
-type Entry = { kind: string; key: string; state: string; spec: unknown; keyboardShortcut?: string | null }
+/** A registry row as the API sends it. */
+export type RegistryEntry = {
+  /** `node`, `connector`, `period` or `deadline_type`. */
+  kind: string
+  /** Its key. */
+  key: string
+  /** `active` or `archived`. */
+  state: string
+  /** Its settings, unchecked as they arrive. */
+  spec: unknown
+  /** The key that picks it in the editor (after the leader key), if any. */
+  keyboardShortcut?: string | null
+}
 
 /**
  * Converts the flat registry list from the API into the lookup maps the renderer expects, with the attributes conditions refer to (see toAttributes).
  */
-export function buildRegistry(entries: Entry[], attributes: Attributes = {}): Registry {
+export function buildRegistry(entries: RegistryEntry[], attributes: Attributes = {}): Registry {
   const registry: Registry = { nodes: {}, connectors: {}, deadlineTypes: {}, periods: {}, attributes }
   for (const entry of entries) {
     // Start and End used to be node types. They are start and end lines on steps now, so old registry rows are ignored.

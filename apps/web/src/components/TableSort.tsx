@@ -4,20 +4,38 @@ import { Table } from '@chakra-ui/react'
 import { useMemo, useState } from 'react'
 import { SortAscIcon, SortDescIcon, SortIcon } from './editor/icons'
 
-type Sort = { key: string; dir: 'asc' | 'desc' } | null
-type Value = string | number | boolean | null | undefined
+/** The column a table is sorted by, and which way; null keeps the original order. */
+export type Sort = {
+  /** The column's key. */
+  key: string
+  /** Which way. */
+  dir: 'asc' | 'desc'
+} | null
+
+/** What a column sorts by. Empty values go last. */
+export type SortValue = string | number | boolean | null | undefined
+
+/** What `useTableSort` gives the table. */
+export type TableSort<T> = {
+  /** The rows, sorted. */
+  sorted: T[]
+  /** How they are sorted now. */
+  sort: Sort
+  /** Cycles a column through ascending, descending and unsorted. */
+  toggle: (key: string) => void
+}
 
 /**
  * Sorts rows by one column at a time. Clicking a header cycles ascending, descending, then back to the original order.
  * `getters` maps each sortable column key to the value to compare for a row.
  */
-export function useTableSort<T>(rows: T[], getters: Record<string, (row: T) => Value>) {
+export function useTableSort<T>(rows: T[], getters: Record<string, (row: T) => SortValue>): TableSort<T> {
   const [sort, setSort] = useState<Sort>(null)
   const sorted = useMemo(() => {
     const get = sort && getters[sort.key]
     if (!sort || !get) return rows
     const factor = sort.dir === 'asc' ? 1 : -1
-    const empty = (v: Value) => v === null || v === undefined || v === ''
+    const empty = (v: SortValue) => v === null || v === undefined || v === ''
     return [...rows].sort((a, b) => {
       const x = get(a)
       const y = get(b)

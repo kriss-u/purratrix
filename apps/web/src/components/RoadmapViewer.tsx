@@ -1,7 +1,7 @@
 'use client'
 
 import { Badge, Box, CloseButton, Drawer, Flex, Link, Portal, Separator, Skeleton, Stack, Text } from '@chakra-ui/react'
-import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry, type StepStatus } from '@purratrix/graph-core'
+import { renderRoadmapSvg, type CompiledGraph, type CompiledNode, type Registry, type StepStatus, type Point } from '@purratrix/graph-core'
 import { useMeasureVersion } from '@/lib/measure'
 import { isMacNow, matches } from '@/lib/shortcuts'
 import { Markdown } from './Markdown'
@@ -42,7 +42,12 @@ function gridStyle(v: View): React.CSSProperties {
 }
 
 /** What a panel on the map can do with it: move the map to a step (it is outlined as the current step), and know which step that is. */
-export type MapControls = { focus: (id: string) => void; current: string | null }
+export type MapControls = {
+  /** Moves the map to a step and outlines it. */
+  focus: (id: string) => void
+  /** The step outlined now, if any. */
+  current: string | null
+}
 
 /**
  * Shows the roadmap SVG with pan and zoom, and opens a drawer with step details when a node is clicked or activated by keyboard.
@@ -60,7 +65,7 @@ export function RoadmapViewer({ graph, registry, view: personal, stepExtra, stat
   const [hover, setHover] = useState<{ id: string } | null>(null)
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
-  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const pointers = useRef(new Map<number, Point>())
   const gesture = useRef<{ moved: number; pinch?: number }>({ moved: 0 })
   // While the map glides to a step it animates.
   const [gliding, setGliding] = useState(false)

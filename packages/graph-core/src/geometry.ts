@@ -6,6 +6,14 @@ export type Point = {
   y: number
 }
 
+/** A size on the canvas, in pixels. */
+export type Size = {
+  /** Width. */
+  w: number
+  /** Height. */
+  h: number
+}
+
 /** A box on the canvas: its top left corner and size, in pixels. */
 export type Box = {
   /** Left edge. */

@@ -3,6 +3,7 @@ import NextLink from 'next/link'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 
+/** Rendered on every request, since what it shows depends on who is signed in and on data that changes. */
 export const dynamic = 'force-dynamic'
 
 /** Shown to someone signed in who opened a page their roles do not allow. */

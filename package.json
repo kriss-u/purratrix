@@ -14,7 +14,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test",
     "codegen": "pnpm --filter @purratrix/api schema:print && pnpm --filter @purratrix/web codegen",
-    "docs": "typedoc",
+    "docs:build": "typedoc",
     "docs:check": "typedoc --emit none --treatWarningsAsErrors"
   },
   "devDependencies": {

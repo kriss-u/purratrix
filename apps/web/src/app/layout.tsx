@@ -8,6 +8,7 @@ const plex = IBM_Plex_Sans({
   variable: '--font-plex',
 })
 
+/** The site's title and description, for the browser tab and link previews. */
 export const metadata: Metadata = {
   title: 'Purratrix',
   description: 'One ordered path from first interest to first job.',

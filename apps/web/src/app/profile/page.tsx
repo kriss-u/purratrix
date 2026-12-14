@@ -23,6 +23,7 @@ const ProfileQuery = graphql(`
   }
 `)
 
+/** Rendered on every request, since what it shows depends on who is signed in and on data that changes. */
 export const dynamic = 'force-dynamic'
 
 const card = { borderWidth: '1px', borderColor: 'gray.100', borderRadius: 'xl', boxShadow: 'sm', bg: 'white' } as const

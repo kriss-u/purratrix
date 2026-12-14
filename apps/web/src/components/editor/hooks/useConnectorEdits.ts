@@ -7,11 +7,17 @@ import { makeFlowEdge, type FlowEdge, type FlowNode, type StepData } from '../fl
 import type { Side } from '../editorTypes'
 import { newId, pinned, sameLink } from '../editorUtils'
 
-type Args = {
+/** What `useConnectorEdits` needs from the editor. */
+export type ConnectorEditsArgs = {
+  /** The node and connector types. */
   registry: Registry
+  /** The canvas nodes. */
   nodes: FlowNode[]
+  /** The canvas edges. */
   edges: FlowEdge[]
+  /** Changes the canvas nodes. */
   setNodes: Dispatch<SetStateAction<FlowNode[]>>
+  /** Changes the canvas edges. */
   setEdges: Dispatch<SetStateAction<FlowEdge[]>>
   /** What the toolbar says a new connector is: a route or dotted, or (auto) chosen from the two steps. */
   choice: ConnectorChoice
@@ -20,7 +26,7 @@ type Args = {
 }
 
 /** Creating, moving, re-routing and deleting connectors, and the clean-up that follows deleting a node. */
-export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges, choice, notify }: Args) {
+export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges, choice, notify }: ConnectorEditsArgs) {
   const rf = useReactFlow<FlowNode, FlowEdge>()
 
   const isKey = useCallback((id: string) => ['key_step', 'milestone'].includes((nodes.find((n) => n.id === id)?.data as StepData | undefined)?.typeKey ?? ''), [nodes])
@@ -83,6 +89,7 @@ export function useConnectorEdits({ registry, nodes, edges, setNodes, setEdges, 
     [edges, registry, setNodes, setEdges],
   )
 
+  /** Deletes the selected nodes and connectors. */
   const deleteSelected = useCallback(() => {
     void rf.deleteElements({
       nodes: nodes.filter((n) => n.selected).map((n) => ({ id: n.id })),

@@ -1,12 +1,24 @@
 import { Box, Flex, Heading, Text } from '@chakra-ui/react'
 import type { CompiledGraph, Registry } from '@purratrix/graph-core'
 import type { ReactNode } from 'react'
-import { PersonalizedRoadmap, type PersonalViewer } from '@/components/PersonalizedRoadmap'
+import { PersonalizedRoadmap, type PersonalCopy, type PersonalViewer } from '@/components/PersonalizedRoadmap'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { placeLabel } from '@/lib/categories'
 
-export type RoadmapView = { id?: string; personal?: { hideInapplicable: boolean; progress?: unknown; startedOn?: string | null; doneOn?: unknown } | null; title: string; categoryPath: string[]; graph: CompiledGraph }
+/** A published roadmap as the page shows it. */
+export type RoadmapView = {
+  /** Its public id; absent in the editor's preview. */
+  id?: string
+  /** The reader's own copy, when they have one. */
+  personal?: PersonalCopy | null
+  /** Its title. */
+  title: string
+  /** Where it is listed, top of the tree first. */
+  categoryPath: string[]
+  /** The compiled roadmap. */
+  graph: CompiledGraph
+}
 
 /**
  * The reader-facing roadmap page: header, legend and the SVG graph with a step drawer.

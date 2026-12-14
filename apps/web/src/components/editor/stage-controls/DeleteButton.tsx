@@ -2,6 +2,7 @@
 
 import { Button, Stack } from '@chakra-ui/react'
 
+/** The red Delete button at the bottom of an inspector panel. */
 export function DeleteButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <Stack gap="0">
