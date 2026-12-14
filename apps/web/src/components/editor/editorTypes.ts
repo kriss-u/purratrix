@@ -1,7 +1,7 @@
 import type { Registry, TermT } from '@purratrix/graph-core'
 import type { RoadmapAccess } from '@/lib/access'
 import type { ScheduleUse } from './RegistryContext'
-import type { FlowEdge, FlowNode } from './convert'
+import type { FlowEdge, FlowNode } from './flow'
 
 /** A bucket as the roadmap editor needs it: its newest published document, with its own links read, to offer its items and to read linked steps. */
 export type LibraryBucket = { id: string; title: string; doc: unknown }

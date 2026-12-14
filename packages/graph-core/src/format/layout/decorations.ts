@@ -1,5 +1,7 @@
-import { conditionPill, shortDate, type Attributes, type Decorations } from '@purratrix/graph-core'
-import { type StepData } from '../convert'
+import { conditionPill, type Attributes } from '../../conditions.ts'
+import { shortDate } from '../../terms.ts'
+import type { Decorations } from '../../render/nodeFooter.ts'
+import { type StepData } from '../convert/index.ts'
 
 /**
  * What a step's footer shows, for working out how much room the step takes. A step that follows the roadmap's term has no date of its own,

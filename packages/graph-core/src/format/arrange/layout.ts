@@ -1,10 +1,11 @@
-import type { Density, Registry } from '@purratrix/graph-core'
-import type { FlowEdge, FlowNode } from '../convert'
-import { buildContext, type ArrangeContext } from './context'
-import { distributeGroupItems } from './groups'
-import { placeRoute } from './rows'
-import type { Placed } from './shared'
-import { settleOverlaps } from './settle'
+import type { Density } from '../../density.ts'
+import type { Registry } from '../../render/types.ts'
+import type { FlowEdge, FlowNode } from '../convert/index.ts'
+import { buildContext, type ArrangeContext } from './context.ts'
+import { distributeGroupItems } from './groups.ts'
+import { placeRoute } from './rows.ts'
+import type { Placed } from './shared.ts'
+import { settleOverlaps } from './settle.ts'
 
 /**
  * Lays the roadmap out from its route, whatever state it is in. The start step stays where it is; the route is placed from it in a snake (along a row,

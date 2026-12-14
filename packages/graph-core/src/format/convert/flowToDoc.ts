@@ -1,6 +1,6 @@
-import { type RoadmapDocT } from '@purratrix/graph-core'
-import { type StepData, type StageData, type FlowNode, type FlowEdge, type LayoutSettings } from './types'
-import { stageAnchor } from './stage'
+import type { RoadmapDocT } from '../../schema.ts'
+import { type StepData, type StageData, type FlowNode, type FlowEdge, type LayoutSettings } from './types.ts'
+import { stageAnchor } from './stage.ts'
 
 /**
  * Turns the editor state back into a roadmap document. Bend points live on the edge.

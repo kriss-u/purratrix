@@ -1,5 +1,5 @@
 import type { Connection } from '@xyflow/react'
-import { CONTAINER_TYPES, type FlowEdge } from './convert'
+import { CONTAINER_TYPES, type FlowEdge } from './flow'
 
 export const isGroupType = (typeKey: string) => CONTAINER_TYPES.includes(typeKey)
 

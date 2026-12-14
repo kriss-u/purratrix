@@ -1,11 +1,10 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { leadRoom, suggestLines, type RoadmapDocT } from '@purratrix/graph-core'
 import { useCallback, useEffect, useState } from 'react'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
+import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData, absBox } from '../flow'
 import type { LineKind, Side } from '../editorTypes'
 import { isTypingTarget } from '../editorUtils'
 import { isMacNow, matches } from '@/lib/shortcuts'
-import { absBox } from '../layout'
 import type { StartEnd } from '../StartEndDialog'
 
 type Args = {

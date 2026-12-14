@@ -1,7 +1,7 @@
 import { useReactFlow } from '@xyflow/react'
 import { leadEnd } from '@purratrix/graph-core'
 import { useCallback } from 'react'
-import type { FlowEdge, FlowNode, StepData } from '../convert'
+import type { FlowEdge, FlowNode, StepData } from '../flow'
 
 /** Fits every node in view, including the start and end lines that stick out of their steps (which the nodes' own boxes don't cover). */
 export function useFitAll() {

@@ -1,6 +1,7 @@
-import { minNodeHeight, type Registry } from '@purratrix/graph-core'
-import { decoOf } from '../layout'
-import { CONTAINER_TYPES, defaultSize, type FlowNode, type StepData } from '../convert'
+import { minNodeHeight } from '../../render/nodeMetrics.ts'
+import type { Registry } from '../../render/types.ts'
+import { decoOf } from '../layout/index.ts'
+import { CONTAINER_TYPES, defaultSize, type FlowNode, type StepData } from '../convert/index.ts'
 
 /**
  * Gives every step the height its text needs, so a step whose text was cut from several lines down to one does not keep the tall box it grew into.

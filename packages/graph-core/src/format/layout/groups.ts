@@ -1,7 +1,9 @@
-import { CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, containerLabelLines, containerLabelMinWidth, containerLabelWidth, nodeExtent, type Registry } from '@purratrix/graph-core'
-import { type FlowNode, type StepData } from '../convert'
-import { type Box } from './types'
-import { isContainer, absBox } from './geometry'
+import { CONTAINER_TITLE_LINE, CONTAINER_TITLE_TOP, containerLabelLines, containerLabelMinWidth, containerLabelWidth } from '../../render/nodeMetrics.ts'
+import { nodeExtent } from '../../render/nodeRender.ts'
+import type { Registry } from '../../render/types.ts'
+import { type FlowNode, type StepData } from '../convert/index.ts'
+import { type Box } from './types.ts'
+import { isContainer, absBox } from './geometry.ts'
 
 /** Space kept between a group's border and the steps inside it. The top is taller when the group shows a label. */
 const PAD = 16

@@ -1,7 +1,7 @@
-import { nodeExtent } from '@purratrix/graph-core'
-import { type FlowNode, type StepData } from '../convert'
-import { type Rect } from './types'
-import { isContainer, absBox, parentOffset } from './geometry'
+import { nodeExtent } from '../../render/nodeRender.ts'
+import { type FlowNode, type StepData } from '../convert/index.ts'
+import { type Rect } from './types.ts'
+import { isContainer, absBox, parentOffset } from './geometry.ts'
 
 /**
  * How far a step's drawing reaches beyond its own box (its start and end lines), which counts when deciding whether it overlaps another step.

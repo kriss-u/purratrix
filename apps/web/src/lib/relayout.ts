@@ -1,7 +1,5 @@
 import { canvasBounds, type CompiledGraph, type Density, type Registry } from '@purratrix/graph-core'
-import { arrangeFlow, settleFlow } from '@/components/editor/arrange'
-import { absBox } from '@/components/editor/layout'
-import { CONTAINER_TYPES, stageAnchor, stageCorner, makeFlowEdge, type FlowEdge, type FlowNode, type StageData, type StepData } from '@/components/editor/convert'
+import { arrangeFlow, settleFlow, absBox, CONTAINER_TYPES, stageAnchor, stageCorner, makeFlowEdge, type FlowEdge, type FlowNode, type StageData, type StepData } from '@purratrix/graph-core/format'
 
 /**
  * Lays a roadmap out again for one of the density presets, the same way the editor's auto format does (the route in rows, what hangs on it placed beside

@@ -1,10 +1,9 @@
 import { useReactFlow } from '@xyflow/react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef } from 'react'
-import type { FlowEdge, FlowNode, StageData, StepData } from '../convert'
+import { type FlowEdge, type FlowNode, type StageData, type StepData, parentOffset } from '../flow'
 import { isTypingTarget, newId, snapTo10 } from '../editorUtils'
 import { isMacNow, matches } from '@/lib/shortcuts'
-import { parentOffset } from '../layout'
 
 type Args = {
   nodes: FlowNode[]

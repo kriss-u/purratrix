@@ -1,6 +1,7 @@
-import { type Edge, type Node } from '@xyflow/react'
-import type { RoadmapDocT } from '@purratrix/graph-core'
-import { type Density, type LeadLineT, type NodeContentT, type NodeRefT, type Registry } from '@purratrix/graph-core'
+import type { RoadmapDocT } from '../../schema.ts'
+import type { Density } from '../../density.ts'
+import type { LeadLineT, NodeContentT, NodeRefT } from '../../schema.ts'
+import type { Registry } from '../../render/types.ts'
 
 export type StepData = {
   kind: 'step'
@@ -35,7 +36,20 @@ export type StageSide = 'top' | 'right' | 'bottom' | 'left'
 /** A stage divider. `h` is the bar's length whichever way it runs; `labelSide` is empty for the default (below a vertical bar, left of a horizontal one). */
 export type StageData = { kind: 'stage'; label: string; h: number; orientation?: 'vertical' | 'horizontal'; labelSide?: StageSide; connectorId?: string; at?: number; /** The bar is turned to cross its connector whichever way the connector runs there. Set by auto-arrange; turning the stage by hand switches it off. */ autoOrient?: boolean }
 
-export type FlowNode = Node<StepData | StageData>
+/**
+ * A step, group or stage as the editor's canvas holds it: the fields Format reads and writes, and no more. React Flow's own node type has these and more, so the
+ * editor passes its nodes in as they are and gets back nodes it can hand to React Flow, while the server, which has no React Flow, can use the same code.
+ */
+export type FlowNode = {
+  id: string
+  position: { x: number; y: number }
+  data: StepData | StageData
+  parentId?: string
+  type?: string
+  width?: number
+  height?: number
+  zIndex?: number
+}
 
 /** `glue` is only set while a stage is being dragged near the connector: the spot it would attach to, drawn as feedback. */
 export type EdgeData = {
@@ -51,7 +65,16 @@ export type EdgeData = {
   overrides?: string[]
 }
 
-export type FlowEdge = Edge<EdgeData>
+/** A connector as the editor's canvas holds it, structurally a React Flow edge. See `FlowNode`. */
+export type FlowEdge = {
+  id: string
+  source: string
+  target: string
+  sourceHandle?: string | null
+  targetHandle?: string | null
+  type?: string
+  data?: EdgeData
+}
 
 /** The toolbar choices saved with a roadmap. A choice that was never made is left out, so a roadmap nobody touched stays as it was. */
 export type LayoutSettings = { density?: Density; tidy?: boolean; spread?: boolean; shrinkGroups?: boolean; snap?: boolean; items?: RoadmapDocT['items']; hiddenRefs?: string[] }

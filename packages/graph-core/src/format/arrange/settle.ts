@@ -1,6 +1,6 @@
-import { resolveOverlaps } from '../layout'
-import type { FlowNode, StepData } from '../convert'
-import type { ArrangeContext } from './context'
+import { resolveOverlaps } from '../layout/index.ts'
+import type { FlowNode, StepData } from '../convert/index.ts'
+import type { ArrangeContext } from './context.ts'
 
 /** How much a step matters when two collide: the start and end steps first, then the key steps, then milestones, then everything else. */
 const rank = (n: FlowNode) => {

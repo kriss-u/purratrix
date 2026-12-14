@@ -1,6 +1,8 @@
-import { arrangeItems, type Density, type Registry } from '@purratrix/graph-core'
-import { depthOf, fitGroups, groupNeeds, reach } from '../layout'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
+import { arrangeItems } from '../../arrange.ts'
+import type { Density } from '../../density.ts'
+import type { Registry } from '../../render/types.ts'
+import { depthOf, fitGroups, groupNeeds, reach } from '../layout/index.ts'
+import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert/index.ts'
 
 /**
  * Auto-arrange inside a group, with the same two parts the roadmap has (see `arrangeItems` in graph-core): steps joined by

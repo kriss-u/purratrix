@@ -12,7 +12,7 @@
     "dev:schema": "pnpm --filter @purratrix/api schema:watch",
     "dev:codegen": "pnpm --filter @purratrix/web codegen:watch",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @purratrix/api test",
+    "test": "pnpm -r --if-present test",
     "codegen": "pnpm --filter @purratrix/api schema:print && pnpm --filter @purratrix/web codegen"
   },
   "devDependencies": {

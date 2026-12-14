@@ -2,11 +2,9 @@ import { stageAtPoint } from '@purratrix/graph-core'
 import { useReactFlow, useViewport, type NodeChange, type NodePositionChange } from '@xyflow/react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useCallback, useRef, useState } from 'react'
-import { stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData } from '../convert'
+import { stageCorner, type FlowEdge, type FlowNode, type StageData, type StepData, gluePath, runsSideways, GLUE_REACH, UNGLUE_DISTANCE, absBox, groupAfterDrop, isManual, nearestConnector, parentOffset, slideStage } from '../flow'
 import { NO_GUIDES, SNAP_REACH_PX } from '../editorConstants'
 import { smartSnap, type Guide, type GuideBox } from '../guides'
-import { gluePath, runsSideways } from '../layout/geometry'
-import { GLUE_REACH, UNGLUE_DISTANCE, absBox, groupAfterDrop, isManual, nearestConnector, parentOffset, slideStage } from '../layout'
 
 type Point = { x: number; y: number }
 

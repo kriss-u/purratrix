@@ -1,9 +1,7 @@
 import { getSmoothStepPath, Position } from '@xyflow/react'
 import { axisOfSide, orthogonalize, roundedPath, routedPolyline, sidePoint, type Side } from '@purratrix/graph-core'
-import type { FlowNode } from '../convert'
-import { keepClearOf } from './connectors'
-import { absBox } from './geometry'
-import type { Pt, Rect } from './types'
+import type { FlowNode } from './flow'
+import { absBox, keepClearOf, type Pt, type Rect } from '@purratrix/graph-core/format'
 
 /** The side of a box that a point is nearest to, going by which way it lies from the box's centre. */
 function nearestSide(b: Rect, p: Pt): Side {

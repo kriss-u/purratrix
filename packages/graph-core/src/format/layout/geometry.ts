@@ -1,6 +1,7 @@
-import { leadAnchor, leadEnd, connectorPolyline } from '@purratrix/graph-core'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
-import { type Pt, type Box } from './types'
+import { leadAnchor, leadEnd } from '../../markers.ts'
+import { connectorPolyline } from '../../render/edges.ts'
+import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert/index.ts'
+import { type Pt, type Box } from './types.ts'
 
 export const isContainer = (n: FlowNode) => n.data.kind === 'step' && CONTAINER_TYPES.includes((n.data as StepData).typeKey)
 

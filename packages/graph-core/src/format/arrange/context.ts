@@ -1,6 +1,7 @@
-import { DENSITIES, routeChain, type Density } from '@purratrix/graph-core'
-import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert'
-import type { Box } from './shared'
+import { DENSITIES, type Density } from '../../density.ts'
+import { routeChain } from '../../markers.ts'
+import { CONTAINER_TYPES, type FlowEdge, type FlowNode, type StepData } from '../convert/index.ts'
+import type { Box } from './shared.ts'
 
 type Point = { x: number; y: number }
 

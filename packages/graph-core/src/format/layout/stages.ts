@@ -1,8 +1,11 @@
-import { measureText, stageGeometry, pathHits, pointAlong, projectOnPolyline, stageAtPoint, stageCenter } from '@purratrix/graph-core'
-import { stageAnchor, stageCorner, type StageSide, type FlowEdge, type FlowNode, type StageData } from '../convert'
-import { type Pt } from './types'
-import { absBox, polylineOf, gluePath, runsSideways } from './geometry'
-import { reach, touches } from './overlaps'
+import { measureText } from '../../render/text.ts'
+import { stageGeometry, stageAtPoint, stageCenter } from '../../render/stage.ts'
+import { pathHits } from '../../route.ts'
+import { pointAlong, projectOnPolyline } from '../../render/edges.ts'
+import { stageAnchor, stageCorner, type StageSide, type FlowEdge, type FlowNode, type StageData } from '../convert/index.ts'
+import { type Pt } from './types.ts'
+import { absBox, polylineOf, gluePath, runsSideways } from './geometry.ts'
+import { reach, touches } from './overlaps.ts'
 
 /** How close (in pixels) a dragged stage must get to a connector to glue to it, and how far it must be pulled away to come unglued. */
 export const GLUE_REACH = 24
