@@ -6,6 +6,7 @@ import type { RoadmapDocT } from '@purratrix/graph-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { graphql } from '@/gql'
 import { useRegistry } from '../RegistryContext'
+import { SourceRecheck } from './SourceRecheck'
 
 /**
  * Whether the assistant is set up, and how many runs are left today. The editor asks it to decide whether to show the Assistant button.
@@ -38,6 +39,7 @@ const PanelQuery = graphql(`
       url
       pages
       chars
+      checkError
     }
     assistantRuns(roadmapId: $roadmapId) {
       id
@@ -318,6 +320,11 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
                           <Text fontSize="sm" flex="1" truncate title={s.url ?? s.name}>
                             {i + 1}. {s.name}
                           </Text>
+                          {s.checkError && (
+                            <Text fontSize="xs" color="fg.error" whiteSpace="nowrap" title="The last check could not fetch or read this page. The text from before is kept.">
+                              Not read at last check
+                            </Text>
+                          )}
                           <Text fontSize="xs" color="fg.muted" whiteSpace="nowrap">
                             {s.pages > 1 ? `${s.pages} pages` : `${Math.max(1, Math.round(s.chars / 1000))}k characters`}
                           </Text>
@@ -340,6 +347,7 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
                       Add page
                     </Button>
                   </HStack>
+                  {sources.some((s) => s.kind === 'url') && <SourceRecheck roadmapId={roadmapId} onRunStarted={() => void refetch()} />}
                 </Stack>
 
                 <Stack gap="3">
@@ -374,7 +382,7 @@ export function AssistantPanel({ open, onClose, roadmapId, prepareApply, onAppli
                   <Stack gap="2" borderTopWidth="1px" pt="4">
                     <Flex align="center" gap="3" wrap="wrap">
                       <Text fontWeight="semibold" flex="1">
-                        {working ? (latest.kind === 'revise' ? 'Revising the draft…' : 'Drafting from the sources…') : 'What the assistant did'}
+                        {working ? (latest.kind === 'revise' ? 'Revising the draft…' : latest.kind === 'recheck' ? 'Checking the roadmap against the changed pages…' : 'Drafting from the sources…') : latest.kind === 'recheck' ? 'Changes from the web pages' : 'What the assistant did'}
                       </Text>
                       {canvasSwitch}
                       {working && (

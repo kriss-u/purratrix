@@ -175,6 +175,7 @@ type Mutation {
   applyAssistantRun(accept: [String!], baseRev: Int!, id: PublicID!): Int!
   archiveBucket(bucketId: PublicID!): Boolean!
   archiveDeadlineType(archived: Boolean, key: String!): DeadlineType!
+  checkSourcesNow(roadmapId: PublicID!): SourceCheck!
   cloneCategory(id: PublicID!, name: String!): Category!
   cloneRoadmap(categoryId: PublicID!, period: String, roadmapId: PublicID!, year: Int): RoadmapSummary!
   copySchedule(id: PublicID!, name: String!): Schedule!
@@ -216,6 +217,7 @@ type Mutation {
   setRoadmapStart(roadmapId: PublicID!, startedOn: String): PersonalRoadmap!
   setRoadmapTerm(period: String!, roadmapId: PublicID!, scheduleId: PublicID, year: Int!): TermState!
   setScheduleRule(period: String!, rule: JSON, scheduleId: PublicID!, type: String!): Schedule!
+  setSourceRecheck(days: Int, mode: String, roadmapId: PublicID!): SourceRecheck!
   setStepStatus(nodeId: String!, roadmapId: PublicID!, status: String): PersonalRoadmap!
   setTermDate(date: String, roadmapId: PublicID!, type: String!): TermState!
   signOut: String!
@@ -318,6 +320,7 @@ type Query {
   roadmapStepSources(roadmapId: PublicID!): [StepSource!]!
   roadmaps: [RoadmapSummary!]!
   schedules: [Schedule!]!
+  sourceRecheck(roadmapId: PublicID!): SourceRecheck!
   users: [User!]!
   viewer: Viewer
 }
@@ -342,6 +345,7 @@ type RoadmapAccess {
 
 type RoadmapSource {
   chars: Int!
+  checkError: String
   contentType: String!
   fetchedAt: String!
   id: PublicID!
@@ -358,6 +362,7 @@ type RoadmapSummary {
   id: PublicID!
   isPublished: Boolean!
   needsReview: Boolean!
+  proposalWaiting: Boolean!
   slug: String!
   term: JSON
   title: String!
@@ -393,6 +398,20 @@ type ScheduleUse {
   id: PublicID!
   inherited: Boolean!
   name: String!
+}
+
+type SourceCheck {
+  changed: [String!]!
+  checked: Int!
+  deferred: String
+  failed: [String!]!
+  run: AssistantRun
+}
+
+type SourceRecheck {
+  checkedAt: String
+  days: Int
+  mode: String
 }
 
 type StepSource {

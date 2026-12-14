@@ -13,6 +13,7 @@ import { getPersonal, getDoneDates, getProgress } from '../personal.ts'
 import type { CategoryRow } from '../categories.ts'
 import type { CategoryCard } from '../categoryTree.ts'
 import { db, roadmap, roadmapPublished } from '../db.ts'
+import { assistantRun } from '../tables.ts'
 import { termOf } from '../terms.ts'
 import type {
   BucketDraftShape,
@@ -112,6 +113,11 @@ RoadmapSummaryRef.implement({
     /** Who can open it: public, signedIn or cohorts (see access.ts). */
     access: t.exposeString('access', { authScopes: { can: 'content:write' } }),
     // Whether the published version has steps that are not on the route (it shows them anyway, but the editors should look at it).
+    /** Whether an assistant proposal is ready and waiting for an editor to apply or discard it (from a re-check, for instance). */
+    proposalWaiting: t.boolean({
+      authScopes: { can: 'content:write' },
+      resolve: async (r) => (await db.select({ id: assistantRun.id }).from(assistantRun).where(and(eq(assistantRun.roadmapId, r.id), eq(assistantRun.status, 'ready'))).limit(1)).length > 0,
+    }),
     needsReview: t.boolean({
       resolve: async (r) => {
         if (r.publishedVersionId === null) return false

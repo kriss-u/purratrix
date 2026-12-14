@@ -126,6 +126,11 @@ const EnvSchema = z.object({
   AI_WORKER: z.stringbool().default(true),
   /** Runs worked on at once. A free tier or a local model answers one request at a time. */
   AI_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
+  /**
+   * When the daily check of roadmaps' web pages runs, as a cron pattern in UTC (see recheck.ts), or `off`. Only roadmaps that ask for re-checks are
+   * checked, and only a changed page calls the model.
+   */
+  AI_RECHECK_CRON: z.string().trim().min(1).default('0 6 * * *'),
 }).refine((e) => !e.AI_BASE_URL === !e.AI_MODEL, { message: 'Set AI_BASE_URL and AI_MODEL together, or neither', path: ['AI_MODEL'] })
 
 // An empty line in .env (`SMTP_USER=`) means unset, as it does to Docker Compose's `${VAR:-default}`, so both pick the same default.

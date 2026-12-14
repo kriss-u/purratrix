@@ -56,6 +56,7 @@ Purratrix speaks one protocol: OpenAI-style chat completions. Most providers and
 | `AI_JSON_MODE` | true | Asks for JSON with `response_format`. Turn it off for a server that refuses the field. |
 | `AI_WORKER` | true | Runs are worked through inside the API process. Set it to false and run `pnpm --filter @purratrix/api worker` (or `node src/worker.ts`) to give them a process of their own. |
 | `AI_CONCURRENCY` | 1 | Runs worked on at once. |
+| `AI_RECHECK_CRON` | `0 6 * * *` | When the daily check of web pages runs (cron, UTC), or `off`. See "Keeping roadmaps up to date". |
 
 Each roadmap can have up to 20 sources of up to 20 MB each. A roadmap has one run at a time.
 
@@ -67,6 +68,20 @@ The model gets the draft as an outline (steps in order, with ids, stages, condit
 - **Layout:** new steps are placed by the editor's own layout code without moving the rest of a hand-made layout, which can leave the route around them untidy. Press Format after applying to lay the roadmap out again.
 - **What no tool can do:** publish, archive or delete a roadmap, change who can open it, or create configuration.
 - **History:** each round sends the whole conversation again; nothing is stored with the provider. The instructions and sources come first and never change, so providers that cache repeated input (Gemini, Ollama) bill or process those again for less.
+
+## Keeping roadmaps up to date
+
+A roadmap whose sources include web pages can have them checked for changes. In the editor's Assistant panel, under the sources, **Keep up to date** sets how often:
+
+- **Every few days:** every N days.
+- **Before each deadline:** once in the N days before each of the term's deadlines, so what a page says is fresh when people act on it.
+
+Once a day (`AI_RECHECK_CRON`) the worker fetches the web pages of the roadmaps that are due, with the same guards as adding a page. It compares each page's text with the text it kept; markup that changes on every visit doesn't count. For a roadmap with a changed page, it stores the new text and starts a **re-check**: a revision told which pages changed, and asked to update only what they affect. Its proposal waits in the panel like any other, and the admin's roadmap list shows **Proposal waiting** until someone applies or discards it. Unchanged pages cost nothing, since only a change calls the model.
+
+- **Check now** in the panel does the same at once.
+- **A page that can't be fetched** keeps its old text, and the panel marks it "Not read at last check".
+- **No run possible:** when today's runs are used up or the assistant is busy with the roadmap, nothing is stored, so the next check finds the change again.
+- **Who can change it:** setting the schedule and Check now need `assistant:run`, since a change spends tokens.
 
 ## Who can use it
 

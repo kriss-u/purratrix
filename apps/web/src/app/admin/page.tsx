@@ -33,6 +33,7 @@ const AdminQuery = graphql(`
       term
       isPublished
       needsReview
+      proposalWaiting
       access
     }
   }
