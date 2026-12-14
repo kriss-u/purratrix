@@ -5,6 +5,7 @@ import { HOLDER_TYPES } from './route.ts'
 import { audienceLabel, conditionPill, type Attributes, type ConditionClauseT } from './conditions.ts'
 import { parseRoadmapDoc, type LeadLineT, type RoadmapDocT } from './schema.ts'
 import { resolveDeadline, type ResolvedDeadline } from './terms.ts'
+import { dueLabel, dueSentence, type RelativeDueT } from './due.ts'
 
 export type CompiledNode = {
   id: string
@@ -24,6 +25,8 @@ export type CompiledNode = {
   note?: string
   checkedOn?: string
   deadline?: ResolvedDeadline
+  /** A relative deadline's rule and its words: "within 2 yrs of start" on the map, the whole sentence in the step's details. */
+  due?: RelativeDueT & { label: string; sentence: string }
   /** What the condition pill on the step says: who it is for, then the note. */
   conditionText?: string
   startLine?: LeadLineT
@@ -83,6 +86,7 @@ export type CompileOptions = {
  */
 export function compileRoadmap(input: unknown, { knownTypes, termDates, buckets, asBucket = false, attributes = {} }: CompileOptions = {}): CompileResult {
   const linked = resolveRefs(migrateMarkers(parseRoadmapDoc(input)), buckets)
+  const titles = new Map(linked.doc.nodes.map((n) => [n.id, n.content.title]))
   const parsed = linked.doc
   const issues: CompileIssue[] = []
   issues.push(...linked.issues)
@@ -97,6 +101,13 @@ export function compileRoadmap(input: unknown, { knownTypes, termDates, buckets,
     const deadline = resolveDeadline(c.deadline, termDates)
     if (c.deadline && !deadline) {
       issues.push({ kind: 'deadline_unresolved', nodeId: n.id, message: `No date for the ${c.deadline.type} deadline. Set the roadmap's term, or pick a date on the step.` })
+    }
+    // A relative deadline is kept as its rule, with words to draw; a reader's own dates turn it into a date later (due.ts). A fixed deadline wins.
+    let due: CompiledNode['due']
+    if (c.due && !c.deadline) {
+      const anchor = c.due.after === 'step' ? titles.get(c.due.step!) : undefined
+      if (c.due.after === 'step' && anchor === undefined) issues.push({ kind: 'due_anchor_missing', nodeId: n.id, message: 'The step this deadline counts from is gone. Pick another step or count from the start.' })
+      else due = { ...c.due, label: dueLabel(c.due, anchor), sentence: dueSentence(c.due, anchor) }
     }
     nodes.push({
       id: n.id,
@@ -114,6 +125,7 @@ export function compileRoadmap(input: unknown, { knownTypes, termDates, buckets,
       note: c.conditionText,
       checkedOn: c.checkedOn,
       deadline,
+      ...(due && { due }),
       conditionText: conditionPill(c, attributes),
       startLine: n.startLine,
       endLine: n.endLine,

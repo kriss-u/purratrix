@@ -17,6 +17,8 @@ const RoadmapQuery = graphql(`
       personal {
         hideInapplicable
         progress
+        startedOn
+        doneOn
       }
     }
     viewer {

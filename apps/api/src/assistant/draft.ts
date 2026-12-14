@@ -57,7 +57,7 @@ export class RunError extends Error {
 
 const SYSTEM = `You turn an organisation's documents into a roadmap: the ordered steps a person goes through, each with the tasks under it.
 Answer with one JSON object and nothing else, in this shape:
-{"steps":[{"title":"...","details":"...","stage":"...","deadline":"<kind of deadline key>","when":[{"facet":"<attribute key>","op":"is","values":["<option key>"]}],
+{"steps":[{"title":"...","details":"...","stage":"...","deadline":"<kind of deadline key>","due":{"amount":2,"unit":"years","after":"start"},"when":[{"facet":"<attribute key>","op":"is","values":["<option key>"]}],
 "links":[{"label":"...","url":"https://..."}],"sources":[{"source":1,"page":2,"quote":"..."}],
 "tasks":[{"title":"...","type":"<task type key>","details":"...","when":[...],"sources":[...]}]}],
 "goal":{"title":"...","details":"..."},
@@ -68,6 +68,10 @@ Rules:
 - Steps are in the order a person does them. "stage" starts a new stage at that step; use a few stages at most. Titles are short (at most 120 characters) and start with a verb.
 - Put what a step involves in "details" (plain text, at most 2000 characters). Put only things a person does as tasks.
 - Use only the keys listed under CONFIGURATION. If a step needs an attribute, a kind of deadline or a period that is not listed, add it to "proposals" with a new key (lower case, digits and underscores) and use that key.
+- Deadlines come in two kinds. "deadline" is a kind of deadline from CONFIGURATION: the same date for everyone starting in a term (an application closing date).
+  "due" is a deadline that depends on the person: {"amount":N,"unit":"days|weeks|months|years","after":"start"} counts from when they started, and
+  {"amount":N,"unit":"...","after":"step","step":<step number, 1 is the first>} from when they finish that step. Use "due" for rules such as "by the end of
+  the second year" (2 years after start) or "within six months of passing the qualifier". A step has one or the other, never both.
 - "when" limits a step or task to some people: op "is" or "isNot" with option keys of a choice attribute, "lt" or "gte" with one number for a number attribute. Leave it out when the step is for everyone.
 - Cite where each step and task came from: "source" is the source number, "page" the page number, "quote" a short exact quote (at most 300 characters).
 - Do not invent steps, dates or requirements the sources do not support. "summary" says in one or two sentences what the roadmap covers and anything you were unsure about.

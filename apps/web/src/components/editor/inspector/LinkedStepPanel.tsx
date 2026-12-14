@@ -2,7 +2,7 @@ import { Badge, Box, Button, Flex, Stack, Text } from '@chakra-ui/react'
 import type { FlowNode, StepData } from '../flow'
 
 const FIELD_NAMES: Record<string, string> = {
-  title: 'title', details: 'details', links: 'links', checkedOn: 'last checked', condition: 'who it is for', deadline: 'deadline', conditionText: 'note',
+  title: 'title', details: 'details', links: 'links', checkedOn: 'last checked', condition: 'who it is for', deadline: 'deadline', due: 'deadline', conditionText: 'note',
   typeKey: 'type', anytime: 'any time', autoFit: 'fit to text', startLine: 'start line', endLine: 'end line', titlePos: 'title place',
   x: 'place', y: 'place', w: 'size', h: 'size',
 }

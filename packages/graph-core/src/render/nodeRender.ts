@@ -83,7 +83,7 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
     }
   } else {
     // The text sits in the part of the step above its footer.
-    const deco = { conditionText: node.conditionText, deadlineLabel: node.deadline?.label }
+    const deco = { conditionText: node.conditionText, deadlineLabel: node.deadline?.label ?? node.due?.label }
     const body = h - footerHeight(deco, w)
     // The box is what was drawn and placed, so the title adapts to it: if it wraps onto more lines than the box has room for (the stored size was
     // fitted with an estimate of the font, and the real font can be a little wider), it is set slightly smaller until it fits, never over the border.
@@ -112,7 +112,7 @@ export function renderNode(node: CompiledNode, spec: NodeSpec | undefined, optio
   }
 
   if (!isContainer && s.shape !== 'group') {
-    const footer = footerMarkup({ conditionText: node.conditionText, deadlineLabel: node.deadline?.label }, x, y, w, h, radius)
+    const footer = footerMarkup({ conditionText: node.conditionText, deadlineLabel: node.deadline?.label ?? node.due?.label }, x, y, w, h, radius)
     // The footer is drawn over the step's fill, so the border goes on top again to keep its edge clean.
     if (footer) parts.push(footer, `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="none"${border}${dash}/>`)
   }

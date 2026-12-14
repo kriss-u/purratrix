@@ -44,7 +44,7 @@ function OffRouteNotice({ d, onChange }: { d: StepData; onChange: (anytime: bool
 }
 
 /** The fields only a plain step has (not a group): details, who it is for, deadline, last checked and links. */
-function StepContentFields({ node, d, registry, onContent }: { node: FlowNode; d: StepData; registry: Registry; onContent: Props['onContent'] }) {
+function StepContentFields({ node, nodes, d, registry, onContent }: { node: FlowNode; nodes: FlowNode[]; d: StepData; registry: Registry; onContent: Props['onContent'] }) {
   const c = d.content
   return (
     <>
@@ -63,7 +63,14 @@ function StepContentFields({ node, d, registry, onContent }: { node: FlowNode; d
         hint="Shown as a pill on the step, after who it is for. Use it for what the choices above cannot say."
         onChange={(v) => onContent(node.id, { conditionText: v || undefined })}
       />
-      <DeadlineField deadline={c.deadline} registry={registry} onChange={(deadline) => onContent(node.id, { deadline })} />
+      <DeadlineField
+        deadline={c.deadline}
+        due={c.due}
+        // A relative deadline counts from a step on the route (not a task inside a group, and not this step itself).
+        steps={nodes.filter((n) => n.id !== node.id && !n.parentId && !CONTAINER_TYPES.includes((n.data as StepData).typeKey) && !OVERLAY_TYPES.includes((n.data as StepData).typeKey) && (n.data as StepData).content?.title).map((n) => ({ id: n.id, title: (n.data as StepData).content.title }))}
+        registry={registry}
+        onChange={(patch) => onContent(node.id, patch)}
+      />
       <Flex gap="2" align="flex-end">
         <Field.Root flex="1">
           <Field.Label fontSize="sm" fontWeight="medium">Last checked</Field.Label>
@@ -115,7 +122,7 @@ export function StepPanel({ node, nodes, registry, offRoute, onStep, onContent, 
         </Box>
       )}
       {!isContainer && <Text fontSize="xs" color="fg.muted" mt="-2">Resizing the shape by hand turns this off, and the title wraps.</Text>}
-      {!isContainer && <StepContentFields node={node} d={d} registry={registry} onContent={onContent} />}
+      {!isContainer && <StepContentFields node={node} nodes={nodes} d={d} registry={registry} onContent={onContent} />}
       <Flex gap="3">
         <Field.Root>
           <Field.Label fontSize="sm" fontWeight="medium">Width</Field.Label>

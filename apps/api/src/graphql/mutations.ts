@@ -13,7 +13,7 @@ import { deleteCategory, listCategories, moveCategory, reorderCategories, saveCa
 import { cloneCategory, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.ts'
 import { setLabels } from '../labels.ts'
 import { archiveDeadlineType, archivePeriod, copySchedule, deleteSchedule, reorderPeriods, saveDeadlineType, savePeriod, saveSchedule, setCategorySchedule, setDeadlinesLocked, setRoadmapTerm, setScheduleRule, setTermDate } from '../terms.ts'
-import { ensurePersonal, setStepStatus } from '../personal.ts'
+import { ensurePersonal, setStartedOn, setStepStatus } from '../personal.ts'
 import { requireOpen, setRoadmapAccess } from '../access.ts'
 import { saveNodeType } from '../nodeTypes.ts'
 import { AttributeRef, UserRef } from './refs.ts'
@@ -396,6 +396,16 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { roadmapId, nodeId, status }, ctx) => {
       await requireOpen(ctx, String(roadmapId))
       return setStepStatus(ctx.viewer!.id, String(roadmapId), nodeId, status)
+    },
+  }),
+  /** Sets when the reader started on the roadmap, as an ISO date (null clears it), for deadlines counted from the start. */
+  setRoadmapStart: t.field({
+    type: PersonalRef,
+    authScopes: { signedIn: true },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }), startedOn: t.arg.string({ required: false }) },
+    resolve: async (_root, { roadmapId, startedOn }, ctx) => {
+      await requireOpen(ctx, String(roadmapId))
+      return setStartedOn(ctx.viewer!.id, String(roadmapId), startedOn ?? null)
     },
   }),
   setHideInapplicable: t.field({

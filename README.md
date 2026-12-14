@@ -57,6 +57,14 @@ Open **Roadmaps** in the admin, then **Edit** or **New roadmap**. The editor aut
 
 The canvas draws nodes with the same SVG renderer as the public page (`packages/graph-core`). Styles come from the registry, so a node only stores its type key.
 
+A step's deadline is one of three things:
+
+- **A kind of deadline** (Admin → Schedules): the same date for everyone, taken from the roadmap's term ("applications close Mar 15").
+- **A date** picked for that step alone.
+- **Depends on the person:** so long after the reader started, or after they finished another step ("within 2 years of starting", "6 months after the
+  qualifier"). The map shows the rule. A signed in reader who gives their start date in the step's drawer, or marks the other step done, sees their own
+  date on the map and under Key dates.
+
 ## Deploying
 
 One server with Docker Compose: Caddy (automatic HTTPS with post-quantum hybrid key exchange), the web app, the API, Keycloak, Postgres, Valkey and nightly backups.

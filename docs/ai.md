@@ -57,7 +57,7 @@ Each roadmap can have up to 20 sources of up to 20 MB each. A roadmap has one ru
 
 ## How a revision works
 
-The model gets the draft as an outline (steps in order, with ids, stages, conditions, deadlines and tasks, but no positions), the site's configuration and the sources. It changes a working copy through tools: add, move or remove a step; add or remove a task; change a step's or task's text, type, condition or deadline; start or rename a stage; propose an attribute, period or kind of deadline. Then it calls `finish` with a summary.
+The model gets the draft as an outline (steps in order, with ids, stages, conditions, deadlines and tasks, but no positions), the site's configuration and the sources. It changes a working copy through tools: add, move or remove a step; add or remove a task; change a step's or task's text, type, condition or deadline (a kind of deadline, or one that depends on the person, such as "within 2 years of starting"); start or rename a stage; propose an attribute, period or kind of deadline. Then it calls `finish` with a summary.
 
 - **Checked edits:** every edit goes through the same operations an author's would, and is checked. A key the site doesn't have, a citation of a page that doesn't exist, or a route that branches is refused, and the model is told why so it can correct itself.
 - **Layout:** new steps are placed by the editor's own layout code without moving the rest of a hand-made layout, which can leave the route around them untidy. Press Format after applying to lay the roadmap out again.

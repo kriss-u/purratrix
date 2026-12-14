@@ -213,6 +213,7 @@ type Mutation {
   setMemberValues(userId: PublicID!, values: JSON!): User!
   setPeriodArchived(archived: Boolean!, key: String!): Period!
   setRoadmapAccess(access: String!, condition: JSON, roadmapId: PublicID!): RoadmapAccess!
+  setRoadmapStart(roadmapId: PublicID!, startedOn: String): PersonalRoadmap!
   setRoadmapTerm(period: String!, roadmapId: PublicID!, scheduleId: PublicID, year: Int!): TermState!
   setScheduleRule(period: String!, rule: JSON, scheduleId: PublicID!, type: String!): Schedule!
   setStepStatus(nodeId: String!, roadmapId: PublicID!, status: String): PersonalRoadmap!
@@ -241,9 +242,11 @@ type Period {
 }
 
 type PersonalRoadmap {
+  doneOn: JSON!
   hideInapplicable: Boolean!
   progress: JSON!
   roadmapId: PublicID!
+  startedOn: String
 }
 
 type ProposedConfigItem {

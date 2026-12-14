@@ -2,11 +2,12 @@
 
 import { useMutation } from '@apollo/client/react'
 import { Flex } from '@chakra-ui/react'
-import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, leaveOutSteps, progressCounts, routeOrder, stepsDone, stepsNotForMe, type StepStatus, type Answers, type AttributeSource, type CompiledGraph, type Registry } from '@purratrix/graph-core'
+import { cleanAnswers, facetsUsed, isStepStatus, isTrackable, withPersonalDeadlines, leaveOutSteps, progressCounts, routeOrder, stepsDone, stepsNotForMe, type StepStatus, type Answers, type AttributeSource, type CompiledGraph, type Registry } from '@purratrix/graph-core'
 import { usePathname } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnswersControls } from '@/components/AnswersControls'
 import { AppliesToMe } from '@/components/AppliesToMe'
+import { DueNote } from '@/components/DueNote'
 import { ProgressCard } from '@/components/ProgressCard'
 import { StepStatusPanel } from '@/components/StepStatusPanel'
 import { RoadmapGraphPanel } from '@/components/RoadmapGraphPanel'
@@ -44,9 +45,24 @@ const SetStatusMutation = graphql(`
     setStepStatus(roadmapId: $roadmapId, nodeId: $nodeId, status: $status) {
       roadmapId
       progress
+      doneOn
     }
   }
 `)
+
+const SetStartMutation = graphql(`
+  mutation SetRoadmapStart($roadmapId: PublicID!, $startedOn: String) {
+    setRoadmapStart(roadmapId: $roadmapId, startedOn: $startedOn) {
+      roadmapId
+      startedOn
+    }
+  }
+`)
+
+/** What the server sends as the days steps were done, as a map of only well-formed dates. */
+function toDoneOn(raw: unknown): Map<string, string> {
+  return new Map(Object.entries((raw ?? {}) as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e[1])))
+}
 
 /** What the server sends as the student's marks, as a map of only the marks that are valid. */
 function toMarks(raw: unknown): Map<string, StepStatus> {
@@ -61,7 +77,7 @@ export type PersonalViewer = { answers: Answers; sources?: Record<string, Attrib
  * not signed in is not asked anything and always sees the whole roadmap; each step's drawer still says who it is for. The editor's preview asks like a
  * signed in reader but keeps the answers on the page, so an editor can check a condition without changing their own profile.
  */
-export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, roadmapId, personal, preview = false }: { graph: CompiledGraph; registry: Registry; title: string; viewer: PersonalViewer; heading: React.ReactNode; roadmapId?: string; personal: { hideInapplicable: boolean; progress?: unknown } | null; preview?: boolean }) {
+export function PersonalizedRoadmap({ graph: published, registry, title, viewer, heading, roadmapId, personal, preview = false }: { graph: CompiledGraph; registry: Registry; title: string; viewer: PersonalViewer; heading: React.ReactNode; roadmapId?: string; personal: { hideInapplicable: boolean; progress?: unknown; startedOn?: string | null; doneOn?: unknown } | null; preview?: boolean }) {
   const path = usePathname()
   const isStudent = !!viewer && !preview
   // Who gets the questions: signed in readers, and editors in the preview.
@@ -75,6 +91,11 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const [statusMutation, { loading: marking }] = useMutation(SetStatusMutation)
   const [marks, setMarks] = useState(() => toMarks(personal?.progress))
   const [hideMutation] = useMutation(HideMutation)
+  const [startMutation, { loading: starting }] = useMutation(SetStartMutation)
+  const [startedOn, setStartedOn] = useState<string | null>(personal?.startedOn ?? null)
+  const [doneOn, setDoneOn] = useState(() => toDoneOn(personal?.doneOn))
+  // Deadlines that depend on the person become this reader's own dates, so the map, Key dates and the drawer show them like any other deadline.
+  const graph = useMemo(() => (isStudent ? withPersonalDeadlines(published, { startedOn, doneOn }) : published), [isStudent, published, startedOn, doneOn])
 
   const attributes = useMemo(() => registry.attributes ?? {}, [registry])
   // A person answers only their own questions; what an admin or their sign-in set is shown, not asked. In the preview the editor may try any of them.
@@ -137,10 +158,27 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
         return next
       })
       void statusMutation({ variables: { roadmapId, nodeId, status } })
-        .then((r) => r.data && setMarks(toMarks(r.data.setStepStatus.progress)))
+        .then((r) => {
+          if (!r.data) return
+          setMarks(toMarks(r.data.setStepStatus.progress))
+          setDoneOn(toDoneOn(r.data.setStepStatus.doneOn))
+        })
         .catch(() => setMarks(before))
     },
     [isStudent, roadmapId, marks, statusMutation],
+  )
+
+  const setStart = useCallback(
+    (date: string | null) => {
+      if (!isStudent || !roadmapId) return
+      const before = startedOn
+      setStartedOn(date)
+      setFollowing(true)
+      void startMutation({ variables: { roadmapId, startedOn: date } })
+        .then((r) => r.data && setStartedOn(r.data.setRoadmapStart.startedOn ?? null))
+        .catch(() => setStartedOn(before))
+    },
+    [isStudent, roadmapId, startedOn, startMutation],
   )
 
   const follow = useCallback(() => {
@@ -184,13 +222,14 @@ export function PersonalizedRoadmap({ graph, registry, title, viewer, heading, r
   const stepExtra = useCallback(
     (node: Parameters<typeof AppliesToMe>[0]['node']) => (
       <>
+        {node.due && <DueNote key={`${node.id}:${startedOn ?? ''}`} node={node} canTrack={isStudent && !!roadmapId} startedOn={startedOn} signInHref={signInHref} busy={starting} onStart={setStart} />}
         {asks && <AppliesToMe node={node} attributes={attributes} locked={locked} answers={answers} busy={loading} onAnswer={answer} />}
         {isTrackable(registry.nodes[node.typeKey]) && (
           <StepStatusPanel status={marks.get(node.id)} canTrack={isStudent && !!roadmapId} signInHref={signInHref} busy={marking} onChange={(s) => mark(node.id, s)} />
         )}
       </>
     ),
-    [answers, attributes, locked, asks, isStudent, signInHref, loading, answer, registry, marks, marking, mark, roadmapId],
+    [answers, attributes, locked, asks, isStudent, signInHref, loading, answer, registry, marks, marking, mark, roadmapId, startedOn, starting, setStart],
   )
 
   const controls = asks && (
