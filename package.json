@@ -13,9 +13,14 @@
     "dev:codegen": "pnpm --filter @purratrix/web codegen:watch",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test",
-    "codegen": "pnpm --filter @purratrix/api schema:print && pnpm --filter @purratrix/web codegen"
+    "codegen": "pnpm --filter @purratrix/api schema:print && pnpm --filter @purratrix/web codegen",
+    "docs": "typedoc",
+    "docs:check": "typedoc --emit none --treatWarningsAsErrors"
   },
   "devDependencies": {
-    "concurrently": "^10.0.6"
+    "concurrently": "^10.0.6",
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-zod": "^1.4.3",
+    "typescript": "~5.9.3"
   }
 }
