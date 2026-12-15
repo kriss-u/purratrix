@@ -24,6 +24,7 @@ import { redis } from './redis.ts'
 import { uploadRoutes } from './sources/uploadRoute.ts'
 import { mcpRoutes } from './mcp/route.ts'
 import { reminderRoutes } from './reminders/route.ts'
+import { scrubUrl } from './logging.ts'
 import { mailEnabled } from './reminders/mail.ts'
 import { startReminderWorker } from './reminders/queue.ts'
 import { assistantEnabled } from './assistant/runs.ts'
@@ -38,6 +39,8 @@ const app = Fastify({
     level: env.LOG_LEVEL,
     // Session cookies and tokens must never reach the logs.
     redact: { paths: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'], censor: '[redacted]' },
+    // Some addresses carry a secret (the calendar feed, unsubscribe links), so the logged URL has it taken out.
+    serializers: { req: (req) => ({ method: req.method, url: scrubUrl(req.url), host: req.host, remoteAddress: req.ip, remotePort: req.socket?.remotePort }) },
   },
   // Trust exactly as many proxies as are really in front, so a client cannot pick its own IP for rate limiting with X-Forwarded-For.
   trustProxy: (_address: string, hop: number) => hop < env.TRUST_PROXY_HOPS,

@@ -3,6 +3,7 @@ import type { Answers } from '@purratrix/graph-core'
 import { redirect } from 'next/navigation'
 import { signInHref } from '@/lib/auth'
 import { ProfileForm } from '@/components/ProfileForm'
+import { CalendarFeedField } from '@/components/CalendarFeedField'
 import { ReminderDaysField } from '@/components/ReminderDaysField'
 import { TimeZoneField } from '@/components/TimeZoneField'
 import { toAttributes } from '@/lib/attributes'
@@ -24,6 +25,7 @@ const ProfileQuery = graphql(`
       timeZone
       siteTimeZone
       reminderDays
+      hasCalendarFeed
     }
     remindersAvailable
     reminderHour
@@ -65,6 +67,7 @@ export default async function ProfilePage() {
           <Stack gap="6">
             <TimeZoneField initial={viewer.timeZone ?? null} siteZone={viewer.siteTimeZone} />
             {remindersAvailable && <ReminderDaysField initial={viewer.reminderDays} hour={reminderHour} />}
+            <CalendarFeedField initial={viewer.hasCalendarFeed} />
           </Stack>
         </Box>
       </Container>

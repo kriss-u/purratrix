@@ -27,7 +27,7 @@ type Documents = {
     "\n  query AdminSchedules {\n    viewer {\n      email\n      permissions\n    }\n    schedules {\n      id\n      name\n      description\n      rules\n      categories\n      roadmaps\n    }\n    periods {\n      key\n      name\n      description\n      position\n      state\n      inUse\n    }\n    deadlineTypes {\n      key\n      name\n      description\n      position\n      state\n      inUse\n    }\n  }\n": typeof types.AdminSchedulesDocument,
     "\n  query AdminUsers {\n    viewer {\n      id\n      email\n      permissions\n    }\n    users {\n      id\n      email\n      name\n      roles\n      providerRoles\n      disabled\n      lastSignInAt\n      createdAt\n      answers\n    }\n    attributes {\n      ...AttributeFields\n    }\n  }\n": typeof types.AdminUsersDocument,
     "\n  query HomeCategories {\n    labels\n    categoryCards {\n      id\n      name\n      abbreviation\n      context\n      top\n      status\n      rows {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n": typeof types.HomeCategoriesDocument,
-    "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n      reminderDays\n    }\n    remindersAvailable\n    reminderHour\n  }\n": typeof types.ProfileDocument,
+    "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n      reminderDays\n      hasCalendarFeed\n    }\n    remindersAvailable\n    reminderHour\n  }\n": typeof types.ProfileDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n        startedOn\n        doneOn\n        remind\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    remindersAvailable\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": typeof types.PublicRoadmapDocument,
     "\n  mutation AccountSignOut {\n    signOut\n  }\n": typeof types.AccountSignOutDocument,
     "\n  query AdminShellViewer {\n    viewer {\n      roles\n      permissions\n    }\n  }\n": typeof types.AdminShellViewerDocument,
@@ -38,6 +38,8 @@ type Documents = {
     "\n  mutation RenameBucket($bucketId: PublicID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n": typeof types.RenameBucketDocument,
     "\n  mutation ArchiveBucket($bucketId: PublicID!) {\n    archiveBucket(bucketId: $bucketId)\n  }\n": typeof types.ArchiveBucketDocument,
     "\n  mutation RestoreBucket($bucketId: PublicID!) {\n    restoreBucket(bucketId: $bucketId)\n  }\n": typeof types.RestoreBucketDocument,
+    "\n  mutation CreateCalendarFeed {\n    createCalendarFeed\n  }\n": typeof types.CreateCalendarFeedDocument,
+    "\n  mutation RemoveCalendarFeed {\n    removeCalendarFeed\n  }\n": typeof types.RemoveCalendarFeedDocument,
     "\n  mutation SaveCategory($id: PublicID, $parentId: PublicID, $name: String!, $abbreviation: String, $description: String, $comingSoon: Boolean) {\n    saveCategory(id: $id, parentId: $parentId, name: $name, abbreviation: $abbreviation, description: $description, comingSoon: $comingSoon) {\n      id\n    }\n  }\n": typeof types.SaveCategoryDocument,
     "\n  mutation SetCategorySchedule($id: PublicID!, $scheduleId: PublicID) {\n    setCategorySchedule(id: $id, scheduleId: $scheduleId) {\n      id\n    }\n  }\n": typeof types.SetCategoryScheduleDocument,
     "\n  mutation MoveCategory($id: PublicID!, $parentId: PublicID) {\n    moveCategory(id: $id, parentId: $parentId) {\n      id\n    }\n  }\n": typeof types.MoveCategoryDocument,
@@ -117,7 +119,7 @@ const documents: Documents = {
     "\n  query AdminSchedules {\n    viewer {\n      email\n      permissions\n    }\n    schedules {\n      id\n      name\n      description\n      rules\n      categories\n      roadmaps\n    }\n    periods {\n      key\n      name\n      description\n      position\n      state\n      inUse\n    }\n    deadlineTypes {\n      key\n      name\n      description\n      position\n      state\n      inUse\n    }\n  }\n": types.AdminSchedulesDocument,
     "\n  query AdminUsers {\n    viewer {\n      id\n      email\n      permissions\n    }\n    users {\n      id\n      email\n      name\n      roles\n      providerRoles\n      disabled\n      lastSignInAt\n      createdAt\n      answers\n    }\n    attributes {\n      ...AttributeFields\n    }\n  }\n": types.AdminUsersDocument,
     "\n  query HomeCategories {\n    labels\n    categoryCards {\n      id\n      name\n      abbreviation\n      context\n      top\n      status\n      rows {\n        key\n        name\n        status\n        roadmaps {\n          slug\n          title\n        }\n      }\n    }\n  }\n": types.HomeCategoriesDocument,
-    "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n      reminderDays\n    }\n    remindersAvailable\n    reminderHour\n  }\n": types.ProfileDocument,
+    "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n      reminderDays\n      hasCalendarFeed\n    }\n    remindersAvailable\n    reminderHour\n  }\n": types.ProfileDocument,
     "\n  query PublicRoadmap($slug: String!) {\n    roadmap(slug: $slug) {\n      id\n      slug\n      title\n      categoryPath\n      graph\n      personal {\n        hideInapplicable\n        progress\n        startedOn\n        doneOn\n        remind\n      }\n    }\n    viewer {\n      answers\n      answerSources\n    }\n    remindersAvailable\n    attributes {\n      ...AttributeFields\n    }\n    registry {\n      kind\n      key\n      state\n      spec\n    }\n  }\n": types.PublicRoadmapDocument,
     "\n  mutation AccountSignOut {\n    signOut\n  }\n": types.AccountSignOutDocument,
     "\n  query AdminShellViewer {\n    viewer {\n      roles\n      permissions\n    }\n  }\n": types.AdminShellViewerDocument,
@@ -128,6 +130,8 @@ const documents: Documents = {
     "\n  mutation RenameBucket($bucketId: PublicID!, $title: String!) {\n    renameBucket(bucketId: $bucketId, title: $title)\n  }\n": types.RenameBucketDocument,
     "\n  mutation ArchiveBucket($bucketId: PublicID!) {\n    archiveBucket(bucketId: $bucketId)\n  }\n": types.ArchiveBucketDocument,
     "\n  mutation RestoreBucket($bucketId: PublicID!) {\n    restoreBucket(bucketId: $bucketId)\n  }\n": types.RestoreBucketDocument,
+    "\n  mutation CreateCalendarFeed {\n    createCalendarFeed\n  }\n": types.CreateCalendarFeedDocument,
+    "\n  mutation RemoveCalendarFeed {\n    removeCalendarFeed\n  }\n": types.RemoveCalendarFeedDocument,
     "\n  mutation SaveCategory($id: PublicID, $parentId: PublicID, $name: String!, $abbreviation: String, $description: String, $comingSoon: Boolean) {\n    saveCategory(id: $id, parentId: $parentId, name: $name, abbreviation: $abbreviation, description: $description, comingSoon: $comingSoon) {\n      id\n    }\n  }\n": types.SaveCategoryDocument,
     "\n  mutation SetCategorySchedule($id: PublicID!, $scheduleId: PublicID) {\n    setCategorySchedule(id: $id, scheduleId: $scheduleId) {\n      id\n    }\n  }\n": types.SetCategoryScheduleDocument,
     "\n  mutation MoveCategory($id: PublicID!, $parentId: PublicID) {\n    moveCategory(id: $id, parentId: $parentId) {\n      id\n    }\n  }\n": types.MoveCategoryDocument,
@@ -263,7 +267,7 @@ export function graphql(source: "\n  query HomeCategories {\n    labels\n    cat
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n      reminderDays\n    }\n    remindersAvailable\n    reminderHour\n  }\n"): (typeof documents)["\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n      reminderDays\n    }\n    remindersAvailable\n    reminderHour\n  }\n"];
+export function graphql(source: "\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n      reminderDays\n      hasCalendarFeed\n    }\n    remindersAvailable\n    reminderHour\n  }\n"): (typeof documents)["\n  query Profile {\n    attributes {\n      ...AttributeFields\n    }\n    viewer {\n      email\n      name\n      answers\n      timeZone\n      siteTimeZone\n      reminderDays\n      hasCalendarFeed\n    }\n    remindersAvailable\n    reminderHour\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -304,6 +308,14 @@ export function graphql(source: "\n  mutation ArchiveBucket($bucketId: PublicID!
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation RestoreBucket($bucketId: PublicID!) {\n    restoreBucket(bucketId: $bucketId)\n  }\n"): (typeof documents)["\n  mutation RestoreBucket($bucketId: PublicID!) {\n    restoreBucket(bucketId: $bucketId)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CreateCalendarFeed {\n    createCalendarFeed\n  }\n"): (typeof documents)["\n  mutation CreateCalendarFeed {\n    createCalendarFeed\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RemoveCalendarFeed {\n    removeCalendarFeed\n  }\n"): (typeof documents)["\n  mutation RemoveCalendarFeed {\n    removeCalendarFeed\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { CompiledGraph } from '@purratrix/graph-core'
-import { dueReminders, sentKey, type DueInput } from './reminders/due.ts'
+import { dueReminders, personDeadlines, sentKey, type DueInput } from './reminders/due.ts'
+import { calendarFile, escapeText, fold } from './reminders/ics.ts'
+import { scrubUrl } from './logging.ts'
 import { digestMail, longDate, whenText } from './reminders/email.ts'
 
 const node = (id: string, title: string, extra: Record<string, unknown> = {}) => ({ id, typeKey: 'key_step', x: 0, y: 0, w: 100, h: 40, title, details: '', links: [], condition: [], ...extra })
@@ -114,4 +116,44 @@ test('the email escapes editors’ text and carries one-click unsubscribe', () =
 test('dates and nearness read naturally', () => {
   assert.equal(longDate('2027-03-02'), 'Tuesday, 2 March 2027')
   assert.deepEqual([whenText(0), whenText(1), whenText(5)], ['today', 'tomorrow', 'in 5 days'])
+})
+
+test('a person’s deadlines are every dated step that is theirs to meet, whenever it falls', () => {
+  const all = personDeadlines(input({ dates: { startedOn: '2027-02-05' }, marks: new Map([['fees', 'done']]) }))
+  assert.deepEqual(all.map((d) => d.nodeId).sort(), ['form', 'old', 'plan', 'visa'])
+  assert.equal(personDeadlines(input({ answers: { residency: 'domestic' } })).some((d) => d.nodeId === 'visa'), false)
+})
+
+test('calendar text is escaped so a title can’t end a line or add a property', () => {
+  assert.equal(escapeText('a, b; c\\d'), 'a\\, b\\; c\\\\d')
+  assert.equal(escapeText('one\r\nDTSTART:19700101\nthree'), 'one\\nDTSTART:19700101\\nthree')
+  // Other control characters go; a tab is allowed in calendar text and stays.
+  assert.equal(escapeText('bell\u0007tab\tok'), 'belltab\tok')
+})
+
+test('long lines fold at 75 octets without splitting a character', () => {
+  const line = `SUMMARY:${'é'.repeat(60)}`
+  const folded = fold(line).split('\r\n')
+  assert.ok(folded.length > 1)
+  for (const l of folded) assert.ok(Buffer.byteLength(l) <= 75)
+  assert.ok(folded.slice(1).every((l) => l.startsWith(' ')))
+  assert.equal(folded.map((l, i) => (i ? l.slice(1) : l)).join(''), line)
+})
+
+test('the calendar file has all-day events with stable ids and CRLF line ends', () => {
+  const ics = calendarFile({ name: 'Deadlines', now: new Date('2027-03-01T10:00:00Z') }, [
+    { uid: 'r1-n1@x.test', date: '2027-03-31', summary: 'Pay, now; please', description: 'd', url: 'https://x.test/roadmaps/k' },
+  ])
+  assert.ok(ics.endsWith('END:VCALENDAR\r\n'))
+  assert.equal(ics.split('\r\n').some((l) => l.includes('\n')), false)
+  for (const want of ['BEGIN:VCALENDAR', 'VERSION:2.0', 'UID:r1-n1@x.test', 'DTSTAMP:20270301T100000Z', 'DTSTART;VALUE=DATE:20270331', 'DTEND;VALUE=DATE:20270401', 'SUMMARY:Pay\\, now\\; please']) {
+    assert.ok(ics.split('\r\n').includes(want), want)
+  }
+})
+
+test('secrets are taken out of logged addresses', () => {
+  assert.equal(scrubUrl('/calendar/abc123.ics'), '/calendar/[redacted]')
+  assert.equal(scrubUrl('/reminders/one-click?t=secret&x=1'), '/reminders/one-click?t=[redacted]&x=1')
+  assert.equal(scrubUrl('/graphql'), '/graphql')
+  assert.equal(scrubUrl('/roadmaps/kitten?tab=1'), '/roadmaps/kitten?tab=1')
 })

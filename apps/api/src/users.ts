@@ -40,6 +40,8 @@ export type User = {
   timeZone: string | null
   /** How many days before a deadline their reminders go out. */
   reminderDays: number[]
+  /** Whether they have a private calendar feed. */
+  hasCalendarFeed: boolean
 }
 
 /** What an admin changes about an account; a value left out stays as it is. */
@@ -69,6 +71,7 @@ const toUser = (row: Row): User => {
     createdAt: row.createdAt,
     timeZone: row.timeZone,
     reminderDays: row.reminderDays,
+    hasCalendarFeed: row.calendarTokenHash !== null,
   }
 }
 
