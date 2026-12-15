@@ -54,7 +54,12 @@ const ROLES = [
   { key: 'admin', label: 'Admin' },
 ] as const
 
-const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'Never')
+/**
+ * A sign-in time as a date in the given zone. The zone and locale are fixed, not the runtime's, so the server's rendering and the browser's agree
+ * (otherwise a sign-in near midnight shows one date on the server and another in the browser, and React refuses to hydrate).
+ */
+const when = (iso: string | null | undefined, timeZone: string): string =>
+  iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone }) : 'Never'
 
 /** One admin-set value in a user's row: a list for a choice, a field that saves when it loses focus for a number. Empty clears it. */
 function AdminValue({ spec, label, value, disabled, onSave }: { spec: AttributeSpec; label: string; value: string; disabled: boolean; onSave: (value: string) => void }) {
@@ -87,12 +92,24 @@ function AdminValue({ spec, label, value, disabled, onSave }: { spec: AttributeS
   )
 }
 
+/** What the Users table needs. */
+export type UsersAdminProps = {
+  /** Every account, as the page loaded them. */
+  users: UserRow[]
+  /** The signed-in admin's own public id, so their own row shows what they can't change about themselves. */
+  selfId: string
+  /** The admin-set attributes, one column each. */
+  attributes: Attributes
+  /** The zone dates are shown in: the admin's own, or the site's when they have none. */
+  timeZone: string
+}
+
 /**
  * The account list. Each role granted here is a checkbox; a role the identity provider grants shows as a badge instead, since it can only be
  * taken away there. The API refuses an admin removing their own admin role or disabling themselves; the boxes say so up front. Attributes that an admin sets
  * (see the Attributes page) get a column each.
  */
-export function UsersAdmin({ users, selfId, attributes }: { users: UserRow[]; selfId: string; attributes: Attributes }) {
+export function UsersAdmin({ users, selfId, attributes, timeZone }: UsersAdminProps) {
   const router = useRouter()
   const [update, { loading: updating }] = useMutation(UpdateAccessMutation)
   const [setValues, { loading: settingValues }] = useMutation(SetValuesMutation)
@@ -166,7 +183,7 @@ export function UsersAdmin({ users, selfId, attributes }: { users: UserRow[]; se
                     </Table.Cell>
                   )
                 })}
-                <Table.Cell><Text fontSize="sm">{when(user.lastSignInAt)}</Text></Table.Cell>
+                <Table.Cell><Text fontSize="sm">{when(user.lastSignInAt, timeZone)}</Text></Table.Cell>
                 <Table.Cell>
                   <Checkbox.Root
                     checked={!user.disabled}

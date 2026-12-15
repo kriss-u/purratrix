@@ -13,6 +13,8 @@ const UsersQuery = graphql(`
       id
       email
       permissions
+      timeZone
+      siteTimeZone
     }
     users {
       id
@@ -51,7 +53,12 @@ export default async function UsersPage() {
           but can only be changed there. Disabling an account signs it out everywhere at once.
         </Text>
       </Flex>
-      <UsersAdmin users={data.users} selfId={data.viewer.id} attributes={toAttributes(data.attributes.filter((a) => a.source === 'admin'))} />
+      <UsersAdmin
+        users={data.users}
+        selfId={data.viewer.id}
+        attributes={toAttributes(data.attributes.filter((a) => a.source === 'admin'))}
+        timeZone={data.viewer.timeZone ?? data.viewer.siteTimeZone}
+      />
     </AdminShell>
   )
 }
