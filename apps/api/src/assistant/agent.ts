@@ -83,7 +83,7 @@ async function roadmapExists(roadmapId: string) {
   return r
 }
 
-/** The agent's open proposal on a roadmap, if this person has one. */
+/** The agent's open proposal on a roadmap, if this person has one, given any sources an editor added since it opened (see `addNewSources`). */
 async function openRunOf(roadmapId: string, userId: string): Promise<RunRow | null> {
   await closeIdleAgentRuns(roadmapId)
   const [run] = await db
@@ -92,7 +92,27 @@ async function openRunOf(roadmapId: string, userId: string): Promise<RunRow | nu
     .where(and(eq(assistantRun.roadmapId, roadmapId), eq(assistantRun.kind, 'agent'), eq(assistantRun.status, 'running'), eq(assistantRun.createdBy, userId)))
     .orderBy(desc(assistantRun.createdAt))
     .limit(1)
+  if (run) await addNewSources(run.id, roadmapId)
   return run ?? null
+}
+
+/**
+ * Gives an open proposal the roadmap's sources it doesn't have yet, numbered after the ones it has. An agent's proposal can stay open for hours while
+ * editors add sources; without this it could neither read nor cite them. Numbers already given never change, since citations refer to them. The run's
+ * row is locked meanwhile, so two calls at once can't hand out the same number.
+ */
+async function addNewSources(runId: string, roadmapId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [locked] = await tx.select({ status: assistantRun.status }).from(assistantRun).where(eq(assistantRun.id, runId)).for('update')
+    if (locked?.status !== 'running') return
+    const have = await tx.select({ number: assistantRunSource.number, sourceId: assistantRunSource.sourceId }).from(assistantRunSource).where(eq(assistantRunSource.runId, runId))
+    const known = new Set(have.map((h) => h.sourceId))
+    const all = await tx.select({ id: roadmapSource.id }).from(roadmapSource).where(eq(roadmapSource.roadmapId, roadmapId)).orderBy(asc(roadmapSource.createdAt))
+    const fresh = all.filter((r) => !known.has(r.id))
+    if (!fresh.length) return
+    const next = Math.max(0, ...have.map((h) => h.number)) + 1
+    await tx.insert(assistantRunSource).values(fresh.map((r, i) => ({ runId, number: next + i, sourceId: r.id })))
+  })
 }
 
 /** A roadmap's sources, numbered in the order they were added: the numbers a new proposal gives them. */
