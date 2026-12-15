@@ -1,0 +1,10 @@
+# A one-node kind cluster for trying the chart on a laptop. Traefik answers on the node's port 30080, published as http://localhost:8888.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: purratrix
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8888
+        listenAddress: 127.0.0.1

@@ -15,7 +15,7 @@ Purratrix turns a process (admissions, onboarding, certification, any ordered se
 The domain is configured, not coded: categories (a tree up to four deep) organise roadmaps, schedules and admin-defined periods give them deadlines,
 attributes and their options (from the person, an admin or the identity provider) decide which steps apply and who can open a roadmap, and labels
 name things on the home page. Documents refer to attributes, options, periods and kinds of deadline by their keys, which never change once made.
-- `deploy/`: Caddy, the Keycloak realm, Postgres init and optional Compose overlays. `docs/` has the deployment guide and security model.
+- `deploy/`: Caddy, the Keycloak realm, Postgres init, optional Compose overlays and the Helm chart (`deploy/helm`; keep its routes in step with the Caddyfile). `docs/` has the deployment guides and security model.
 
 ## Commands
 

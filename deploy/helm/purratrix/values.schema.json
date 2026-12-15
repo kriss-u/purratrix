@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Purratrix chart values",
+  "type": "object",
+  "required": ["publicUrl", "existingSecret", "image", "oidc"],
+  "properties": {
+    "publicUrl": { "type": "string", "pattern": "^$|^https?://[^/]+$", "description": "The address people open: scheme and host, no path or trailing slash." },
+    "existingSecret": { "type": "string", "description": "The Secret with DATABASE_URL, REDIS_URL, SESSION_SECRET, ID_ENCRYPTION_KEYS and OIDC_CLIENT_SECRET." },
+    "image": {
+      "type": "object",
+      "properties": {
+        "api": { "$ref": "#/$defs/image" },
+        "web": { "$ref": "#/$defs/image" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "oidc": {
+      "type": "object",
+      "properties": {
+        "issuer": { "type": "string", "pattern": "^$|^https?://" },
+        "internalIssuer": { "type": "string", "pattern": "^$|^https?://" },
+        "clientId": { "type": "string", "minLength": 1 },
+        "rolesClaim": { "type": "string" },
+        "trustEmail": { "type": "boolean" }
+      }
+    },
+    "siteTimeZone": { "type": "string", "minLength": 1 },
+    "trustProxyHops": { "type": "integer", "minimum": 0 },
+    "logLevel": { "enum": ["fatal", "error", "warn", "info", "debug", "trace"] },
+    "env": {
+      "type": "object",
+      "description": "Plain settings by name; secrets belong in existingSecret.",
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$", "not": { "enum": ["DATABASE_URL", "REDIS_URL", "SESSION_SECRET", "ID_ENCRYPTION_KEYS", "OIDC_CLIENT_SECRET", "SMTP_PASSWORD", "AI_API_KEY", "KC_BOOTSTRAP_ADMIN_PASSWORD", "POSTGRES_PASSWORD"] } },
+      "additionalProperties": { "type": ["string", "number", "boolean"] }
+    },
+    "api": { "$ref": "#/$defs/component" },
+    "web": { "$ref": "#/$defs/component" },
+    "worker": { "allOf": [{ "$ref": "#/$defs/component" }], "properties": { "enabled": { "type": "boolean" } } },
+    "migrate": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "activeDeadlineSeconds": { "type": "integer", "minimum": 60 } } },
+    "ingress": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "className": { "type": "string" }, "annotations": { "type": "object" }, "tlsSecretName": { "type": "string" }, "extraPaths": { "type": "array" } } },
+    "httpRoute": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "parentRefs": { "type": "array" }, "annotations": { "type": "object" }, "hsts": { "type": "boolean" }, "extraRules": { "type": "array" } } },
+    "podDisruptionBudget": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
+    "networkPolicy": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "ingressFrom": { "type": "array" } } },
+    "serviceAccount": { "type": "object", "properties": { "create": { "type": "boolean" }, "name": { "type": "string" }, "annotations": { "type": "object" }, "automount": { "type": "boolean" } } },
+    "extraVolumes": { "type": "array" },
+    "extraVolumeMounts": { "type": "array" },
+    "sidecars": { "type": "array", "items": { "type": "object", "required": ["name", "image"] } }
+  },
+  "$defs": {
+    "image": { "type": "object", "properties": { "repository": { "type": "string" }, "tag": { "type": "string" } } },
+    "component": {
+      "type": "object",
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 0 },
+        "resources": { "type": "object" },
+        "podAnnotations": { "type": "object" },
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "affinity": { "type": "object" },
+        "topologySpreadConstraints": { "type": "array" }
+      }
+    }
+  }
+}

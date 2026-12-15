@@ -1,0 +1,28 @@
+# The chart's values for the kind quickstart (docs/kubernetes.md#trying-it-on-a-laptop). Plain HTTP on localhost: never for a real install.
+publicUrl: http://localhost:8888
+existingSecret: purratrix
+image:
+  api: { repository: purratrix-api, tag: local }
+  web: { repository: purratrix-web, tag: local }
+  # Loaded into the cluster with `kind load`, never pulled.
+  pullPolicy: Never
+oidc:
+  issuer: http://localhost:8888/idp/realms/purratrix
+  internalIssuer: http://keycloak:8080/idp/realms/purratrix
+env:
+  # The provider is on plain HTTP here; a real install's never is.
+  OIDC_ALLOW_INSECURE: true
+  # Reminder emails go to the example's Mailpit (http://localhost:8888/mailpit).
+  SMTP_HOST: mailpit
+  SMTP_PORT: 1025
+  SMTP_FROM: Purratrix <no-reply@purratrix.test>
+  SMTP_AUTH: false
+  SMTP_STARTTLS: false
+api: { replicas: 1 }
+web: { replicas: 1 }
+ingress:
+  enabled: true
+  className: traefik
+  extraPaths:
+    - { path: /idp, pathType: Prefix, service: keycloak, port: 8080 }
+    - { path: /mailpit, pathType: Prefix, service: mailpit, port: 8025 }

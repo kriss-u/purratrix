@@ -4,15 +4,15 @@ Turn any process into a map people can follow. Editors draw a roadmap of steps, 
 
 It started as an admissions roadmap for a university and is being generalised for any organisation that needs to encode a process: universities, companies, certification bodies, community groups.
 
-> **Status: pre-1.0.** Single sign-on, role-based access, a configurable domain model, an authoring assistant and deadline reminders are in place, with a hardened Docker deployment. Kubernetes and cloud guides are next (see [Project status](#project-status)). Expect breaking changes before 1.0.
+> **Status: pre-1.0.** Single sign-on, role-based access, a configurable domain model, an authoring assistant and deadline reminders are in place, with a hardened Docker deployment and a Helm chart for Kubernetes, AWS and Google Cloud (see [Project status](#project-status)). Expect breaking changes before 1.0.
 
 ## How it fits together
 
 - `apps/api`: Fastify, GraphQL Yoga, Pothos, Drizzle (Postgres). Also the OpenID Connect client and the session store (Valkey).
 - `apps/web`: Next.js, Chakra UI v3, Apollo Client
 - `packages/graph-core`: Zod schemas, compiler, SVG renderer
-- `deploy/`: Caddy, Keycloak realm, Postgres init and optional Compose overlays
-- `docs/`: [deployment](docs/deploy.md), [security model](docs/security.md), the [authoring assistant](docs/ai.md), [connecting your own agent over MCP](docs/mcp.md) and [deadline reminders](docs/reminders.md)
+- `deploy/`: Caddy, Keycloak realm, Postgres init, optional Compose overlays and the Helm chart
+- `docs/`: [deployment](docs/deploy.md), [Kubernetes](docs/kubernetes.md) ([AWS](docs/aws.md), [Google Cloud](docs/gcp.md)), [security model](docs/security.md), the [authoring assistant](docs/ai.md), [connecting your own agent over MCP](docs/mcp.md) and [deadline reminders](docs/reminders.md)
 
 People sign in through Keycloak (bundled) or any OpenID Connect provider. Keycloak can broker SAML, LDAP and social logins. Everyone signed in can personalise and track roadmaps; editors write and publish; admins also manage users.
 
@@ -76,6 +76,8 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 The full guide covers TLS options, connecting your organisation's SAML/OIDC/LDAP, backups, upgrades and running behind a load balancer: [docs/deploy.md](docs/deploy.md).
 
+On Kubernetes, the Helm chart in `deploy/helm/purratrix` runs the web app, the API and the migrations against a Postgres, Valkey and sign-in provider you bring: [docs/kubernetes.md](docs/kubernetes.md), with guides for [AWS](docs/aws.md) and [Google Cloud](docs/gcp.md).
+
 ## Reference docs
 
 The reference for `graph-core`, the API and the web app is generated from the doc comments in the source, with this README and the guides in `docs/` as its
@@ -103,7 +105,7 @@ Work in progress on the way to 1.0:
 - [x] Editors' own AI agents over MCP, signed in through Keycloak with OAuth ([docs/mcp.md](docs/mcp.md))
 - [x] Background jobs on BullMQ (Valkey): scheduled re-checks of roadmaps' web pages, and deadline reminders
 - [x] Deadline reminders: a time zone for each person, opt-in reminder emails with one-click unsubscribe, and a private calendar feed ([docs/reminders.md](docs/reminders.md))
-- [ ] Helm chart, then AWS and GCP guides
+- [x] A Helm chart for Kubernetes, with guides for AWS (EKS, RDS, ElastiCache) and Google Cloud (GKE, Cloud SQL, Memorystore) ([docs/kubernetes.md](docs/kubernetes.md))
 
 ## Contributing
 

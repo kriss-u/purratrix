@@ -1,0 +1,12 @@
+apiVersion: v2
+name: purratrix
+description: Purratrix (web app, API and database migrations) on Kubernetes, using a Postgres, a Valkey or Redis, and an OpenID Connect provider you run.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/kriss-u/purratrix
+icon: https://raw.githubusercontent.com/kriss-u/purratrix/main/apps/web/src/app/icon.svg
+sources:
+  - https://github.com/kriss-u/purratrix
+keywords: [roadmaps, processes, deadlines]
+kubeVersion: ">=1.29.0-0"
