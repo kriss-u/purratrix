@@ -28,7 +28,7 @@ spec:
       {{- end }}
       containers:
         - name: web
-          image: {{ include "purratrix.image" (dict "image" .Values.image.web "name" "image.web") | quote }}
+          image: {{ include "purratrix.image" (dict "image" .Values.image.web "name" "web" "root" $) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- include "purratrix.containerSecurity" . | nindent 10 }}
           ports:

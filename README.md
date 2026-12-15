@@ -113,7 +113,7 @@ Work in progress on the way to 1.0:
 
 ## Contributing
 
-See [AGENTS.md](AGENTS.md) for the conventions and checks every change should follow.
+Branch from `development` and open pull requests into it, with a Conventional Commits title: [CONTRIBUTING.md](CONTRIBUTING.md) covers branches, versions and releases. [AGENTS.md](AGENTS.md) has the conventions and checks every change should follow.
 
 ## License
 

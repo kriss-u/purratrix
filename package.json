@@ -1,6 +1,7 @@
 {
   "name": "purratrix",
   "private": true,
+  "version": "0.1.0",
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "pnpm dev:prepare && concurrently -k -n api,schema,codegen,web -c blue,magenta,yellow,green \"pnpm dev:api\" \"pnpm dev:schema\" \"pnpm dev:codegen\" \"pnpm dev:web\"",

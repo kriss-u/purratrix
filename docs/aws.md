@@ -28,6 +28,8 @@ REGISTRY=$ACCOUNT.dkr.ecr.$REGION.amazonaws.com
 
 ## 1. Images in ECR
 
+Skip this step to use the images each release publishes on GHCR, which the chart pulls by default ([images](kubernetes.md#images)), and leave `image` out of the values below. Mirror them into your own registry when nodes can't reach GHCR or you'd rather not depend on it:
+
 ```
 aws ecr create-repository --region $REGION --repository-name purratrix/api --image-tag-mutability IMMUTABLE
 aws ecr create-repository --region $REGION --repository-name purratrix/web --image-tag-mutability IMMUTABLE
@@ -163,7 +165,7 @@ The ALB doesn't add `Strict-Transport-Security` on its own. Once HTTPS works, tu
 
 ## Running it
 
-- **Upgrades:** push new images with a new tag and run `helm upgrade` with it. The migration job runs first ([kubernetes.md](kubernetes.md#upgrading)).
+- **Upgrades:** run `helm upgrade` from the new release tag (with your own images, push them with a new tag and pass it). The migration job runs first ([kubernetes.md](kubernetes.md#upgrading)).
 - **Backups:** RDS automated backups with point-in-time recovery, and a snapshot before each major upgrade. Back up `ID_ENCRYPTION_KEYS` with them: a restored database is no use without it.
 - **Logs:** the pods log JSON to stdout. Auto Mode can send them to CloudWatch through the Container Insights add-on.
 - **Cost:** for a small install, expect roughly two small nodes, a `db.t4g.small` Multi-AZ RDS instance, two `cache.t4g.micro` Valkey nodes and one ALB.

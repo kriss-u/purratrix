@@ -23,7 +23,9 @@ The guides for [AWS](aws.md) and [GCP](gcp.md) show these pieces on each cloud. 
 
 ## Images
 
-Build both images from the repository root, tag them with the release you're deploying, and push them to a registry your cluster can pull from:
+Each release publishes both images to GHCR for amd64 and arm64, tagged with its version: `ghcr.io/kriss-u/purratrix-api:<version>` and `ghcr.io/kriss-u/purratrix-web:<version>`. The chart uses them by default, at its own `appVersion`, so a chart from a release tag needs no image settings.
+
+To run images of your own (a change of yours, or a registry your cluster must pull from), build both from the repository root and push them, then set `image.api` and `image.web`:
 
 ```
 REGISTRY=registry.example.org/purratrix      # ECR, Artifact Registry, GHCR, Harbor...
@@ -57,9 +59,6 @@ Use `linux/arm64` for Arm nodes (Graviton, Axion), or `linux/amd64,linux/arm64` 
    ```yaml
    publicUrl: https://roadmaps.example.org
    existingSecret: purratrix
-   image:
-     api: { repository: registry.example.org/purratrix/api, tag: "<tag>" }
-     web: { repository: registry.example.org/purratrix/web, tag: "<tag>" }
    oidc:
      issuer: https://id.example.org/realms/purratrix
    env:
@@ -87,8 +86,11 @@ Use `linux/arm64` for Arm nodes (Graviton, Axion), or `linux/amd64,linux/arm64` 
 ## Upgrading
 
 ```
-helm upgrade purratrix deploy/helm/purratrix -n purratrix -f values.yaml --set image.api.tag=<new> --set image.web.tag=<new> --wait
+git fetch --tags && git checkout v<new>
+helm upgrade purratrix deploy/helm/purratrix -n purratrix -f values.yaml --wait
 ```
+
+The chart at a release tag pulls that release's images. With images of your own, add `--set image.api.tag=<new> --set image.web.tag=<new>`.
 
 Before any pod changes, a Helm hook runs the migration job with the new API image. If a migration fails, the upgrade stops and the old pods keep serving. Read its log with `kubectl -n purratrix logs job/purratrix-migrate`. Migrations only add to the schema between releases, so the old API keeps working while the new pods roll out. Take a database snapshot before upgrading across a major version.
 

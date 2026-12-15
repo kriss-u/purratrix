@@ -1,0 +1,237 @@
+name: Release
+
+# Every push to main: tests it, then semantic-release (release.config.mjs) decides from the Conventional Commit titles whether there is
+# anything to release. If there is, it commits the version and CHANGELOG.md, tags vX.Y.Z and makes the GitHub release, and the images are
+# built for amd64 and arm64 and pushed to GHCR. Last, development is fast-forwarded to main, so the release commit is on both.
+#
+# Run by hand with a tag, it only builds and pushes that release's images again: for a release made before images were published, or to
+# pick up a patched base image.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Only rebuild and push the images of this existing release tag, such as v0.1.0
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  test:
+    name: Test
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/test.yml
+
+  release:
+    name: Version, tag and GitHub release
+    needs: test
+    # Also when test was skipped, on a manual run.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.result.outputs.version }}
+    steps:
+      # A manual run names a release that already exists; nothing is versioned or pushed.
+      - name: Use the requested tag
+        if: github.event_name == 'workflow_dispatch'
+        id: requested
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::Give a release tag such as v0.1.0."; exit 1; fi
+          gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --silent || { echo "::error::There is no tag ${TAG}."; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      # The release commit and tag are pushed to protected refs, which only a ruleset bypass actor can do. GITHUB_TOKEN's bot can't be one on
+      # a personal repository, so pushes use a token from the repository's release App, which is.
+      - name: Create release App token
+        if: github.event_name == 'push'
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Resolve release App identity
+        if: github.event_name == 'push'
+        id: app-user
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+        run: echo "id=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        if: github.event_name == 'push'
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      # A newer commit may have reached main since this run was queued; release exactly the commit that was tested.
+      - name: Pin main to the tested commit
+        if: github.event_name == 'push'
+        run: git reset --hard "${GITHUB_SHA}"
+
+      # semantic-release needs a newer Node than the app; it runs here only and isn't a dependency of the repository.
+      - name: Setup Node
+        if: github.event_name == 'push'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Release
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          APP_USER_ID: ${{ steps.app-user.outputs.id }}
+        run: |
+          bot="${APP_SLUG}[bot]"
+          mail="${APP_USER_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
+          export GIT_AUTHOR_NAME="$bot" GIT_AUTHOR_EMAIL="$mail" GIT_COMMITTER_NAME="$bot" GIT_COMMITTER_EMAIL="$mail"
+          npx --yes \
+            -p semantic-release@26.0.2 \
+            -p @semantic-release/changelog@8.0.0 \
+            -p @semantic-release/git@12.0.0 \
+            -p conventional-changelog-conventionalcommits@10.4.1 \
+            semantic-release
+
+      - name: Read the result
+        id: result
+        env:
+          REQUESTED: ${{ steps.requested.outputs.version }}
+        run: |
+          if [ -n "$REQUESTED" ]; then echo "version=$REQUESTED" >> "$GITHUB_OUTPUT"; echo "Rebuilding the images of v$REQUESTED" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          tag=$(git tag --points-at HEAD --list 'v*' | head -1)
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          if [ -n "$tag" ]; then echo "Released $tag" >> "$GITHUB_STEP_SUMMARY"; else echo "Nothing to release." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # Every change reaches main through development, so the release commit is the only one development lacks. Fast-forward only: if
+      # development has diverged (a fix went straight to main), warn and leave it to be rebased by hand.
+      - name: Bring development up to date
+        if: github.event_name == 'push'
+        run: |
+          git push origin HEAD:refs/heads/development \
+            || echo "::warning::development could not be fast-forwarded to main; rebase it onto main by hand (CONTRIBUTING.md, Releasing)."
+
+  images:
+    name: Image ${{ matrix.component }} (${{ matrix.platform }})
+    needs: release
+    if: ${{ !failure() && !cancelled() && needs.release.outputs.version != '' }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [api, web]
+        platform: [linux/amd64, linux/arm64]
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+            arch: amd64
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            arch: arm64
+    steps:
+      - name: Checkout the release
+        uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.release.outputs.version }}
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Sign in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Each architecture builds on its own native runner and is pushed by digest; the manifest job joins them under the version's tags.
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/${{ matrix.component }}/Dockerfile
+          platforms: ${{ matrix.platform }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.release.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+          outputs: type=image,name=${{ env.REGISTRY }}/purratrix-${{ matrix.component }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.component }}-${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.component }}-${{ matrix.arch }},mode=max
+
+      - name: Save the digest
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - name: Upload the digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.component }}-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  manifests:
+    name: Tag image ${{ matrix.component }}
+    needs: [release, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        component: [api, web]
+    steps:
+      - name: Download the digests
+        uses: actions/download-artifact@v8
+        with:
+          pattern: digest-${{ matrix.component }}-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Sign in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 1.4.2, 1.4 and latest. Deploy a full version: a rollback is then a change of tag.
+      - name: Tag the version
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          IMAGE: ${{ env.REGISTRY }}/purratrix-${{ matrix.component }}
+        working-directory: /tmp/digests
+        run: |
+          sources=()
+          for digest in *; do sources+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create \
+            -t "$IMAGE:$VERSION" -t "$IMAGE:${VERSION%.*}" -t "$IMAGE:latest" \
+            "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
