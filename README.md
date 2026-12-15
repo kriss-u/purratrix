@@ -4,7 +4,7 @@ Turn any process into a map people can follow. Editors draw a roadmap of steps, 
 
 It started as an admissions roadmap for a university and is being generalised for any organisation that needs to encode a process: universities, companies, certification bodies, community groups.
 
-> **Status: pre-1.0.** Single sign-on, role-based access and a hardened Docker deployment are in place. The domain model is still being generalised (see [Project status](#project-status)), so expect breaking changes before 1.0.
+> **Status: pre-1.0.** Single sign-on, role-based access, a configurable domain model, an authoring assistant and deadline reminders are in place, with a hardened Docker deployment. Kubernetes and cloud guides are next (see [Project status](#project-status)). Expect breaking changes before 1.0.
 
 ## How it fits together
 
@@ -98,7 +98,11 @@ Work in progress on the way to 1.0:
 - [x] Docker Compose deployment with a guide
 - [x] Generic domain model: a category tree in place of college, program and degree level; schedules and admin-defined periods in place of fixed terms; labels each organisation can rename
 - [x] Editor-defined attributes and cohorts in place of built-in conditions, including cohorts mapped from the identity provider
-- [ ] Background jobs (BullMQ on Valkey) once there is work to run, such as deadline reminders
+- [x] Deadlines that depend on the person: counted from when they started, or from finishing another step
+- [x] An authoring assistant that drafts and revises roadmaps from PDFs, Word files and web pages, using any OpenAI-compatible model ([docs/ai.md](docs/ai.md))
+- [x] Editors' own AI agents over MCP, signed in through Keycloak with OAuth ([docs/mcp.md](docs/mcp.md))
+- [x] Background jobs on BullMQ (Valkey): scheduled re-checks of roadmaps' web pages, and deadline reminders
+- [x] Deadline reminders: a time zone for each person, opt-in reminder emails with one-click unsubscribe, and a private calendar feed ([docs/reminders.md](docs/reminders.md))
 - [ ] Helm chart, then AWS and GCP guides
 
 ## Contributing
