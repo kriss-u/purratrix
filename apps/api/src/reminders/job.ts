@@ -16,6 +16,7 @@ import { dueReminders, sentKey, type DueItem } from './due.ts'
 import { dropLinks, newLink, pruneLinks } from './links.ts'
 import { personRoadmaps, type PersonRoadmap } from './person.ts'
 import type { SendMail } from './mail.ts'
+import { reminderEmails } from '../metrics.ts'
 
 /** What one run did. */
 export type ReminderRun = {
@@ -46,6 +47,7 @@ export async function runReminders(send: SendMail, now = new Date()): Promise<Re
         const outcome = await remindPerson(id, attributes, send, now)
         if (outcome === 'sent') run.sent++
         if (outcome === 'failed') run.failed++
+        if (outcome !== 'nothing') reminderEmails.add(1, { outcome })
       } catch (e) {
         run.failed++
         console.error('reminders: could not work out one person’s reminders', (e as Error).message)

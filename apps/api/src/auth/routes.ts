@@ -19,6 +19,7 @@ import { SignInRefused, upsertFromSignIn } from '../users.ts'
 import { beginSignIn, finishSignIn, verifyLogoutToken, type Flow } from './oidc.ts'
 import { safeNext } from './redirect.ts'
 import { createSession, destroyProviderSession } from './session.ts'
+import { signIns } from '../metrics.ts'
 
 const FLOW_TTL = 600
 const FLOW_COOKIE = env.COOKIE_SECURE ? '__Host-purratrix_flow' : 'purratrix_flow'
@@ -60,7 +61,10 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.get('/auth/callback', strict, async (req, reply) => {
     reply.header('cache-control', 'no-store')
-    const fail = (code: string) => reply.redirect(`/signin?error=${encodeURIComponent(code)}`, 303)
+    const fail = (code: string) => {
+      signIns.add(1, { outcome: code })
+      return reply.redirect(`/signin?error=${encodeURIComponent(code)}`, 303)
+    }
     // The state in the URL must match the one this browser was given. Otherwise someone is trying to sign the browser into their own account.
     const state = (req.query as Record<string, unknown>).state
     const cookieState = req.cookies[FLOW_COOKIE]
@@ -85,6 +89,7 @@ export async function authRoutes(app: FastifyInstance) {
       await applyProviderValues(user.id, result.claims).catch((error) => req.log.error({ err: error, userId: user.id }, 'could not apply attribute values from sign-in claims'))
       await createSession(reply, { userId: user.id, sid: result.sid, idToken: result.idToken })
       req.log.info({ userId: user.id }, 'signed in')
+      signIns.add(1, { outcome: 'ok' })
       return reply.redirect(flow.data.next, 303)
     } catch (error) {
       if (error instanceof SignInRefused) {

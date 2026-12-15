@@ -20,6 +20,7 @@ import { completedSteps, proposeDraft, Proposals, RunError, type Catalog, type P
 import { readPreview, requestStop, valkeyLog, type RunLog } from './events.ts'
 import { AiError, OpenAICompatible, type Provider } from './llm.ts'
 import { proposeRevision, STOP_NOTES } from './revise.ts'
+import { assistantRuns, assistantTokens } from '../metrics.ts'
 
 /** The assistant is on when a model is configured. */
 export const assistantEnabled = () => !!(env.AI_BASE_URL && env.AI_MODEL)
@@ -198,17 +199,25 @@ export async function processRun(runId: string): Promise<void> {
     const idPrefix = `a${runId.replaceAll('-', '').slice(-8)}`
     if (run.kind === 'revise' || run.kind === 'recheck') await revise(run, setup, sources, idPrefix, log)
     else await draft(run, setup, sources, idPrefix, log)
+    assistantRuns.add(1, { kind: run.kind, outcome: 'ready' })
     await log.emit({ type: 'done' }).catch(() => {})
   } catch (e) {
     const code = e instanceof AiError || e instanceof RunError ? e.code : 'AI_INTERNAL'
     const detail = e instanceof RunError && e.detail ? `${e.detail.tokens}/${e.detail.limit}` : null
     if (code === 'AI_INTERNAL') console.error('assistant run failed', runId, e)
+    assistantRuns.add(1, { kind: run.kind, outcome: code === 'AI_CANCELLED' ? 'cancelled' : code === 'AI_NO_CHANGES' ? 'no_changes' : 'failed' })
     await db.update(assistantRun).set({ status: 'failed', errorCode: code, summary: detail, finishedAt: new Date() }).where(eq(assistantRun.id, runId))
     await log.emit({ type: 'failed', text: runErrorMessage(code) ?? undefined }).catch(() => {})
   }
 }
 
 type Setup = Awaited<ReturnType<typeof buildCatalog>>
+
+/** Adds a finished run's tokens to the metrics, where the model provider's bill can be watched. */
+const countTokens = (usage: { input: number; output: number }) => {
+  assistantTokens.add(usage.input, { direction: 'input' })
+  assistantTokens.add(usage.output, { direction: 'output' })
+}
 
 /** A run whose model call can be stopped: the stop flag is looked at every second while waiting for the answer. */
 function stoppable(log: RunLog) {
@@ -282,6 +291,7 @@ async function draft(run: RunRow, { catalog, specs, attributes }: Setup, sources
       finishedAt: new Date(),
     })
     .where(eq(assistantRun.id, run.id))
+  countTokens(result.usage)
 }
 
 async function revise(run: RunRow, { catalog, specs, attributes, registry }: Setup, sources: RunSource[], idPrefix: string, log: RunLog) {
@@ -321,6 +331,7 @@ async function revise(run: RunRow, { catalog, specs, attributes, registry }: Set
       finishedAt: new Date(),
     })
     .where(eq(assistantRun.id, run.id))
+  countTokens(result.usage)
 }
 
 /**
@@ -369,6 +380,8 @@ export async function closeAgentRun(runId: string, summary: string | null, note?
     )
     .where(and(eq(assistantRun.id, runId), eq(assistantRun.status, 'running')))
     .returning()
+  // Counted only by the call that closed it, not by one that lost the race.
+  if (row) assistantRuns.add(1, { kind: 'agent', outcome: nothing ? 'no_changes' : 'ready' })
   return row ?? (await getRun(runId))
 }
 

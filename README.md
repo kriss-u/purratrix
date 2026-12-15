@@ -15,7 +15,7 @@ It started as an admissions roadmap for a university and is being generalised fo
 - `apps/web`: Next.js, Chakra UI v3, Apollo Client
 - `packages/graph-core`: Zod schemas, compiler, SVG renderer
 - `deploy/`: Caddy, Keycloak realm, Postgres init, optional Compose overlays and the Helm chart
-- `docs/`: [deployment](docs/deploy.md), [Kubernetes](docs/kubernetes.md) ([AWS](docs/aws.md), [Google Cloud](docs/gcp.md)), [security model](docs/security.md), the [authoring assistant](docs/ai.md), [connecting your own agent over MCP](docs/mcp.md) and [deadline reminders](docs/reminders.md)
+- `docs/`: [deployment](docs/deploy.md), [Kubernetes](docs/kubernetes.md) ([AWS](docs/aws.md), [Google Cloud](docs/gcp.md)), [security model](docs/security.md), the [authoring assistant](docs/ai.md), [connecting your own agent over MCP](docs/mcp.md), [deadline reminders](docs/reminders.md) and [observability](docs/observability.md)
 
 People sign in through Keycloak (bundled) or any OpenID Connect provider. Keycloak can broker SAML, LDAP and social logins. Everyone signed in can personalise and track roadmaps; editors write and publish; admins also manage users.
 
@@ -109,6 +109,7 @@ Work in progress on the way to 1.0:
 - [x] Background jobs on BullMQ (Valkey): scheduled re-checks of roadmaps' web pages, and deadline reminders
 - [x] Deadline reminders: a time zone for each person, opt-in reminder emails with one-click unsubscribe, and a private calendar feed ([docs/reminders.md](docs/reminders.md))
 - [x] A Helm chart for Kubernetes, with guides for AWS (EKS, RDS, ElastiCache) and Google Cloud (GKE, Cloud SQL, Memorystore) ([docs/kubernetes.md](docs/kubernetes.md))
+- [x] Observability: OpenTelemetry traces, metrics and logs to any collector, with an optional Grafana stack and dashboard for Docker Compose ([docs/observability.md](docs/observability.md))
 
 ## Contributing
 

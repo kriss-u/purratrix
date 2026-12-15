@@ -12,7 +12,7 @@ publicUrl: ""
 #   SESSION_SECRET      openssl rand -hex 32
 #   ID_ENCRYPTION_KEYS  1:$(openssl rand -hex 32)
 #   OIDC_CLIENT_SECRET  the confidential client's secret at your provider
-# Optional keys: SMTP_PASSWORD, AI_API_KEY, KC_BOOTSTRAP_ADMIN_PASSWORD (for keycloak:mcp), and any other setting you'd rather keep secret.
+# Optional keys: SMTP_PASSWORD, AI_API_KEY, OTEL_EXPORTER_OTLP_HEADERS (a telemetry service's key), KC_BOOTSTRAP_ADMIN_PASSWORD (for keycloak:mcp), and any other setting you'd rather keep secret.
 existingSecret: ""
 
 image:

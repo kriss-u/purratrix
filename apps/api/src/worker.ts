@@ -5,6 +5,8 @@
  * @module
  */
 
+// First, so the instrumentations are in place before pg and ioredis load (see telemetry.ts).
+import { stopTelemetry } from './telemetry.ts'
 import { assistantEnabled } from './assistant/runs.ts'
 import { startAssistantWorker } from './assistant/queue.ts'
 
@@ -14,4 +16,4 @@ if (!assistantEnabled()) {
 }
 const stop = startAssistantWorker()
 console.log('assistant worker started')
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void stop().then(() => process.exit(0)))
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void stop().then(stopTelemetry).then(() => process.exit(0)))

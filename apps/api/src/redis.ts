@@ -4,8 +4,13 @@
  * @module
  */
 
-import { Redis } from 'ioredis'
+import { createRequire } from 'node:module'
+import type { Redis as RedisClient } from 'ioredis'
 import { env } from './env.ts'
+
+// Loaded with require rather than import: OpenTelemetry's ioredis instrumentation patches the package's entry file when it is required, and an ESM
+// import of a CommonJS package loads that file without going through require, so its commands would never be traced (see telemetry.ts).
+const { Redis } = createRequire(import.meta.url)('ioredis') as typeof import('ioredis')
 
 /**
  * The shared connection to Valkey (or Redis). Sessions, rate limits and short-lived sign-in state live here.
@@ -17,7 +22,7 @@ export type RedisOptions = {
 }
 
 /** Opens a new connection; BullMQ needs connections of its own. */
-export const newRedis = (options: RedisOptions = {}): Redis =>
+export const newRedis = (options: RedisOptions = {}): RedisClient =>
   new Redis(env.REDIS_URL, {
     // Connect on first use, so scripts that only import the schema (print-schema) do not hold the process open.
     lazyConnect: true,

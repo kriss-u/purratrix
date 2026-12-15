@@ -31,7 +31,7 @@
     "env": {
       "type": "object",
       "description": "Plain settings by name; secrets belong in existingSecret.",
-      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$", "not": { "enum": ["DATABASE_URL", "REDIS_URL", "SESSION_SECRET", "ID_ENCRYPTION_KEYS", "OIDC_CLIENT_SECRET", "SMTP_PASSWORD", "AI_API_KEY", "KC_BOOTSTRAP_ADMIN_PASSWORD", "POSTGRES_PASSWORD"] } },
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$", "not": { "enum": ["DATABASE_URL", "REDIS_URL", "SESSION_SECRET", "ID_ENCRYPTION_KEYS", "OIDC_CLIENT_SECRET", "SMTP_PASSWORD", "AI_API_KEY", "OTEL_EXPORTER_OTLP_HEADERS", "KC_BOOTSTRAP_ADMIN_PASSWORD", "POSTGRES_PASSWORD"] } },
       "additionalProperties": { "type": ["string", "number", "boolean"] }
     },
     "api": { "$ref": "#/$defs/component" },

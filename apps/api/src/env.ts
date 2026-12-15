@@ -170,6 +170,13 @@ const EnvSchema = z.object({
   SMTP_SSL: z.stringbool().default(false),
   /** The hour of a person's own day (0 to 23) from which their reminder email goes out. */
   REMINDER_HOUR: z.coerce.number().int().min(0).max(23).default(8),
+  /**
+   * Where to send traces, metrics and logs over OTLP (HTTP), such as http://otel-collector:4318. Unset, nothing is collected or sent. The SDK reads
+   * the other standard OTEL_* settings itself (headers, protocol, sampling); see docs/observability.md.
+   */
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  /** The service name telemetry is reported under. Defaults to purratrix-api, or purratrix-worker for the separate worker. */
+  OTEL_SERVICE_NAME: z.string().max(100).optional(),
 }).refine((e) => !e.AI_BASE_URL === !e.AI_MODEL, { message: 'Set AI_BASE_URL and AI_MODEL together, or neither', path: ['AI_MODEL'] })
 
 // An empty line in .env (`SMTP_USER=`) means unset, as it does to Docker Compose's `${VAR:-default}`, so both pick the same default.

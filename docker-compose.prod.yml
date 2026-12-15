@@ -58,6 +58,10 @@ x-api-env: &api-env
   AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-}
   AI_MAX_RUN_TOKENS: ${AI_MAX_RUN_TOKENS:-}
   AI_MAX_TOOL_STEPS: ${AI_MAX_TOOL_STEPS:-}
+  # OpenTelemetry (docs/observability.md). Empty leaves it off; deploy/compose/observability.yml sets the endpoint to its own Grafana stack.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+  OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-}
 
 services:
   caddy:
