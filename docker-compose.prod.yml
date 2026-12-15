@@ -24,6 +24,16 @@ x-api-env: &api-env
   PUBLIC_URL: https://${SITE_ADDRESS:?required}
   TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
   SITE_TIME_ZONE: ${SITE_TIME_ZONE:-UTC}
+  # Deadline reminders go through the same mail server as Keycloak's emails (docs/reminders.md).
+  SMTP_HOST: ${SMTP_HOST:?required}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_FROM: ${SMTP_FROM:?required}
+  SMTP_AUTH: ${SMTP_AUTH:-true}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+  SMTP_SSL: ${SMTP_SSL:-false}
+  REMINDER_HOUR: ${REMINDER_HOUR:-8}
   SESSION_SECRET: ${SESSION_SECRET:?required}
   ID_ENCRYPTION_KEYS: ${ID_ENCRYPTION_KEYS:?required}
   COOKIE_SECURE: "true"

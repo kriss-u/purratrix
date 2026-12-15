@@ -103,6 +103,8 @@ export type PersonalShape = {
   hideInapplicable: boolean
   /** When they started on the roadmap, as an ISO date, if they said. */
   startedOn: string | null
+  /** Whether they asked for deadline reminders by email. */
+  remind: boolean
 }
 
 /** A published roadmap as readers get it: backs `PublishedRoadmap`. */

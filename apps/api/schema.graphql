@@ -215,7 +215,9 @@ type Mutation {
   setLabels(labels: JSON!): JSON!
   setMemberValues(userId: PublicID!, values: JSON!): User!
   setPeriodArchived(archived: Boolean!, key: String!): Period!
+  setReminderDays(days: [Int!]!): Viewer!
   setRoadmapAccess(access: String!, condition: JSON, roadmapId: PublicID!): RoadmapAccess!
+  setRoadmapReminders(on: Boolean!, roadmapId: PublicID!): PersonalRoadmap!
   setRoadmapStart(roadmapId: PublicID!, startedOn: String): PersonalRoadmap!
   setRoadmapTerm(period: String!, roadmapId: PublicID!, scheduleId: PublicID, year: Int!): TermState!
   setScheduleRule(period: String!, rule: JSON, scheduleId: PublicID!, type: String!): Schedule!
@@ -229,6 +231,7 @@ type Mutation {
   startAssistantRevise(instruction: String!, roadmapId: PublicID!): AssistantRun!
   stopAssistantRun(id: PublicID!): AssistantRun!
   unpublishRoadmap(roadmapId: PublicID!): Boolean!
+  unsubscribeReminders(token: String!): Boolean!
   updateUserAccess(disabled: Boolean, roles: [String!], userId: PublicID!): User!
 }
 
@@ -250,6 +253,7 @@ type PersonalRoadmap {
   doneOn: JSON!
   hideInapplicable: Boolean!
   progress: JSON!
+  remind: Boolean!
   roadmapId: PublicID!
   startedOn: String
 }
@@ -318,6 +322,8 @@ type Query {
   periods: [Period!]!
   publishedBuckets: [PublishedBucket!]!
   registry: [RegistryEntry!]!
+  reminderHour: Int!
+  remindersAvailable: Boolean!
   roadmap(slug: String!): PublishedRoadmap
   roadmapSources(roadmapId: PublicID!): [RoadmapSource!]!
   roadmapStepSources(roadmapId: PublicID!): [StepSource!]!
@@ -454,6 +460,7 @@ type Viewer {
   id: PublicID!
   name: String!
   permissions: [String!]!
+  reminderDays: [Int!]!
   roles: [String!]!
   siteTimeZone: String!
   timeZone: String

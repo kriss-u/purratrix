@@ -8,7 +8,7 @@ import { decodeId, mapDocBucketIds } from '../ids.ts'
 import { GraphQLError } from 'graphql'
 import { destroySession, destroyUserSessions } from '../auth/session.ts'
 import { endSessionUrl } from '../auth/oidc.ts'
-import { findUser, saveName, saveTimeZone, updateUserAccess } from '../users.ts'
+import { findUser, saveName, saveReminderDays, saveTimeZone, updateUserAccess } from '../users.ts'
 import { reorderAttributes, saveAdminValues, saveAttribute, saveOwnValues, setAttributeState } from '../attributes.ts'
 import { recompileAllPublished } from '../terms/roadmapTerm.ts'
 import { builder } from '../builder.ts'
@@ -19,7 +19,9 @@ import { deleteCategory, listCategories, moveCategory, reorderCategories, saveCa
 import { cloneCategory, cloneRoadmap, createRoadmap, discardDraft, publishDraft, saveDraft, unpublishRoadmap } from '../drafts.ts'
 import { setLabels } from '../labels.ts'
 import { archiveDeadlineType, archivePeriod, copySchedule, deleteSchedule, reorderPeriods, saveDeadlineType, savePeriod, saveSchedule, setCategorySchedule, setDeadlinesLocked, setRoadmapTerm, setScheduleRule, setTermDate } from '../terms.ts'
-import { ensurePersonal, setStartedOn, setStepStatus } from '../personal.ts'
+import { ensurePersonal, setReminders, setStartedOn, setStepStatus } from '../personal.ts'
+import { mailEnabled } from '../reminders/mail.ts'
+import { unsubscribe } from '../reminders/links.ts'
 import { requireOpen, setRoadmapAccess } from '../access.ts'
 import { saveNodeType } from '../nodeTypes.ts'
 import { AttributeRef, UserRef } from './refs.ts'
@@ -409,6 +411,35 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { roadmapId, nodeId, status }, ctx) => {
       await requireOpen(ctx, String(roadmapId))
       return setStepStatus(ctx.viewer!.id, String(roadmapId), nodeId, status)
+    },
+  }),
+  /** Turns deadline reminders by email on or off for a roadmap the reader can open. Refused when the site has no mail server. */
+  setRoadmapReminders: t.field({
+    type: PersonalRef,
+    authScopes: { signedIn: true },
+    args: { roadmapId: t.arg({ type: 'PublicID', required: true }), on: t.arg.boolean({ required: true }) },
+    resolve: async (_root, { roadmapId, on }, ctx) => {
+      if (on && !mailEnabled()) throw new GraphQLError('This site does not send email', { extensions: { code: 'REMINDERS_OFF' } })
+      await requireOpen(ctx, String(roadmapId))
+      return setReminders(ctx.viewer!.id, String(roadmapId), on)
+    },
+  }),
+  /** Sets how many days before a deadline the signed-in person's reminders go out: any of 0 (the day itself), 1, 3, 7, 14 and 30. */
+  setReminderDays: t.field({
+    type: ViewerRef,
+    authScopes: { signedIn: true },
+    args: { days: t.arg.intList({ required: true }) },
+    resolve: (_root, { days }, ctx) => saveReminderDays(ctx.viewer!.id, days),
+  }),
+  /**
+   * Turns off the reminders an emailed link is for. Public, since the person may not be signed in where they read their email; a link can only turn
+   * reminders off. True whatever the token, so the answer tells nothing about it.
+   */
+  unsubscribeReminders: t.boolean({
+    args: { token: t.arg.string({ required: true }) },
+    resolve: async (_root, { token }) => {
+      await unsubscribe(token)
+      return true
     },
   }),
   /** Sets when the reader started on the roadmap, as an ISO date (null clears it), for deadlines counted from the start. */

@@ -414,6 +414,8 @@ export const appUser = pgTable('app_user', {
   disabled: boolean('disabled').notNull().default(false),
   /** Their IANA time zone, which decides which day is "today" for them. Null means the site's (SITE_TIME_ZONE). */
   timeZone: text('time_zone'),
+  /** How many days before a deadline reminders go out, such as {14, 3, 1}. 0 is the day itself. Applies to every roadmap they turned reminders on for. */
+  reminderDays: integer('reminder_days').array().notNull().default(sql`'{14,3,1}'::integer[]`),
   /** When they last signed in; empty if never. */
   lastSignInAt: timestamp('last_sign_in_at', { precision: 3 }),
   /** When the account was made: at their first sign-in, or when an admin added them. */
@@ -440,6 +442,8 @@ export const userRoadmap = pgTable(
     hideInapplicable: boolean('hide_inapplicable').notNull().default(false),
     /** When they started on this roadmap, as they gave it: what relative deadlines ("within two years of starting") count from. */
     startedOn: date('started_on'),
+    /** Whether they asked for deadline reminders by email for this roadmap. Off until they turn it on. */
+    remind: boolean('remind').notNull().default(false),
     /** When they started following it. */
     createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
   },
@@ -474,6 +478,73 @@ export const stepProgress = pgTable(
     primaryKey({ columns: [t.userId, t.roadmapId, t.nodeId] }),
     check('step_progress_status_check', sql`${t.status} in ('in_progress', 'done', 'skipped')`),
   ],
+)
+
+/**
+ * The reminders already sent, so the same one never goes twice. A reminder is for one deadline (a step and the date it falls on) at one lead (so many
+ * days before). When a deadline moves to another date, its reminders start again for the new date.
+ */
+export const reminderSent = pgTable(
+  'reminder_sent',
+  {
+    /** Who it went to. */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The roadmap. */
+    roadmapId: uuid('roadmap_id')
+      .notNull()
+      .references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The step's id in the roadmap's document. */
+    nodeId: text('node_id').notNull(),
+    /** The date the deadline fell on when the reminder went. */
+    dueDate: date('due_date', { mode: 'string' }).notNull(),
+    /** Which of the person's reminder days it was for: 14 means "two weeks before". */
+    leadDays: integer('lead_days').notNull(),
+    /** When it went. */
+    sentAt: timestamp('sent_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.roadmapId, t.nodeId, t.dueDate, t.leadDays] })],
+)
+
+/**
+ * The days a person was sent their reminder email, at most one a day by their own calendar. The row is written before sending, as a claim, so two
+ * workers never send the same email, and removed again if sending fails, so the next hour tries again.
+ */
+export const reminderDigest = pgTable(
+  'reminder_digest',
+  {
+    /** Who it went to. */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** The day in their time zone. */
+    localDate: date('local_date', { mode: 'string' }).notNull(),
+    /** When it went. */
+    sentAt: timestamp('sent_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.localDate] })],
+)
+
+/**
+ * The unsubscribe links in reminder emails. Each email gets new random tokens, and only their SHA-256 is kept, so a link still works after later
+ * emails, and a database leak gives none away. Links are removed after 180 days.
+ */
+export const reminderLink = pgTable(
+  'reminder_link',
+  {
+    /** SHA-256 of the token, base64url. */
+    tokenHash: text('token_hash').primaryKey(),
+    /** Whose reminders it turns off. */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => appUser.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** For which roadmap; null for every roadmap (the email's one-click link). */
+    roadmapId: uuid('roadmap_id').references(() => roadmap.id, { onDelete: 'cascade', onUpdate: 'cascade' }),
+    /** When the email with it went. */
+    createdAt: timestamp('created_at', { precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [index('reminder_link_created_at_idx').on(t.createdAt)],
 )
 
 /**

@@ -23,6 +23,9 @@ import { onRawIdsWithheld } from './ids.ts'
 import { redis } from './redis.ts'
 import { uploadRoutes } from './sources/uploadRoute.ts'
 import { mcpRoutes } from './mcp/route.ts'
+import { reminderRoutes } from './reminders/route.ts'
+import { mailEnabled } from './reminders/mail.ts'
+import { startReminderWorker } from './reminders/queue.ts'
 import { assistantEnabled } from './assistant/runs.ts'
 import { startAssistantWorker } from './assistant/queue.ts'
 import { schema } from './schema.ts'
@@ -125,9 +128,12 @@ app.route({
 await app.register(authRoutes)
 await app.register(uploadRoutes)
 await app.register(mcpRoutes)
+await app.register(reminderRoutes)
 
 // Runs the assistant's queued runs here unless a separate worker does (see worker.ts).
 const stopAssistant = assistantEnabled() && env.AI_WORKER ? startAssistantWorker() : null
+// Sends deadline reminders once an hour when there is a mail server. Several processes may start it; one job an hour runs, wherever.
+const stopReminders = mailEnabled() ? startReminderWorker() : null
 
 /** Liveness: the process is up. */
 app.get('/healthz', async () => ({ ok: true }))
@@ -148,6 +154,7 @@ async function shutdown(signal: string) {
   app.log.info({ signal }, 'shutting down')
   await app.close()
   await stopAssistant?.()
+  await stopReminders?.()
   await redis.quit()
   await db.$client.end()
   process.exit(0)

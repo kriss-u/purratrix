@@ -1,8 +1,9 @@
-import { Box, Container, Flex, Heading, Text } from '@chakra-ui/react'
+import { Box, Container, Flex, Heading, Stack, Text } from '@chakra-ui/react'
 import type { Answers } from '@purratrix/graph-core'
 import { redirect } from 'next/navigation'
 import { signInHref } from '@/lib/auth'
 import { ProfileForm } from '@/components/ProfileForm'
+import { ReminderDaysField } from '@/components/ReminderDaysField'
 import { TimeZoneField } from '@/components/TimeZoneField'
 import { toAttributes } from '@/lib/attributes'
 import { SiteFooter } from '@/components/SiteFooter'
@@ -22,7 +23,10 @@ const ProfileQuery = graphql(`
       answers
       timeZone
       siteTimeZone
+      reminderDays
     }
+    remindersAvailable
+    reminderHour
   }
 `)
 
@@ -35,7 +39,7 @@ const card = { borderWidth: '1px', borderColor: 'gray.100', borderRadius: 'xl', 
  * Settings, laid out like the hi-fi PROF-01 screen: who the student is, and "My plan", the answers that decide which steps of a roadmap apply to them.
  */
 export default async function ProfilePage() {
-  const { viewer, attributes } = await serverQuery(ProfileQuery)
+  const { viewer, attributes, remindersAvailable, reminderHour } = await serverQuery(ProfileQuery)
   if (!viewer) redirect(signInHref('/profile'))
   return (
     <Flex direction="column" minH="100vh">
@@ -58,7 +62,10 @@ export default async function ProfilePage() {
         </Box>
         <Box {...card} p="6" mb="6">
           <Heading as="h2" fontSize="lg" fontWeight="semibold" mb="4">Dates</Heading>
-          <TimeZoneField initial={viewer.timeZone ?? null} siteZone={viewer.siteTimeZone} />
+          <Stack gap="6">
+            <TimeZoneField initial={viewer.timeZone ?? null} siteZone={viewer.siteTimeZone} />
+            {remindersAvailable && <ReminderDaysField initial={viewer.reminderDays} hour={reminderHour} />}
+          </Stack>
         </Box>
       </Container>
       <SiteFooter />

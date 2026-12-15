@@ -65,6 +65,10 @@
 	handle /.well-known/oauth-protected-resource* {
 		reverse_proxy api:4000
 	}
+	# One-click unsubscribe from reminder emails (RFC 8058); mail providers POST here. The page /reminders/unsubscribe is the web app's.
+	handle /reminders/one-click {
+		reverse_proxy api:4000
+	}
 	# Readiness is for the orchestrator, not the internet.
 	handle /readyz {
 		respond 404

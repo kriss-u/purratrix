@@ -12,7 +12,7 @@ It started as an admissions roadmap for a university and is being generalised fo
 - `apps/web`: Next.js, Chakra UI v3, Apollo Client
 - `packages/graph-core`: Zod schemas, compiler, SVG renderer
 - `deploy/`: Caddy, Keycloak realm, Postgres init and optional Compose overlays
-- `docs/`: [deployment](docs/deploy.md), [security model](docs/security.md), the [authoring assistant](docs/ai.md) and [connecting your own agent over MCP](docs/mcp.md)
+- `docs/`: [deployment](docs/deploy.md), [security model](docs/security.md), the [authoring assistant](docs/ai.md), [connecting your own agent over MCP](docs/mcp.md) and [deadline reminders](docs/reminders.md)
 
 People sign in through Keycloak (bundled) or any OpenID Connect provider. Keycloak can broker SAML, LDAP and social logins. Everyone signed in can personalise and track roadmaps; editors write and publish; admins also manage users.
 
