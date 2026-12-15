@@ -382,6 +382,20 @@ export function removeTask(doc: RoadmapDocT, id: string): Edited {
   return { doc: { ...doc, nodes, edges }, touched: nodes.some((n) => n.id === parent) ? [parent] : [] }
 }
 
+/** A stage that a proposal adds, renames or takes away, as `docChanges` reports it. */
+export type StageChange = {
+  /** The stage's id. */
+  id: string
+  /** `added`, `renamed` or `removed`. */
+  change: 'added' | 'renamed' | 'removed'
+  /** Its label: the new one, or for a removed stage the one it had. */
+  label: string
+  /** For a renamed stage, the label it had. */
+  was?: string
+  /** The step it starts at (in the version that has it), or null when it isn't on a connector into a step. */
+  at: string | null
+}
+
 /** What changed between two versions of a document, as `docChanges` finds it. */
 export type DocChanges = {
   /** The ids of the steps and tasks that are new. */
@@ -395,17 +409,66 @@ export type DocChanges = {
     /** The title it had. */
     title: string
   }[]
+  /** The ids of the steps that are on the route in both versions but in a different place: the fewest that account for the new order. */
+  moved: string[]
+  /** The stages added, renamed or taken away. */
+  stages: StageChange[]
 }
 
-/** What a proposal changes, by node id: steps and tasks added, changed (text, type, condition, deadline) or removed. Moves alone don't count. */
+/** The step a stage starts at: the target of the connector it sits on, or the step a lead-in names. */
+function stageStart(doc: RoadmapDocT, connectorId: string | null | undefined): string | null {
+  if (!connectorId) return null
+  if (connectorId.startsWith('lead:start:')) return connectorId.slice('lead:start:'.length)
+  return doc.edges.find((e) => e.id === connectorId)?.target ?? null
+}
+
+/**
+ * The steps that moved: those in both route orders that are not in their longest common subsequence. Moving one step then marks that step alone,
+ * not every neighbour whose predecessor changed.
+ */
+function movedSteps(before: string[], after: string[]): string[] {
+  const both = new Set(before.filter((id) => after.includes(id)))
+  const a = before.filter((id) => both.has(id))
+  const b = after.filter((id) => both.has(id))
+  const len = a.map(() => new Array<number>(b.length + 1).fill(0))
+  len.push(new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) len[i]![j] = a[i] === b[j] ? len[i + 1]![j + 1]! + 1 : Math.max(len[i + 1]![j]!, len[i]![j + 1]!)
+  const kept = new Set<string>()
+  for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+    if (a[i] === b[j]) {
+      kept.add(a[i]!)
+      i++
+      j++
+    } else if (len[i + 1]![j]! >= len[i]![j + 1]!) i++
+    else j++
+  }
+  return b.filter((id) => !kept.has(id))
+}
+
+/**
+ * What a proposal changes, by node id: steps and tasks added, changed (text, type, condition, deadline) or removed, steps moved along the route, and
+ * stages added, renamed or removed. A change of layout alone (where a box sits on the canvas) doesn't count.
+ */
 export function docChanges(before: RoadmapDocT, after: RoadmapDocT): DocChanges {
   const was = new Map(before.nodes.filter((n) => n.typeKey !== GROUP).map((n) => [n.id, n]))
   const now = after.nodes.filter((n) => n.typeKey !== GROUP)
   const nowIds = new Set(now.map((n) => n.id))
   const key = (n: Node) => JSON.stringify([n.typeKey, n.content.title, n.content.details, n.content.links, n.content.condition, n.content.deadline ?? null, n.content.due ?? null])
+  const stagesWere = new Map(before.stages.map((s) => [s.id, s]))
+  const stagesNow = new Set(after.stages.map((s) => s.id))
+  const stages: StageChange[] = [
+    ...after.stages.flatMap((s): StageChange[] => {
+      const old = stagesWere.get(s.id)
+      if (!old) return [{ id: s.id, change: 'added', label: s.label, at: stageStart(after, s.connectorId) }]
+      return old.label !== s.label ? [{ id: s.id, change: 'renamed', label: s.label, was: old.label, at: stageStart(after, s.connectorId) }] : []
+    }),
+    ...before.stages.filter((s) => !stagesNow.has(s.id)).map((s): StageChange => ({ id: s.id, change: 'removed', label: s.label, at: stageStart(before, s.connectorId) })),
+  ]
   return {
     added: now.filter((n) => !was.has(n.id)).map((n) => n.id),
     changed: now.filter((n) => was.has(n.id) && key(was.get(n.id)!) !== key(n)).map((n) => n.id),
     removed: [...was.values()].filter((n) => !nowIds.has(n.id)).map((n) => ({ id: n.id, title: n.content.title })),
+    moved: movedSteps(routeSteps(before).map((n) => n.id), routeSteps(after).map((n) => n.id)),
+    stages,
   }
 }

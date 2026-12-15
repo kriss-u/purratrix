@@ -338,8 +338,8 @@ export async function stopRun(runId: string): Promise<RunRow> {
 }
 
 /**
- * Whether a proposal leaves the document exactly as it was. `docChanges` lists the steps and tasks added, changed and removed for the review, but a
- * proposal that only moves a step or changes a stage is still a change worth reviewing.
+ * Whether a proposal leaves the document exactly as it was. `docChanges` lists what a reviewer reads (steps and tasks, moves, stages), but a proposal
+ * that only lays the canvas out again is still a change to review.
  */
 const sameDoc = (a: RoadmapDocT, b: RoadmapDocT) => JSON.stringify(a) === JSON.stringify(b)
 

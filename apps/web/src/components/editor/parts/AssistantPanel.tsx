@@ -2,7 +2,7 @@
 
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react'
 import { Badge, Box, Button, Checkbox, CloseButton, Code, Drawer, Field, Flex, HStack, Input, Portal, Stack, Switch, Text, Textarea } from '@chakra-ui/react'
-import type { RoadmapDocT } from '@purratrix/graph-core'
+import { routeSteps, type RoadmapDocT } from '@purratrix/graph-core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { graphql } from '@/gql'
 import { useRegistry } from '../RegistryContext'
@@ -72,6 +72,14 @@ const RunQuery = graphql(`
         removed {
           nodeId
           title
+        }
+        moved
+        stages {
+          stageId
+          change
+          label
+          was
+          atNodeId
         }
       }
       errorMessage
@@ -674,10 +682,35 @@ function Review({ runId, prepareApply, onApplied, onDiscarded }: { runId: string
   )
 }
 
-/** A revision's changes: what it adds, changes and removes, each with its facts and sources. */
-function Changes({ doc, changes, citations }: { doc: RoadmapDocT; changes: { added: string[]; changed: string[]; removed: { nodeId: string; title: string }[] }; citations: Cite[] }) {
+/** A revision's changes, as the review query returns them. */
+type RunChanges = {
+  added: string[]
+  changed: string[]
+  removed: { nodeId: string; title: string }[]
+  moved: string[]
+  stages: { stageId: string; change: string; label: string; was?: string | null; atNodeId?: string | null }[]
+}
+
+/**
+ * A revision's changes: what it adds, changes and removes, each with its facts and sources, then the steps it moves along the route and the stages it
+ * adds, renames or removes. Titles are editor and model text, shown as text.
+ */
+function Changes({ doc, changes, citations }: { doc: RoadmapDocT; changes: RunChanges; citations: Cite[] }) {
   const byId = new Map(doc.nodes.map((n) => [n.id, n]))
   const cites = (id: string) => citations.filter((c) => c.nodeId === id)
+  const route = routeSteps(doc).map((n) => n.id)
+  const title = (id: string | null | undefined) => (id && byId.get(id)?.content.title) || '(untitled)'
+  const place = (id: string) => {
+    const i = route.indexOf(id)
+    return i < 0 ? 'off the route' : i === 0 ? 'now first' : `now after ${title(route[i - 1])}`
+  }
+  const stageLine = (c: RunChanges['stages'][number]) => {
+    const at = c.atNodeId && byId.has(c.atNodeId) ? `, at ${title(c.atNodeId)}` : ''
+    if (c.change === 'added') return `New stage “${c.label}”${at}`
+    if (c.change === 'renamed') return `“${c.was ?? ''}” renamed to “${c.label}”${at}`
+    return `Stage “${c.label}” removed${at}`
+  }
+  const nothing = !changes.added.length && !changes.changed.length && !changes.removed.length && !changes.moved.length && !changes.stages.length
   const group = (label: string, ids: string[], color: string) =>
     ids.length > 0 && (
       <Stack gap="1">
@@ -703,8 +736,39 @@ function Changes({ doc, changes, citations }: { doc: RoadmapDocT; changes: { add
     )
   return (
     <Stack gap="3">
+      {nothing && <Text fontSize="sm" color="fg.muted">No steps, tasks or stages change; only where things sit on the canvas.</Text>}
       {group('Added', changes.added, 'green.fg')}
       {group('Changed', changes.changed, 'orange.fg')}
+      {changes.moved.length > 0 && (
+        <Stack gap="1">
+          <Text fontSize="sm" fontWeight="semibold" color="blue.fg">
+            Moved ({changes.moved.length})
+          </Text>
+          <Stack gap="1" as="ul" pl="5">
+            {changes.moved.map((id) => (
+              <li key={id}>
+                <Text fontSize="sm">
+                  {title(id)} <Text as="span" color="fg.muted">({place(id)})</Text>
+                </Text>
+              </li>
+            ))}
+          </Stack>
+        </Stack>
+      )}
+      {changes.stages.length > 0 && (
+        <Stack gap="1">
+          <Text fontSize="sm" fontWeight="semibold" color="purple.fg">
+            Stages ({changes.stages.length})
+          </Text>
+          <Stack gap="1" as="ul" pl="5">
+            {changes.stages.map((c) => (
+              <li key={c.stageId}>
+                <Text fontSize="sm">{stageLine(c)}</Text>
+              </li>
+            ))}
+          </Stack>
+        </Stack>
+      )}
       {changes.removed.length > 0 && (
         <Stack gap="1">
           <Text fontSize="sm" fontWeight="semibold" color="red.fg">

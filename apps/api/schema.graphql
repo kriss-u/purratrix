@@ -382,7 +382,9 @@ type RoadmapSummary {
 type RunChanges {
   added: [String!]!
   changed: [String!]!
+  moved: [String!]!
   removed: [RemovedItem!]!
+  stages: [StageChange!]!
 }
 
 type SaveBucketResult {
@@ -423,6 +425,14 @@ type SourceRecheck {
   checkedAt: String
   days: Int
   mode: String
+}
+
+type StageChange {
+  atNodeId: String
+  change: String!
+  label: String!
+  stageId: String!
+  was: String
 }
 
 type StepSource {
