@@ -31,10 +31,11 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 {{- end -}}
 
-{{/* An image reference, failing with a clear message when it isn't set. Call with (dict "image" .Values.image.api "name" "image.api"). */}}
+{{/* An image reference: the released image on GHCR unless values name another, tagged with the chart's appVersion unless values give a tag.
+Call with (dict "image" .Values.image.api "name" "api" "root" $). */}}
 {{- define "purratrix.image" -}}
-{{- $repo := required (printf "Set %s.repository: Purratrix has no public images, so build and push your own (docs/kubernetes.md#images)" .name) .image.repository -}}
-{{- $tag := required (printf "Set %s.tag" .name) .image.tag -}}
+{{- $repo := .image.repository | default (printf "ghcr.io/kriss-u/purratrix-%s" .name) -}}
+{{- $tag := .image.tag | default .root.Chart.AppVersion -}}
 {{- printf "%s:%s" $repo $tag -}}
 {{- end -}}
 

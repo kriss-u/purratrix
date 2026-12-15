@@ -35,7 +35,7 @@ spec:
       {{- end }}
       containers:
         - name: migrate
-          image: {{ include "purratrix.image" (dict "image" .Values.image.api "name" "image.api") | quote }}
+          image: {{ include "purratrix.image" (dict "image" .Values.image.api "name" "api" "root" $) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["node_modules/.bin/drizzle-kit", "migrate"]
           {{- include "purratrix.containerSecurity" . | nindent 10 }}

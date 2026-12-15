@@ -53,6 +53,13 @@ Run `pnpm typecheck` and the API tests before calling a change done. After chang
 - Don't weaken a check (CSRF, rate limit, cookie flags, input limits) to make something work; fix the caller.
 - Treat content authored in roadmaps (markdown, links) as untrusted when rendering.
 
+## Branches and releases
+
+- Branch from `development` (the default branch) and open pull requests into it. `main` only moves when a release is promoted (CONTRIBUTING.md).
+- Pull request titles are Conventional Commits with a lower-case subject (`feat: ...`, `fix(api): ...`, `docs: ...`). They are squash-merged, and the release picks the next version from them, so the type must be honest: `feat` for something people can use, `fix` for a bug, `feat!` for a breaking change.
+- Never edit a version, `CHANGELOG.md` or the chart's `version`/`appVersion` by hand; the release does.
+- The required checks are the job names in `.github/workflows/test.yml` and `pr-title.yml`. Rename one and the repository's rulesets have to change with it.
+
 ## Working with the maintainers' data
 
 - Don't change roadmap content (nodes, text, layout) beyond what a task asks; ask first.

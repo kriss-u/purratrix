@@ -16,7 +16,8 @@ publicUrl: ""
 existingSecret: ""
 
 image:
-  # Images you build and push yourself (docs/kubernetes.md#images); there is no public default.
+  # Empty uses the released images, ghcr.io/kriss-u/purratrix-api and -web, at the chart's appVersion. Set them for images you build yourself
+  # (docs/kubernetes.md#images).
   api:
     repository: ""
     tag: ""

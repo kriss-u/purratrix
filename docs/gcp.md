@@ -27,6 +27,8 @@ REGISTRY=$REGION-docker.pkg.dev/$PROJECT/purratrix
 
 ## 1. Images in Artifact Registry
 
+Skip this step to use the images each release publishes on GHCR, which the chart pulls by default ([images](kubernetes.md#images)), and leave `image` out of the values below. Mirror them into your own registry when nodes can't reach GHCR or you'd rather not depend on it:
+
 ```
 gcloud artifacts repositories create purratrix --repository-format=docker --location=$REGION
 gcloud auth configure-docker $REGION-docker.pkg.dev
@@ -225,7 +227,7 @@ If the proxy logs that it can't find credentials, set `serviceAccount.automount:
 
 ## Running it
 
-- **Upgrades:** push new images with a new tag and run `helm upgrade` with it. The migration job runs first ([kubernetes.md](kubernetes.md#upgrading)).
+- **Upgrades:** run `helm upgrade` from the new release tag (with your own images, push them with a new tag and pass it). The migration job runs first ([kubernetes.md](kubernetes.md#upgrading)).
 - **Backups:** Cloud SQL automated backups with point-in-time recovery, and an on-demand backup before each major upgrade. Back up `ID_ENCRYPTION_KEYS` with them: a restored database is no use without it.
 - **Logs:** the pods log JSON to stdout, which Cloud Logging collects and parses on its own.
 - **Cost:** Autopilot bills for what the pods request. A small install needs about 1.5 vCPU across the pods, a 1 vCPU Cloud SQL instance, a 1 GB Memorystore Standard instance and one load balancer.
