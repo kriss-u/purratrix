@@ -51,6 +51,8 @@ const config: NextConfig = {
       { source: '/mcp', destination: `${apiOrigin}/mcp` },
       { source: '/.well-known/oauth-protected-resource', destination: `${apiOrigin}/.well-known/oauth-protected-resource` },
       { source: '/.well-known/oauth-protected-resource/:path*', destination: `${apiOrigin}/.well-known/oauth-protected-resource/:path*` },
+      // One-click unsubscribe from reminder emails (RFC 8058): mail clients POST here. The person's own link goes to the page /reminders/unsubscribe.
+      { source: '/reminders/one-click', destination: `${apiOrigin}/reminders/one-click` },
     ]
   },
   async redirects() {

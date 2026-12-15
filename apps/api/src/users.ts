@@ -38,6 +38,8 @@ export type User = {
   createdAt: Date
   /** The time zone they chose, or null for the site's. */
   timeZone: string | null
+  /** How many days before a deadline their reminders go out. */
+  reminderDays: number[]
 }
 
 /** What an admin changes about an account; a value left out stays as it is. */
@@ -66,6 +68,7 @@ const toUser = (row: Row): User => {
     lastSignInAt: row.lastSignInAt,
     createdAt: row.createdAt,
     timeZone: row.timeZone,
+    reminderDays: row.reminderDays,
   }
 }
 
@@ -163,6 +166,18 @@ export async function saveName(id: string, input: string): Promise<User> {
 export async function saveTimeZone(id: string, zone: string | null): Promise<User> {
   if (zone !== null && !isTimeZone(zone)) throw bad('Choose a time zone from the list')
   const [saved] = await db.update(appUser).set({ timeZone: zone }).where(eq(appUser.id, id)).returning()
+  if (!saved) throw bad('Account not found')
+  return toUser(saved)
+}
+
+/** The reminder days a person may choose (see reminders/due.ts): from the day itself to a month before. */
+const ReminderDays = z.array(z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(7), z.literal(14), z.literal(30)])).min(1).max(6)
+
+/** Sets how many days before a deadline the person's reminders go out. */
+export async function saveReminderDays(id: string, days: unknown): Promise<User> {
+  const parsed = ReminderDays.safeParse(days)
+  if (!parsed.success) throw bad('Choose at least one of: on the day, 1, 3, 7, 14 or 30 days before')
+  const [saved] = await db.update(appUser).set({ reminderDays: [...new Set(parsed.data)].sort((a, b) => b - a) }).where(eq(appUser.id, id)).returning()
   if (!saved) throw bad('Account not found')
   return toUser(saved)
 }

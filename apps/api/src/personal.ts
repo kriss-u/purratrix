@@ -19,12 +19,14 @@ export type PersonalState = {
   hideInapplicable: boolean
   /** When they started, as an ISO date, for deadlines counted from the start. */
   startedOn: string | null
+  /** Whether they asked for deadline reminders by email for it. */
+  remind: boolean
 }
 
 /** The student's own copy of a roadmap, or null if they have not made one. */
 export async function getPersonal(userId: string, roadmapId: string): Promise<PersonalState | null> {
   const [row] = await db.select().from(userRoadmap).where(and(eq(userRoadmap.userId, userId), eq(userRoadmap.roadmapId, roadmapId))).limit(1)
-  return row ? { roadmapId, hideInapplicable: row.hideInapplicable, startedOn: row.startedOn } : null
+  return row ? { roadmapId, hideInapplicable: row.hideInapplicable, startedOn: row.startedOn, remind: row.remind } : null
 }
 
 /**
@@ -37,7 +39,7 @@ export async function ensurePersonal(userId: string, roadmapId: string, hideInap
     .values({ userId, roadmapId, hideInapplicable: hideInapplicable ?? false })
     .onConflictDoUpdate({ target: [userRoadmap.userId, userRoadmap.roadmapId], set: hideInapplicable === undefined ? { userId } : { hideInapplicable } })
     .returning()
-  return { roadmapId, hideInapplicable: row!.hideInapplicable, startedOn: row!.startedOn }
+  return { roadmapId, hideInapplicable: row!.hideInapplicable, startedOn: row!.startedOn, remind: row!.remind }
 }
 
 /** What the student has marked on a roadmap, by step id. */
@@ -89,5 +91,12 @@ export async function setStartedOn(userId: string, roadmapId: string, startedOn:
   if (!parsed.success) throw new GraphQLError('Choose a date between 1950 and a year from now', { extensions: { code: 'BAD_USER_INPUT' } })
   await ensurePersonal(userId, roadmapId)
   await db.update(userRoadmap).set({ startedOn: parsed.data }).where(and(eq(userRoadmap.userId, userId), eq(userRoadmap.roadmapId, roadmapId)))
+  return (await getPersonal(userId, roadmapId))!
+}
+
+/** Turns deadline reminders by email on or off for one roadmap, making the reader's copy of it if they had none. */
+export async function setReminders(userId: string, roadmapId: string, on: boolean): Promise<PersonalState> {
+  await ensurePersonal(userId, roadmapId)
+  await db.update(userRoadmap).set({ remind: on }).where(and(eq(userRoadmap.userId, userId), eq(userRoadmap.roadmapId, roadmapId)))
   return (await getPersonal(userId, roadmapId))!
 }

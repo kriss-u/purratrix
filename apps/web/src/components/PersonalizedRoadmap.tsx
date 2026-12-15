@@ -10,6 +10,7 @@ import { AppliesToMe } from '@/components/AppliesToMe'
 import { DueNote } from '@/components/DueNote'
 import { ProgressCard } from '@/components/ProgressCard'
 import { StepStatusPanel } from '@/components/StepStatusPanel'
+import { RemindersSwitch } from '@/components/RemindersSwitch'
 import { RoadmapGraphPanel } from '@/components/RoadmapGraphPanel'
 import { graphql } from '@/gql'
 import { relayoutGraph } from '@/lib/relayout'
@@ -50,6 +51,15 @@ const SetStatusMutation = graphql(`
   }
 `)
 
+const SetRemindersMutation = graphql(`
+  mutation SetRoadmapReminders($roadmapId: PublicID!, $on: Boolean!) {
+    setRoadmapReminders(roadmapId: $roadmapId, on: $on) {
+      roadmapId
+      remind
+    }
+  }
+`)
+
 const SetStartMutation = graphql(`
   mutation SetRoadmapStart($roadmapId: PublicID!, $startedOn: String) {
     setRoadmapStart(roadmapId: $roadmapId, startedOn: $startedOn) {
@@ -75,6 +85,8 @@ export type PersonalViewer = {
   answers: Answers
   /** Who set each value, by key. */
   sources?: Record<string, AttributeSource>
+  /** Whether the site sends deadline reminders by email, so the reader can ask for them. */
+  remindersAvailable?: boolean
 } | null
 
 /** A reader's own copy of a roadmap, as the page receives it. */
@@ -87,6 +99,8 @@ export type PersonalCopy = {
   startedOn?: string | null
   /** When they finished each step, by step id, unchecked as it arrives. */
   doneOn?: unknown
+  /** Whether they asked for deadline reminders by email. */
+  remind?: boolean
 }
 
 /**
@@ -112,6 +126,8 @@ export function PersonalizedRoadmap({ graph: published, registry, title, viewer,
   const [startMutation, { loading: starting }] = useMutation(SetStartMutation)
   const [startedOn, setStartedOn] = useState<string | null>(personal?.startedOn ?? null)
   const [doneOn, setDoneOn] = useState(() => toDoneOn(personal?.doneOn))
+  const [remind, setRemind] = useState(personal?.remind ?? false)
+  const [remindMutation, { loading: reminding, error: remindError }] = useMutation(SetRemindersMutation)
   // Deadlines that depend on the person become this reader's own dates, so the map, Key dates and the drawer show them like any other deadline.
   const graph = useMemo(() => (isStudent ? withPersonalDeadlines(published, { startedOn, doneOn }) : published), [isStudent, published, startedOn, doneOn])
 
@@ -199,6 +215,21 @@ export function PersonalizedRoadmap({ graph: published, registry, title, viewer,
     [isStudent, roadmapId, startedOn, startMutation],
   )
 
+  const chooseRemind = useCallback(
+    (on: boolean) => {
+      if (!isStudent || !roadmapId) return
+      setRemind(on)
+      setFollowing(true)
+      void remindMutation({ variables: { roadmapId, on } })
+        .then((r) => r.data && setRemind(r.data.setRoadmapReminders.remind))
+        .catch(() => setRemind(!on))
+    },
+    [isStudent, roadmapId, remindMutation],
+  )
+  // Offered on roadmaps with deadlines, including ones that depend on the person, to signed-in readers on a site that sends email.
+  const hasDeadlines = useMemo(() => published.nodes.some((n) => n.deadline || n.due), [published])
+  const offerReminders = isStudent && !!roadmapId && !!viewer?.remindersAvailable && hasDeadlines
+
   const follow = useCallback(() => {
     if (!isStudent || !roadmapId || following) return
     setFollowing(true)
@@ -274,7 +305,10 @@ export function PersonalizedRoadmap({ graph: published, registry, title, viewer,
       {/* The title row and the reader's answers share one line, so personalizing takes no room of its own. */}
       <Flex align="center" justify="space-between" gap="4" wrap="wrap" px="4" py="3">
         {heading}
-        {controls}
+        <Flex align="center" gap="4" wrap="wrap">
+          {controls}
+          {offerReminders && <RemindersSwitch checked={remind} busy={reminding} failed={!!remindError} onChange={chooseRemind} />}
+        </Flex>
       </Flex>
       <RoadmapGraphPanel graph={shown} registry={registry} view={view} statusMenu={statusMenu} mapPanel={isStudent && following ? (map) => <ProgressCard counts={counts} inProgress={inProgress} map={map} /> : undefined} stepExtra={stepExtra} title={title} />
     </>

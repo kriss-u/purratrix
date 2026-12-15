@@ -148,6 +148,28 @@ const EnvSchema = z.object({
    * identity provider with OAuth, so the provider must be set up for it first: see docs/mcp.md. Off by default.
    */
   MCP_ENABLED: z.stringbool().default(false),
+
+  /**
+   * The mail server reminder emails go out through: the same one Keycloak uses for sign-in emails. Reminders are offered only when SMTP_HOST and
+   * SMTP_FROM are set. See docs/reminders.md.
+   */
+  SMTP_HOST: z.string().optional(),
+  /** The mail server's port: 587 for STARTTLS, 465 for TLS from the start, 1025 for Mailpit in development. */
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  /** The From address, such as `Purratrix <noreply@example.org>`. */
+  SMTP_FROM: z.string().optional(),
+  /** Whether to sign in to the mail server with SMTP_USER and SMTP_PASSWORD. */
+  SMTP_AUTH: z.stringbool().default(true),
+  /** The mail server account. */
+  SMTP_USER: z.string().optional(),
+  /** The mail server password. */
+  SMTP_PASSWORD: z.string().optional(),
+  /** Upgrade the connection with STARTTLS, and refuse to send if the server doesn't offer it. */
+  SMTP_STARTTLS: z.stringbool().default(true),
+  /** Use TLS from the start (usually port 465) instead of STARTTLS. */
+  SMTP_SSL: z.stringbool().default(false),
+  /** The hour of a person's own day (0 to 23) from which their reminder email goes out. */
+  REMINDER_HOUR: z.coerce.number().int().min(0).max(23).default(8),
 }).refine((e) => !e.AI_BASE_URL === !e.AI_MODEL, { message: 'Set AI_BASE_URL and AI_MODEL together, or neither', path: ['AI_MODEL'] })
 
 // An empty line in .env (`SMTP_USER=`) means unset, as it does to Docker Compose's `${VAR:-default}`, so both pick the same default.

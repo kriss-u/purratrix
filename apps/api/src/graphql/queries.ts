@@ -21,6 +21,8 @@ import { listUsers } from '../users.ts'
 import { AttributeRef, UserRef } from './refs.ts'
 import { listAttributes } from '../attributes.ts'
 import { openable } from '../access.ts'
+import { env } from '../env.ts'
+import { mailEnabled } from '../reminders/mail.ts'
 import { CategoryCardRef, CategoryRef, ViewerRef, RegistryEntryRef, RoadmapSummaryRef, DeadlineTypeRef, PeriodRef, ScheduleRef, PublishedRoadmapRef, DraftRef } from './refs.ts'
 
 /** Adds each roadmap's category path. */
@@ -66,6 +68,10 @@ builder.queryFields((t) => ({
       return true
     },
   }),
+  /** Whether the site sends deadline reminders by email (it has a mail server), so the web app knows to offer them. */
+  remindersAvailable: t.boolean({ resolve: () => mailEnabled() }),
+  /** The hour of each person's own day (0 to 23) from which their reminder email goes out. */
+  reminderHour: t.int({ resolve: () => env.REMINDER_HOUR }),
   viewer: t.field({
     type: ViewerRef,
     nullable: true,

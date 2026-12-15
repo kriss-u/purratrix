@@ -67,6 +67,8 @@ ViewerRef.implement({
     timeZone: t.exposeString('timeZone', { nullable: true }),
     /** The site's time zone, which applies until the person chooses their own. */
     siteTimeZone: t.string({ resolve: () => env.SITE_TIME_ZONE }),
+    /** How many days before a deadline the person's reminders go out, largest first, such as [14, 3, 1]. 0 is the day itself. */
+    reminderDays: t.intList({ resolve: (v) => v.reminderDays }),
   }),
 })
 
@@ -266,6 +268,8 @@ PersonalRef.implement({
     startedOn: t.exposeString('startedOn', { nullable: true }),
     /** The day each step was marked done, by step id: { stepId: "2027-03-01" }. Deadlines counted from finishing a step count from these. */
     doneOn: t.field({ type: 'JSON', resolve: (p, _args, ctx) => (ctx.viewer ? getDoneDates(ctx.viewer.id, p.roadmapId) : {}) }),
+    /** Whether the reader asked for deadline reminders by email for this roadmap. */
+    remind: t.exposeBoolean('remind'),
   }),
 })
 

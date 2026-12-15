@@ -39,6 +39,10 @@ This page says what Purratrix protects, how, and where the limits are. Report vu
 - Security headers: a Content Security Policy (no third-party origins, no framing, no plugins), HSTS, `nosniff`, a strict referrer policy and a restrictive permissions policy. Unexpected server errors are masked in production; logs redact cookies and authorization headers.
 - Input: every GraphQL argument and every environment variable is validated with Zod. Production refuses to start with a missing, short or placeholder secret.
 
+## Deadline reminders
+
+See [reminders.md](reminders.md#security-and-privacy): hashed one-time unsubscribe tokens, escaped editor text, and mail only to the address the identity provider gave.
+
 ## The authoring assistant
 
 See [ai.md](ai.md). Editors' own agents, connected over MCP, are covered in [mcp.md](mcp.md#security).
