@@ -46,7 +46,7 @@ The whole project has one version, shared by the API, the web app, graph-core an
 2. The push to `main` starts **Release**:
    - it tests the commit again;
    - semantic-release (`release.config.mjs`) picks the version, writes `CHANGELOG.md`, stamps the version into every `package.json` and into `deploy/helm/purratrix/Chart.yaml` (`version` and `appVersion`), commits that as `chore(release): X.Y.Z`, tags it `vX.Y.Z`, and makes the GitHub release;
-   - the images are built for amd64 and arm64 and pushed as `ghcr.io/kriss-u/purratrix-api` and `ghcr.io/kriss-u/purratrix-web`, tagged `X.Y.Z`, `X.Y` and `latest`.
+   - the images are built for amd64 and arm64 and pushed as `ghcr.io/kriss-u/purratrix-api` and `ghcr.io/kriss-u/purratrix-web`, tagged `vX.Y.Z` (the same name as the Git tag), `X.Y.Z`, `X.Y` and `latest`.
 3. Last, it fast-forwards `development` to the release commit (the backsync), so both branches carry it and the next promotion is a fast-forward again.
 
 If nothing since the last tag calls for a release (only `docs:`, `chore:` and the like), main still moves but no version, tag or image is made.

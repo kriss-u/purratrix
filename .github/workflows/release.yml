@@ -231,7 +231,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 1.4.2, 1.4 and latest. Deploy a full version: a rollback is then a change of tag.
+      # v1.4.2 (the Git tag's own name), 1.4.2, 1.4 and latest. Deploy a full version: a rollback is then a change of tag.
       - name: Tag the version
         env:
           VERSION: ${{ needs.release.outputs.version }}
@@ -241,6 +241,6 @@ jobs:
           sources=()
           for digest in *; do sources+=("$IMAGE@sha256:$digest"); done
           docker buildx imagetools create \
-            -t "$IMAGE:$VERSION" -t "$IMAGE:${VERSION%.*}" -t "$IMAGE:latest" \
+            -t "$IMAGE:v$VERSION" -t "$IMAGE:$VERSION" -t "$IMAGE:${VERSION%.*}" -t "$IMAGE:latest" \
             "${sources[@]}"
           docker buildx imagetools inspect "$IMAGE:$VERSION"
