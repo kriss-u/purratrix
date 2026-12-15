@@ -53,6 +53,8 @@ const config: NextConfig = {
       { source: '/.well-known/oauth-protected-resource/:path*', destination: `${apiOrigin}/.well-known/oauth-protected-resource/:path*` },
       // One-click unsubscribe from reminder emails (RFC 8058): mail clients POST here. The person's own link goes to the page /reminders/unsubscribe.
       { source: '/reminders/one-click', destination: `${apiOrigin}/reminders/one-click` },
+      // Private calendar feeds; the address itself is the key (docs/reminders.md).
+      { source: '/calendar/:file', destination: `${apiOrigin}/calendar/:file` },
     ]
   },
   async redirects() {

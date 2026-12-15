@@ -415,6 +415,8 @@ export const appUser = pgTable('app_user', {
   /** Their IANA time zone, which decides which day is "today" for them. Null means the site's (SITE_TIME_ZONE). */
   timeZone: text('time_zone'),
   /** How many days before a deadline reminders go out, such as {14, 3, 1}. 0 is the day itself. Applies to every roadmap they turned reminders on for. */
+  /** SHA-256 (base64url) of their private calendar feed's token, or null when they have no feed. The token itself is shown once, when made. */
+  calendarTokenHash: text('calendar_token_hash').unique('app_user_calendar_token_hash_key'),
   reminderDays: integer('reminder_days').array().notNull().default(sql`'{14,3,1}'::integer[]`),
   /** When they last signed in; empty if never. */
   lastSignInAt: timestamp('last_sign_in_at', { precision: 3 }),

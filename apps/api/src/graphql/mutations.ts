@@ -22,6 +22,7 @@ import { archiveDeadlineType, archivePeriod, copySchedule, deleteSchedule, reord
 import { ensurePersonal, setReminders, setStartedOn, setStepStatus } from '../personal.ts'
 import { mailEnabled } from '../reminders/mail.ts'
 import { unsubscribe } from '../reminders/links.ts'
+import { createFeed, removeFeed } from '../reminders/feed.ts'
 import { requireOpen, setRoadmapAccess } from '../access.ts'
 import { saveNodeType } from '../nodeTypes.ts'
 import { AttributeRef, UserRef } from './refs.ts'
@@ -430,6 +431,21 @@ builder.mutationFields((t) => ({
     authScopes: { signedIn: true },
     args: { days: t.arg.intList({ required: true }) },
     resolve: (_root, { days }, ctx) => saveReminderDays(ctx.viewer!.id, days),
+  }),
+  /**
+   * Makes the signed-in person a new private calendar feed and returns its address, which is not shown again. Any older address stops working.
+   */
+  createCalendarFeed: t.string({
+    authScopes: { signedIn: true },
+    resolve: (_root, _args, ctx) => createFeed(ctx.viewer!.id),
+  }),
+  /** Removes the signed-in person's calendar feed; its address stops working. */
+  removeCalendarFeed: t.boolean({
+    authScopes: { signedIn: true },
+    resolve: async (_root, _args, ctx) => {
+      await removeFeed(ctx.viewer!.id)
+      return true
+    },
   }),
   /**
    * Turns off the reminders an emailed link is for. Public, since the person may not be signed in where they read their email; a link can only turn

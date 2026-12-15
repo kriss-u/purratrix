@@ -69,6 +69,8 @@ ViewerRef.implement({
     siteTimeZone: t.string({ resolve: () => env.SITE_TIME_ZONE }),
     /** How many days before a deadline the person's reminders go out, largest first, such as [14, 3, 1]. 0 is the day itself. */
     reminderDays: t.intList({ resolve: (v) => v.reminderDays }),
+    /** Whether the person has a private calendar feed. Its address is shown only when made. */
+    hasCalendarFeed: t.exposeBoolean('hasCalendarFeed'),
   }),
 })
 

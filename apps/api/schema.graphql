@@ -182,6 +182,7 @@ type Mutation {
   cloneRoadmap(categoryId: PublicID!, period: String, roadmapId: PublicID!, year: Int): RoadmapSummary!
   copySchedule(id: PublicID!, name: String!): Schedule!
   createBucket(title: String!): Bucket!
+  createCalendarFeed: String!
   createRoadmap(categoryId: PublicID!, period: String, title: String!, year: Int): RoadmapSummary!
   deleteCategory(id: PublicID!): Boolean!
   deleteSchedule(id: PublicID!): Boolean!
@@ -191,6 +192,7 @@ type Mutation {
   moveCategory(id: PublicID!, parentId: PublicID): Category!
   publishBucket(bucketId: PublicID!): PublishBucketResult!
   publishRoadmap(confirmHeldBack: Boolean, roadmapId: PublicID!): PublishResult!
+  removeCalendarFeed: Boolean!
   removeSource(id: PublicID!, roadmapId: PublicID!): Boolean!
   renameBucket(bucketId: PublicID!, title: String!): Boolean!
   reorderAttributes(ids: [PublicID!]!): Boolean!
@@ -457,6 +459,7 @@ type Viewer {
   answerSources: JSON!
   answers: JSON!
   email: String!
+  hasCalendarFeed: Boolean!
   id: PublicID!
   name: String!
   permissions: [String!]!

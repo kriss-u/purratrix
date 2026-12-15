@@ -6,15 +6,15 @@
  */
 
 import { and, eq, gte, inArray, lt } from 'drizzle-orm'
-import { localDate, localHour, type CompiledGraph } from '@purratrix/graph-core'
-import { canOpen } from '../access.ts'
-import { loadAttributes, memberValues } from '../attributes.ts'
-import { appUser, db, reminderDigest, reminderSent, roadmap, roadmapPublished, stepProgress, userRoadmap } from '../db.ts'
+import { localDate, localHour } from '@purratrix/graph-core'
+import { loadAttributes } from '../attributes.ts'
+import { appUser, db, reminderDigest, reminderSent, userRoadmap } from '../db.ts'
 import { env } from '../env.ts'
 import { findUser } from '../users.ts'
 import { digestMail, type DigestRoadmap } from './email.ts'
 import { dueReminders, sentKey, type DueItem } from './due.ts'
 import { dropLinks, newLink, pruneLinks } from './links.ts'
+import { personRoadmaps, type PersonRoadmap } from './person.ts'
 import type { SendMail } from './mail.ts'
 
 /** What one run did. */
@@ -66,35 +66,12 @@ async function remindPerson(userId: string, attributes: Awaited<ReturnType<typeo
   const [claimed] = await db.select().from(reminderDigest).where(and(eq(reminderDigest.userId, userId), eq(reminderDigest.localDate, today))).limit(1)
   if (claimed) return 'nothing'
 
-  const rows = await db
-    .select({ id: roadmap.id, title: roadmap.title, slug: roadmap.slug, access: roadmap.access, accessCondition: roadmap.accessCondition, graph: roadmapPublished.graph, startedOn: userRoadmap.startedOn })
-    .from(userRoadmap)
-    .innerJoin(roadmap, eq(roadmap.id, userRoadmap.roadmapId))
-    .innerJoin(roadmapPublished, eq(roadmapPublished.roadmapId, roadmap.id))
-    .where(and(eq(userRoadmap.userId, userId), eq(userRoadmap.remind, true)))
-    .orderBy(roadmap.title)
-  const values = await memberValues(userId)
-  const reader = { staff: user.permissions.includes('content:write'), ...values }
-  const open = rows.filter((r) => canOpen(r, reader, attributes))
+  const open = await personRoadmaps(user, attributes, true)
   if (!open.length) return 'nothing'
-  const ids = open.map((r) => r.id)
-  const [marks, sent] = await Promise.all([
-    db.select().from(stepProgress).where(and(eq(stepProgress.userId, userId), inArray(stepProgress.roadmapId, ids))),
-    db.select().from(reminderSent).where(and(eq(reminderSent.userId, userId), inArray(reminderSent.roadmapId, ids), gte(reminderSent.dueDate, today))),
-  ])
-
-  const due: { r: (typeof open)[number]; items: DueItem[] }[] = []
+  const sent = await db.select().from(reminderSent).where(and(eq(reminderSent.userId, userId), inArray(reminderSent.roadmapId, open.map((r) => r.id)), gte(reminderSent.dueDate, today)))
+  const due: { r: PersonRoadmap; items: DueItem[] }[] = []
   for (const r of open) {
-    const mine = marks.filter((m) => m.roadmapId === r.id)
-    const items = dueReminders({
-      graph: r.graph as CompiledGraph,
-      dates: { startedOn: r.startedOn, doneOn: new Map(mine.filter((m) => m.doneOn).map((m) => [m.nodeId, m.doneOn!])) },
-      answers: values.answers,
-      marks: new Map(mine.map((m) => [m.nodeId, m.status])),
-      today,
-      leadDays: user.reminderDays,
-      sent: new Set(sent.filter((s) => s.roadmapId === r.id).map((s) => sentKey(s.nodeId, s.dueDate, s.leadDays))),
-    })
+    const items = dueReminders({ ...r.input, today, leadDays: user.reminderDays, sent: new Set(sent.filter((s) => s.roadmapId === r.id).map((s) => sentKey(s.nodeId, s.dueDate, s.leadDays))) })
     if (items.length) due.push({ r, items })
   }
   if (!due.length) return 'nothing'

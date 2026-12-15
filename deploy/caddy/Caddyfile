@@ -69,6 +69,10 @@
 	handle /reminders/one-click {
 		reverse_proxy api:4000
 	}
+	# Private calendar feeds (docs/reminders.md): the address itself is the key, and the API keeps it out of its logs.
+	handle /calendar/* {
+		reverse_proxy api:4000
+	}
 	# Readiness is for the orchestrator, not the internet.
 	handle /readyz {
 		respond 404
