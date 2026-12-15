@@ -4,7 +4,7 @@ title: Deploying Purratrix
 
 # Deploying Purratrix
 
-Purratrix runs as a set of containers. Today there is a Docker Compose stack for one server. Kubernetes (Helm), AWS and GCP guides will build on the same images and settings.
+Purratrix runs as a set of containers. This guide covers the Docker Compose stack for one server. For Kubernetes, the [Helm chart](kubernetes.md) runs the same images with the same settings, with guides for [AWS](aws.md) and [Google Cloud](gcp.md).
 
 ```
             browser

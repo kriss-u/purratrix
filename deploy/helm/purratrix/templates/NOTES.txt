@@ -1,0 +1,14 @@
+Purratrix {{ .Chart.AppVersion }} is installed as "{{ .Release.Name }}".
+
+Open {{ .Values.publicUrl }}
+{{- if not (or .Values.ingress.enabled .Values.httpRoute.enabled) }}
+
+Neither ingress nor httpRoute is enabled, so nothing routes {{ include "purratrix.host" . }} to it yet. To look around from this machine:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "purratrix.fullname" . }}-web 3000
+(sign-in needs the API paths routed too; see docs/kubernetes.md).
+{{- end }}
+
+First install: load the node types, connectors and statuses every install needs, once:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "purratrix.fullname" . }}-api -- node src/seed.ts
+
+The first person whose email is in BOOTSTRAP_ADMIN_EMAILS (env) becomes an admin when they sign in.

@@ -1,0 +1,145 @@
+# Purratrix on Kubernetes. The chart runs the web app, the API and a migration job; Postgres, Valkey (or Redis) and the OpenID Connect provider
+# are yours to run (managed services, an operator, or your organisation's provider). See docs/kubernetes.md.
+
+# The address people open, with no trailing slash. Sign-in redirects, cookies, CSRF checks and links in emails are built from it. Required.
+publicUrl: ""
+
+# The Secret (in the release's namespace) holding every secret setting, one key each, given to the API, the worker and the migration job as
+# environment variables. Create it before installing: the chart never takes secrets as values, since Helm keeps values in the cluster in plain
+# text. Required keys:
+#   DATABASE_URL        postgresql://user:password@host:5432/purratrix (add ?sslmode=... for TLS)
+#   REDIS_URL           redis://:password@host:6379 or rediss://... for TLS
+#   SESSION_SECRET      openssl rand -hex 32
+#   ID_ENCRYPTION_KEYS  1:$(openssl rand -hex 32)
+#   OIDC_CLIENT_SECRET  the confidential client's secret at your provider
+# Optional keys: SMTP_PASSWORD, AI_API_KEY, KC_BOOTSTRAP_ADMIN_PASSWORD (for keycloak:mcp), and any other setting you'd rather keep secret.
+existingSecret: ""
+
+image:
+  # Images you build and push yourself (docs/kubernetes.md#images); there is no public default.
+  api:
+    repository: ""
+    tag: ""
+  web:
+    repository: ""
+    tag: ""
+  pullPolicy: IfNotPresent
+# Secrets for pulling from a private registry, such as [{ name: regcred }].
+imagePullSecrets: []
+
+# Sign-in. The provider must have a confidential client for Purratrix whose redirect URI is <publicUrl>/auth/callback (docs/deploy.md).
+oidc:
+  # The issuer browsers see, such as https://id.example.org/realms/purratrix. Required.
+  issuer: ""
+  # Where the API reaches the same provider inside the cluster, when that differs (an in-cluster Keycloak). Tokens must still name `issuer`.
+  internalIssuer: ""
+  clientId: purratrix
+  # The claim holding roles the provider grants; empty for none.
+  rolesClaim: roles
+  # Trust the provider's email addresses without its email_verified claim. Only for a provider that only has verified addresses.
+  trustEmail: false
+
+# The time zone of anyone who hasn't chosen one (IANA name).
+siteTimeZone: UTC
+# How many proxies sit in front of the API and add X-Forwarded-For: the ingress controller or gateway, plus a cloud load balancer that adds one.
+trustProxyHops: 1
+logLevel: info
+
+# Any other setting from .env.example, as plain text: AI_BASE_URL, AI_MODEL, MCP_ENABLED, SMTP_HOST, SMTP_FROM, REMINDER_HOUR and so on. Put
+# secret ones in existingSecret instead.
+env: {}
+
+# For the pods that reach the database and Valkey (API, worker, migration job): files and helpers your services need.
+# extraVolumes and extraVolumeMounts add files, such as a cloud database's CA bundle from a ConfigMap (point NODE_EXTRA_CA_CERTS at it in env).
+# sidecars run beside the app as native sidecars (Kubernetes 1.29+), started first and stopped last, so a database proxy such as the Cloud SQL Auth
+# Proxy serves the migration job too and doesn't keep it from finishing. See docs/aws.md and docs/gcp.md.
+extraVolumes: []
+extraVolumeMounts: []
+sidecars: []
+
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+web:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+
+# A separate deployment for the authoring assistant's queued runs (docs/ai.md), so a long run never shares a pod with requests. When on, the API
+# pods stop running them (AI_WORKER=false). Needs AI_BASE_URL and AI_MODEL in env. Reminders and other scheduled jobs run in the API either way.
+worker:
+  enabled: false
+  replicas: 1
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Applies the database migrations before each install and upgrade, as a Helm hook, so the new API never starts against an old schema.
+migrate:
+  enabled: true
+  activeDeadlineSeconds: 600
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+# Routing. Paths the API serves (/graphql, /auth, /uploads, /mcp, the OAuth metadata, one-click unsubscribe and calendar feeds) go to the API, the
+# rest to the web app: the same split Caddy makes in the Docker deployment. Use an Ingress or a Gateway API HTTPRoute.
+ingress:
+  enabled: false
+  className: ""
+  # Controller-specific settings, such as cert-manager's cluster-issuer, an ALB's scheme, or a body size of 21m for source uploads.
+  annotations: {}
+  # TLS: the Secret holding the certificate for publicUrl's host. Leave empty when the controller or a cloud load balancer ends TLS itself.
+  tlsSecretName: ""
+  # More paths on the same host, such as an in-cluster Keycloak at /idp: [{ path: /idp, pathType: Prefix, service: keycloak, port: 8080 }].
+  extraPaths: []
+
+httpRoute:
+  enabled: false
+  # The Gateway(s) to attach to, such as [{ name: public, namespace: gateway-system, sectionName: https }].
+  parentRefs: []
+  annotations: {}
+  # Adds Strict-Transport-Security to every answer when publicUrl is https, as Caddy does in the Docker deployment.
+  hsts: true
+  # More rules on the same hostname, in Gateway API form.
+  extraRules: []
+
+# Lets pods be evicted for node maintenance only while at least one of each stays up (only when there are two or more).
+podDisruptionBudget:
+  enabled: true
+
+# Limits who can reach the pods: only the given peers (your ingress controller or gateway) reach web and API, and the web app reaches the API.
+# Outgoing traffic (database, Valkey, the provider, mail, a model) is not limited. Off by default, since the right peers depend on your cluster.
+networkPolicy:
+  enabled: false
+  # Who may connect, as NetworkPolicy peers, such as [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: gateway-system } } }].
+  ingressFrom: []
+
+# The account the API, worker and web pods run as. To give them a cloud identity (EKS Pod Identity or IRSA, GKE Workload Identity), create the
+# account yourself, bind it, and set create: false and its name: the migration job runs before the chart's own resources exist, so it can only use
+# an account you made.
+serviceAccount:
+  create: true
+  # Defaults to the release's full name.
+  name: ""
+  annotations: {}
+  # Purratrix never calls the Kubernetes API, so no token is mounted. Turn it on only if your cloud identity setup needs the token in the pod.
+  automount: false

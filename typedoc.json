@@ -28,8 +28,13 @@
   "readme": "README.md",
   "projectDocuments": [
     "docs/deploy.md",
+    "docs/kubernetes.md",
+    "docs/aws.md",
+    "docs/gcp.md",
     "docs/security.md",
-    "docs/ai.md"
+    "docs/ai.md",
+    "docs/mcp.md",
+    "docs/reminders.md"
   ],
   "out": "build/docs",
   "includeVersion": false,

@@ -45,6 +45,7 @@
 		respond @idpAdmin 404
 		reverse_proxy keycloak:8080
 	}
+	# The API's paths. The Helm chart routes the same ones (deploy/helm/purratrix/templates/_routes.tpl): change both together.
 	handle /graphql {
 		reverse_proxy api:4000
 	}

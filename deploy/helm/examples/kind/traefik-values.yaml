@@ -1,0 +1,11 @@
+# Traefik as the cluster's Ingress controller, on node port 30080, which cluster.yaml publishes as http://localhost:8888.
+ports:
+  web:
+    nodePort: 30080
+service:
+  spec:
+    type: NodePort
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+  name: traefik

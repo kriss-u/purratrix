@@ -1,0 +1,56 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- if not .Values.networkPolicy.ingressFrom }}{{ fail "Set networkPolicy.ingressFrom: the ingress controller or gateway allowed to reach Purratrix" }}{{ end }}
+# The web app takes traffic only from the given peers.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "purratrix.fullname" . }}-web
+  labels:
+    {{- include "purratrix.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "purratrix.selector" (dict "root" . "component" "web") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- toYaml .Values.networkPolicy.ingressFrom | nindent 8 }}
+      ports:
+        - port: 3000
+---
+# The API takes traffic from the given peers and from the web app, which renders pages with its data.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "purratrix.fullname" . }}-api
+  labels:
+    {{- include "purratrix.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "purratrix.selector" (dict "root" . "component" "api") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- toYaml .Values.networkPolicy.ingressFrom | nindent 8 }}
+        - podSelector:
+            matchLabels:
+              {{- include "purratrix.selector" (dict "root" . "component" "web") | nindent 14 }}
+      ports:
+        - port: 4000
+{{- if .Values.worker.enabled }}
+---
+# The worker serves nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "purratrix.fullname" . }}-worker
+  labels:
+    {{- include "purratrix.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "purratrix.selector" (dict "root" . "component" "worker") | nindent 6 }}
+  policyTypes: [Ingress]
+{{- end }}
+{{- end }}
