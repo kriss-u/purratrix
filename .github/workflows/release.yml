@@ -197,6 +197,8 @@ jobs:
   manifests:
     name: Tag image ${{ matrix.component }}
     needs: [release, images]
+    # A manual run skips the tests, and without this the skip would carry over to this job too.
+    if: ${{ !failure() && !cancelled() && needs.release.outputs.version != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
