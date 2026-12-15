@@ -64,6 +64,8 @@ jobs:
 
   images:
     name: Build images
+    # Only once the code typechecks and its tests pass: an image of code that fails them is no use, and the builds are the slow part.
+    needs: check
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

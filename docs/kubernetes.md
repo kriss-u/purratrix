@@ -23,7 +23,7 @@ The guides for [AWS](aws.md) and [GCP](gcp.md) show these pieces on each cloud. 
 
 ## Images
 
-Each release publishes both images to GHCR for amd64 and arm64, tagged with its version: `ghcr.io/kriss-u/purratrix-api:<version>` and `ghcr.io/kriss-u/purratrix-web:<version>`. The chart uses them by default, at its own `appVersion`, so a chart from a release tag needs no image settings.
+Each release publishes both images to GHCR for amd64 and arm64, tagged with its version both as the Git tag names it and without the `v`: `ghcr.io/kriss-u/purratrix-api:v0.2.0` and `:0.2.0`, and the same for `purratrix-web`. `0.2` follows the newest patch of a minor version, and `latest` the newest release. The chart uses them by default, at its own `appVersion`, so a chart from a release tag needs no image settings.
 
 To run images of your own (a change of yours, or a registry your cluster must pull from), build both from the repository root and push them, then set `image.api` and `image.web`:
 
