@@ -161,3 +161,33 @@ test('relative deadlines: set, swapped with a kind of deadline, shown to the mod
   assert.equal(doc.nodes.find((n) => n.id === 'p-s3')!.content.deadline, undefined, '... and the other way round')
   sound(doc)
 })
+
+test('a proposal that only moves a step or changes a stage still lists what changed', () => {
+  const before = start()
+  const label = (doc: RoadmapDocT) => (id: string) => doc.nodes.find((n) => n.id === id)!.content.title
+  // Moving the last step to the front marks only that step, not the two whose neighbours changed.
+  const moved = moveStep(before, ctx, 'p-s3', null).doc
+  const m = docChanges(before, moved)
+  assert.deepEqual(m.moved.map(label(moved)), ['Defend the proposal'])
+  assert.deepEqual([m.added, m.changed, m.removed, m.stages], [[], [], [], []], 'a move is not reported as anything else')
+  // Moving it back is no change at all.
+  assert.deepEqual(docChanges(before, moveStep(moved, ctx, 'p-s3', 'p-s2').doc).moved, [])
+
+  const renamed = setStage(before, ctx, 'p-s2', 'Qualifying').doc
+  const added = setStage(renamed, ctx, 'p-s3', 'Research').doc
+  const removed = setStage(added, ctx, 'p-s1', null).doc
+  const s = docChanges(before, removed)
+  assert.deepEqual(
+    s.stages.map((c) => [c.change, c.label, c.was ?? null, c.at && label(c.change === 'removed' ? before : removed)(c.at)]).sort(),
+    [
+      ['added', 'Research', null, 'Defend the proposal'],
+      ['removed', 'Before', null, 'Apply'],
+      ['renamed', 'Qualifying', 'Exams', 'Pass the qualifier'],
+    ],
+  )
+  assert.deepEqual([s.added, s.changed, s.moved], [[], [], []])
+
+  // A step that is new isn't also "moved", even though everything after it shifts.
+  const grown = addStep(before, ctx, null, { title: 'Read the handbook' }).doc
+  assert.deepEqual(docChanges(before, grown).moved, [])
+})

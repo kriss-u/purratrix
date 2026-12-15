@@ -111,15 +111,47 @@ function proposedItems(row: RunRow): ProposedItem[] {
   ]
 }
 
-type Changes = { added: string[]; changed: string[]; removed: { id: string; title: string }[] }
+/**
+ * A revision's stored changes, read through Zod since they are JSON from the database. Runs reviewed before moves and stages were tracked have neither
+ * list, so both default to empty.
+ */
+const StoredChanges = z.object({
+  added: z.array(z.string()),
+  changed: z.array(z.string()),
+  removed: z.array(z.object({ id: z.string(), title: z.string() })),
+  moved: z.array(z.string()).default([]),
+  stages: z
+    .array(z.object({ id: z.string(), change: z.enum(['added', 'renamed', 'removed']), label: z.string(), was: z.string().optional(), at: z.string().nullable() }))
+    .default([]),
+})
+type Changes = z.infer<typeof StoredChanges>
 const RemovedItemRef = builder.objectRef<{ id: string; title: string }>('RemovedItem')
 RemovedItemRef.implement({ fields: (t) => ({ nodeId: t.exposeString('id'), title: t.exposeString('title') }) })
+/** A stage a revision adds, renames or takes away. */
+const StageChangeRef = builder.objectRef<Changes['stages'][number]>('StageChange')
+StageChangeRef.implement({
+  fields: (t) => ({
+    /** The stage's id in the document. */
+    stageId: t.exposeString('id'),
+    /** `added`, `renamed` or `removed`. */
+    change: t.exposeString('change'),
+    /** Its label: the new one, or for a removed stage the one it had. */
+    label: t.exposeString('label'),
+    /** For a renamed stage, the label it had. */
+    was: t.string({ nullable: true, resolve: (c) => c.was ?? null }),
+    /** The step it starts at, in the version that has it. */
+    atNodeId: t.exposeString('at', { nullable: true }),
+  }),
+})
 const RunChangesRef = builder.objectRef<Changes>('RunChanges')
 RunChangesRef.implement({
   fields: (t) => ({
     added: t.exposeStringList('added'),
     changed: t.exposeStringList('changed'),
     removed: t.field({ type: [RemovedItemRef], resolve: (c) => c.removed }),
+    /** The steps that moved along the route: the fewest that account for the new order. */
+    moved: t.exposeStringList('moved'),
+    stages: t.field({ type: [StageChangeRef], resolve: (c) => c.stages }),
   }),
 })
 
@@ -174,7 +206,7 @@ AssistantRunRef.implement({
     proposalDoc: t.field({ type: 'JSON', nullable: true, resolve: (r) => r.proposalDoc ?? null }),
     proposedConfig: t.field({ type: [ProposedItemRef], resolve: proposedItems }),
     /** For a revision: what it adds, changes and removes, by node id. Null for a draft, which replaces everything. */
-    changes: t.field({ type: RunChangesRef, nullable: true, resolve: (r) => (r.changes as Changes | null) ?? null }),
+    changes: t.field({ type: RunChangesRef, nullable: true, resolve: (r) => (r.changes == null ? null : StoredChanges.parse(r.changes)) }),
     citations: t.field({
       type: [CitationRef],
       resolve: async (r) => {
