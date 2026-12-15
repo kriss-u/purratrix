@@ -1,4 +1,7 @@
-# Purratrix
+<h1 align="center">
+  <img src="apps/web/src/app/icon.svg" alt="" width="96" height="96"><br>
+  Purratrix
+</h1>
 
 Turn any process into a map people can follow. Editors draw a roadmap of steps, groups, deadlines and links; readers browse it, see which steps apply to them and track their progress.
 
