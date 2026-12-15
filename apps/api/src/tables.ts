@@ -412,6 +412,8 @@ export const appUser = pgTable('app_user', {
   providerRoles: text('provider_roles').array().notNull().default(sql`'{}'::text[]`),
   /** A disabled account cannot sign in and its sessions end at once. */
   disabled: boolean('disabled').notNull().default(false),
+  /** Their IANA time zone, which decides which day is "today" for them. Null means the site's (SITE_TIME_ZONE). */
+  timeZone: text('time_zone'),
   /** When they last signed in; empty if never. */
   lastSignInAt: timestamp('last_sign_in_at', { precision: 3 }),
   /** When the account was made: at their first sign-in, or when an admin added them. */

@@ -15,6 +15,7 @@ import type { CategoryCard } from '../categoryTree.ts'
 import { db, roadmap, roadmapPublished } from '../db.ts'
 import { assistantRun } from '../tables.ts'
 import { termOf } from '../terms.ts'
+import { env } from '../env.ts'
 import type {
   BucketDraftShape,
   BucketShape,
@@ -62,6 +63,10 @@ ViewerRef.implement({
     answers: t.field({ type: 'JSON', resolve: async (v) => (await valuesFor(v)).answers }),
     /** Who set each value (self, admin or idp), by attribute key. Only self values can be changed by the person. */
     answerSources: t.field({ type: 'JSON', resolve: async (v) => (await valuesFor(v)).sources }),
+    /** The time zone the person chose, or null when they follow the site's. */
+    timeZone: t.exposeString('timeZone', { nullable: true }),
+    /** The site's time zone, which applies until the person chooses their own. */
+    siteTimeZone: t.string({ resolve: () => env.SITE_TIME_ZONE }),
   }),
 })
 

@@ -7,8 +7,9 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { GraphQLError } from 'graphql'
 import { z } from 'zod'
-import { isStepStatus, type StepStatus } from '@purratrix/graph-core'
+import { isStepStatus, localDate, type StepStatus } from '@purratrix/graph-core'
 import { db, roadmapPublished, stepProgress, userRoadmap } from './db.ts'
+import { zoneOf } from './users.ts'
 
 /** A reader's own settings for one roadmap. */
 export type PersonalState = {
@@ -56,21 +57,19 @@ export async function setStepStatus(userId: string, roadmapId: string, nodeId: s
   const known = ((published.graph as { nodes?: { id: string }[] }).nodes ?? []).some((n) => n.id === nodeId)
   if (!known) throw new GraphQLError('That step is not on this roadmap', { extensions: { code: 'BAD_USER_INPUT' } })
   const personal = await ensurePersonal(userId, roadmapId)
+  const today = localDate(new Date(), await zoneOf(userId))
   if (status == null) await db.delete(stepProgress).where(and(eq(stepProgress.userId, userId), eq(stepProgress.roadmapId, roadmapId), eq(stepProgress.nodeId, nodeId)))
   else
     await db
       .insert(stepProgress)
-      .values({ userId, roadmapId, nodeId, status, doneOn: status === 'done' ? today() : null })
+      .values({ userId, roadmapId, nodeId, status, doneOn: status === 'done' ? today : null })
       .onConflictDoUpdate({
         target: [stepProgress.userId, stepProgress.roadmapId, stepProgress.nodeId],
         // Marking a done step done again keeps the day it was first done; any other mark clears it.
-        set: { status, updatedAt: new Date(), doneOn: status === 'done' ? sql`coalesce(case when ${stepProgress.status} = 'done' then ${stepProgress.doneOn} end, ${today()}::date)` : null },
+        set: { status, updatedAt: new Date(), doneOn: status === 'done' ? sql`coalesce(case when ${stepProgress.status} = 'done' then ${stepProgress.doneOn} end, ${today}::date)` : null },
       })
   return personal
 }
-
-/** Today in UTC, as an ISO date. Readers' time zones are not known yet, so a step marked done late in the evening may count as the next day. */
-const today = () => new Date().toISOString().slice(0, 10)
 
 /** The day each step was marked done, by step id, for deadlines counted from finishing a step. */
 export async function getDoneDates(userId: string, roadmapId: string): Promise<Record<string, string>> {
