@@ -6,6 +6,7 @@
  */
 
 import { Queue, Worker } from 'bullmq'
+import { queueTelemetry } from '../metrics.ts'
 import { newRedis } from '../redis.ts'
 import { runReminders } from './job.ts'
 import { sendMail } from './mail.ts'
@@ -21,10 +22,10 @@ export function startReminderWorker(): () => Promise<void> {
       const run = await runReminders(sendMail)
       if (run.sent || run.failed) console.log(`reminders: ${run.sent} sent, ${run.failed} failed`)
     },
-    { connection: newRedis({ maxRetriesPerRequest: null }), concurrency: 1 },
+    { connection: newRedis({ maxRetriesPerRequest: null }), telemetry: queueTelemetry, concurrency: 1 },
   )
   worker.on('error', (e) => console.error('reminder worker', e.message))
-  const queue = new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }) })
+  const queue = new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }), telemetry: queueTelemetry })
   // A few minutes past the hour, away from everything else that runs on the hour.
   void queue
     .upsertJobScheduler(JOB, { pattern: '7 * * * *', tz: 'UTC' }, { name: JOB, opts: { attempts: 1, removeOnComplete: 50, removeOnFail: 50 } })

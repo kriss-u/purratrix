@@ -89,6 +89,10 @@ OIDC_ROLES_CLAIM=roles          # or none to manage roles only in Purratrix
 
 and remove the `keycloak` service and Caddy's `/idp/*` route.
 
+## Monitoring
+
+The API can send traces, metrics and logs to any OpenTelemetry collector, or to a Grafana stack on the same server with `deploy/compose/observability.yml`. See [observability.md](observability.md).
+
 ## Upgrading
 
 ```

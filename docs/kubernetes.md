@@ -48,7 +48,7 @@ Use `linux/arm64` for Arm nodes (Graviton, Axion), or `linux/amd64,linux/arm64` 
      --from-literal=OIDC_CLIENT_SECRET='<from your provider>'
    ```
 
-   Add `SMTP_PASSWORD` for reminder emails and `AI_API_KEY` for the authoring assistant. Any setting can go here instead of in values if you'd rather keep it out of Git. In production, create the Secret with your usual tool (External Secrets, Sealed Secrets, SOPS) instead of by hand.
+   Add `SMTP_PASSWORD` for reminder emails, `AI_API_KEY` for the authoring assistant, and `OTEL_EXPORTER_OTLP_HEADERS` if your telemetry service wants a key ([observability](observability.md)). Any setting can go here instead of in values if you'd rather keep it out of Git. In production, create the Secret with your usual tool (External Secrets, Sealed Secrets, SOPS) instead of by hand.
 
    `ID_ENCRYPTION_KEYS` must never change once people use the site: it turns database ids into the public ids in every link. Back it up with the database.
 

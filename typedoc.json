@@ -34,7 +34,8 @@
     "docs/security.md",
     "docs/ai.md",
     "docs/mcp.md",
-    "docs/reminders.md"
+    "docs/reminders.md",
+    "docs/observability.md"
   ],
   "out": "build/docs",
   "includeVersion": false,

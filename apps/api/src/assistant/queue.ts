@@ -6,6 +6,7 @@
 
 import { Queue, Worker } from 'bullmq'
 import { env } from '../env.ts'
+import { queueTelemetry } from '../metrics.ts'
 import { newRedis } from '../redis.ts'
 import { recheckDueRoadmaps } from './recheck.ts'
 import { processRun } from './runs.ts'
@@ -19,7 +20,7 @@ let queue: Queue | null = null
 
 /** Puts a run on the queue for a worker to pick up. */
 export async function enqueueRun(runId: string): Promise<void> {
-  queue ??= new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }) })
+  queue ??= new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }), telemetry: queueTelemetry })
   // A run that fails is stored as failed by processRun, so the job itself is never retried (that would spend tokens twice).
   await queue.add('draft', { runId }, { jobId: runId, attempts: 1, removeOnComplete: 1000, removeOnFail: 1000 })
 }
@@ -42,10 +43,10 @@ export function startAssistantWorker(): () => Promise<void> {
       }
       await processRun(String(job.data.runId))
     },
-    { connection: newRedis({ maxRetriesPerRequest: null }), concurrency: env.AI_CONCURRENCY },
+    { connection: newRedis({ maxRetriesPerRequest: null }), telemetry: queueTelemetry, concurrency: env.AI_CONCURRENCY },
   )
   worker.on('error', (e) => console.error('assistant worker', e.message))
-  queue ??= new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }) })
+  queue ??= new Queue(QUEUE, { connection: newRedis({ maxRetriesPerRequest: null }), telemetry: queueTelemetry })
   const scheduled = env.AI_RECHECK_CRON === 'off' ? queue.removeJobScheduler(RECHECK_JOB) : queue.upsertJobScheduler(RECHECK_JOB, { pattern: env.AI_RECHECK_CRON, tz: 'UTC' }, { name: 'recheck', opts: { attempts: 1, removeOnComplete: 100, removeOnFail: 100 } })
   void scheduled.catch((e: Error) => console.error('could not schedule the source re-check', e.message))
   return async () => {

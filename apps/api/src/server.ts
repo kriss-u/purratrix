@@ -5,6 +5,8 @@
  * @module
  */
 
+// First, so the instrumentations are in place before Fastify, pg and ioredis load (see telemetry.ts).
+import { stopTelemetry } from './telemetry.ts'
 import cookie from '@fastify/cookie'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
@@ -30,6 +32,8 @@ import { startReminderWorker } from './reminders/queue.ts'
 import { assistantEnabled } from './assistant/runs.ts'
 import { startAssistantWorker } from './assistant/queue.ts'
 import { schema } from './schema.ts'
+import { graphqlTracing } from './graphql/tracing.ts'
+import { observeQueues } from './metrics.ts'
 
 const isProduction = env.NODE_ENV === 'production'
 const publicOrigin = new URL(env.PUBLIC_URL).origin
@@ -98,6 +102,7 @@ const yoga = createYoga<{ req: FastifyRequest; reply: FastifyReply }>({
   // Unexpected errors become "Unexpected error." for clients; GraphQLErrors thrown on purpose keep their message.
   maskedErrors: { isDev: !isProduction },
   plugins: [
+    graphqlTracing,
     // A request without a JSON content type or this header could have come from a plain HTML form on another site.
     useCSRFPrevention({ requestHeaders: ['x-graphql-yoga-csrf'] }),
     EnvelopArmorPlugin({
@@ -137,6 +142,7 @@ await app.register(reminderRoutes)
 const stopAssistant = assistantEnabled() && env.AI_WORKER ? startAssistantWorker() : null
 // Sends deadline reminders once an hour when there is a mail server. Several processes may start it; one job an hour runs, wherever.
 const stopReminders = mailEnabled() ? startReminderWorker() : null
+observeQueues()
 
 /** Liveness: the process is up. */
 app.get('/healthz', async () => ({ ok: true }))
@@ -160,6 +166,7 @@ async function shutdown(signal: string) {
   await stopReminders?.()
   await redis.quit()
   await db.$client.end()
+  await stopTelemetry()
   process.exit(0)
 }
 process.once('SIGTERM', () => void shutdown('SIGTERM'))

@@ -43,6 +43,10 @@ This page says what Purratrix protects, how, and where the limits are. Report vu
 
 See [reminders.md](reminders.md#security-and-privacy): hashed one-time unsubscribe tokens, escaped editor text, and mail only to the address the identity provider gave.
 
+## Observability
+
+Off unless configured. See [observability.md](observability.md#what-is-never-sent): addresses with tokens are scrubbed, Valkey commands carry no keys, SQL carries no values, and no body, header or GraphQL variable is recorded. Grafana in the optional overlay asks for a password and listens on loopback only.
+
 ## The authoring assistant
 
 See [ai.md](ai.md). Editors' own agents, connected over MCP, are covered in [mcp.md](mcp.md#security).

@@ -61,6 +61,22 @@ services:
     # The web inbox, and SMTP for the API's reminder emails (the API runs on the host in development).
     ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025", "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"]
 
+  # Optional, for looking at the API's traces, metrics and logs while developing (docs/observability.md). Not started by `pnpm dev`:
+  #   docker compose --profile observability up -d lgtm
+  # then set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 in .env. Grafana: http://localhost:3301 (no sign-in on this machine).
+  lgtm:
+    image: grafana/otel-lgtm:0.43.0
+    profiles: [observability]
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/purratrix/purratrix.json
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3301}:3000", "127.0.0.1:${OTLP_PORT:-4318}:4318"]
+    volumes:
+      - lgtm:/data
+      - ./deploy/observability/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/purratrix.yaml:ro
+      - ./deploy/observability/purratrix.json:/otel-lgtm/grafana/conf/provisioning/dashboards/purratrix/purratrix.json:ro
+
 volumes:
   pgdata:
   keycloak:
+  lgtm:

@@ -1,0 +1,37 @@
+# Optional overlay: traces, metrics and logs from the API, kept on this server and shown in Grafana. See docs/observability.md.
+#   docker compose -f docker-compose.prod.yml -f deploy/compose/observability.yml up -d
+# Grafana is published on the server's loopback only: ssh -L 3301:localhost:3301 <server>, then open http://localhost:3301 and sign in as admin
+# with GRAFANA_ADMIN_PASSWORD.
+#
+# grafana/otel-lgtm bundles an OpenTelemetry Collector, Prometheus, Tempo, Loki and Grafana in one container. Grafana Labs describe it as for
+# development, demos and testing: it suits one server and a few weeks of history. For more, send the API's telemetry to a collector or service of
+# your own instead (set OTEL_EXPORTER_OTLP_ENDPOINT, and OTEL_EXPORTER_OTLP_HEADERS for its key, in .env) and leave this overlay out.
+services:
+  lgtm:
+    image: grafana/otel-lgtm:0.43.0
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+    environment:
+      # The image lets anyone in as an admin by default; here Grafana asks for a password.
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?required}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/grafana/conf/provisioning/dashboards/purratrix/purratrix.json
+      # Nothing to install from the internet at start-up.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3301}:3000"]
+    volumes:
+      - lgtm:/data
+      - ./deploy/observability/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/purratrix.yaml:ro
+      - ./deploy/observability/purratrix.json:/otel-lgtm/grafana/conf/provisioning/dashboards/purratrix/purratrix.json:ro
+  api:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+    depends_on:
+      lgtm: { condition: service_healthy }
+
+volumes:
+  lgtm:

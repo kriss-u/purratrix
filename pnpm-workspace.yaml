@@ -8,6 +8,8 @@ allowBuilds:
   '@parcel/watcher': true
   # An optional native speed-up for BullMQ's message packing; the plain JavaScript fallback is fast enough here.
   msgpackr-extract: false
+  # Comes with OpenTelemetry's OTLP exporters. Its install script only prints a warning about old versions of itself; nothing needs building.
+  protobufjs: false
 # One graphql for every package. graphql-armor still declares graphql ^16 as a regular dependency, which would give it its own copy
 # whose errors GraphQL Yoga does not recognise, turning rejected queries into 500s. It works unchanged on 17.
 overrides:

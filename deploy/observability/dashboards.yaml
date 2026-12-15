@@ -1,0 +1,10 @@
+# Loads Purratrix's dashboard into the Grafana of grafana/otel-lgtm (deploy/compose/observability.yml, or `--profile observability` in development).
+apiVersion: 1
+providers:
+  - name: Purratrix
+    folder: Purratrix
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/purratrix
