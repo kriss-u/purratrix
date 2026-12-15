@@ -5,7 +5,8 @@ name: Release
 # built for amd64 and arm64 and pushed to GHCR. Last, development is fast-forwarded to main, so the release commit is on both.
 #
 # Run by hand with a tag, it only builds and pushes that release's images again: for a release made before images were published, or to
-# pick up a patched base image.
+# pick up a patched base image. Versions, tags, GitHub releases and images are made only from main: a run started on any other branch stops
+# before doing anything. development only ever receives the release commit, by fast-forward, after the release is done.
 on:
   push:
     branches: [main]
@@ -41,6 +42,12 @@ jobs:
     outputs:
       version: ${{ steps.result.outputs.version }}
     steps:
+      - name: Require the main branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases run only from main, not ${GITHUB_REF_NAME}. Run this workflow on main."
+          exit 1
+
       # A manual run names a release that already exists; nothing is versioned or pushed.
       - name: Use the requested tag
         if: github.event_name == 'workflow_dispatch'

@@ -26,7 +26,7 @@ CI runs these checks, and all are required:
 | Check | What it runs |
 | --- | --- |
 | Typecheck, test and docs | `pnpm typecheck`, `pnpm test` and `pnpm docs:check`, then a check that the generated GraphQL files are up to date, then `helm lint` |
-| Build images (api), Build images (web) | Builds both Dockerfiles, without pushing |
+| Build images (api), Build images (web) | Builds both Dockerfiles, without pushing, once the first check has passed |
 | Conventional PR title | The title rule above |
 
 ## Versions
@@ -51,7 +51,7 @@ The whole project has one version, shared by the API, the web app, graph-core an
 
 If nothing since the last tag calls for a release (only `docs:`, `chore:` and the like), main still moves but no version, tag or image is made.
 
-To rebuild a release's images (for a patched base image, say), run **Release** by hand with its tag, such as `v0.1.0`. Nothing is versioned or pushed to a branch then.
+To rebuild a release's images (for a patched base image, say), run **Release** by hand on `main` with its tag, such as `v0.1.0`. Nothing is versioned or pushed to a branch then. Release refuses to run from any other branch: versions, tags and images come only from `main`.
 
 ### A fix that can't wait
 
